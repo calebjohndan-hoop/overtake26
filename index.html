@@ -1088,16 +1088,12 @@ function compileTrack(def) {
   pit.limit = pit.limitKph / 3.6;
   pit.ramp = Math.min(150, pit.len * 0.22);
   const pw = i => pit.sign > 0 ? T.wl[i] : T.wr[i];
-  pit.laneOff = pw(0) + 10.5;                            // |d| of pit-lane centre
-  pit.wallOff = pw(0) + 3.2;
+  const pitRel = i => ((i * ds - pit.sEntry) % L + L) % L;
+  let pwMax = 0; for (let i = 0; i < N; i++) if (pitRel(i) < pit.len) pwMax = Math.max(pwMax, pw(i));
+  pit.laneOff = pwMax + 10.5;                            // |d| of pit-lane centre (clear of the widest track section)
+  pit.wallOff = pwMax + 3.2;                             // pit wall between track and lane
+  pit.outerOff = pit.laneOff + 7.0;                      // outer edge of the entry/exit corridors (garages start here)
   pit.boxStart = pit.ramp + 40; pit.boxSpacing = (pit.len - 2 * pit.ramp - 80) / 22;
-  for (let i = 0; i < N; i++) {
-    const rel = ((i * ds - pit.sEntry) % L + L) % L;
-    if (rel > 25 && rel < pit.len - 25) {
-      if (pit.sign > 0) { T.barL[i] = Math.min(T.barL[i], pit.wallOff); T.surfL[i] = SURF.RUNOFF; }
-      else { T.barR[i] = Math.min(T.barR[i], pit.wallOff); T.surfR[i] = SURF.RUNOFF; }
-    }
-  }
   // inner-corner limits: anything beyond this lateral offset would fold over itself (tight hairpins)
   T.inL = new Float32Array(N); T.inR = new Float32Array(N);
   {
@@ -1110,6 +1106,17 @@ function compileTrack(def) {
       T.barL[i] = Math.min(T.barL[i], T.inL[i]); T.barR[i] = Math.min(T.barR[i], T.inR[i]);
     }
   }
+  // pit lane geometry (after the inner-corner clamp so nothing pulls it back):
+  //   entry/exit corridors -> barrier pushed out beyond the lane; lane section -> pit wall between track and lane
+  for (let i = 0; i < N; i++) {
+    let rel = pitRel(i); if (rel > L - 15) rel -= L;
+    if (rel < -15 || rel > pit.len + 15) continue;
+    const lane = rel >= pit.ramp && rel <= pit.len - pit.ramp;
+    const off = lane ? pit.wallOff : Math.max(pit.sign > 0 ? T.barL[i] : T.barR[i], pit.outerOff);
+    if (pit.sign > 0) { T.barL[i] = off; T.inL[i] = Math.max(T.inL[i], pit.outerOff + 8); T.surfL[i] = SURF.RUNOFF; T.kerbL[i] = 0; }
+    else { T.barR[i] = off; T.inR[i] = Math.max(T.inR[i], pit.outerOff + 8); T.surfR[i] = SURF.RUNOFF; T.kerbR[i] = 0; }
+  }
+  pit.rel = pitRel;
   // theme-based defaults
   const env = Object.assign({ theme: 'park', trees: 600, night: false }, def.env || {});
   T.env = env;
@@ -2191,9 +2198,14 @@ function stepLocalPlayer(W, P, h, input, racing) {
       P.stuckT = P.v < 2 ? (P.stuckT || 0) + h : 0;
       if (P.stuckT > 2.5) { P.stuckT = 0; P.placeAt(T, P.s, T.lineD[trackIdx(T, P.s)], 6); }
     }
+    {                                                          // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
+      const rel = T.pit.rel(trackIdx(T, P.s));
+      if (!P.pitRequest && rel < T.pit.ramp && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+    }
     if (P.pitRequest) {
       const f = fwdDist(T, prevS, T.pit.sEntry);
-      if (f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) {
+      const rel = T.pit.rel(trackIdx(T, P.s));
+      if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.ramp * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
         P.nextCompound = P.pitRequest; P.v = Math.max(5, P.vx); enterPit(P, W);
         P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); P.pitRequest = null; };
       }
