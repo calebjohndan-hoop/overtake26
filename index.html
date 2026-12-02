@@ -154,7 +154,7 @@ details summary { cursor:pointer; color:var(--mut); font:700 13px var(--hd); let
 #hud { position:fixed; inset:0; pointer-events:none; }
 body.nohud #hud > :not(#lights):not(#banner) { display:none !important; }
 .glass { background:var(--bg); backdrop-filter:blur(6px); }
-#tower { position:absolute; left:16px; top:16px; width:238px; font-family:var(--hd); }
+#tower { position:absolute; left:16px; top:16px; width:238px; font-family:var(--hd); contain:layout style; }
 #tower .th { display:flex; justify-content:space-between; align-items:center; background:#0b0d12; padding:7px 10px; font:800 14px var(--hd); letter-spacing:.12em; border-top:3px solid var(--acc); }
 #tower .th b { font-size:18px; } .brandmini { font:italic 900 15px var(--hd); color:var(--acc); }
 #tower .r { display:grid; grid-template-columns:26px 4px 1fr auto 22px; gap:7px; align-items:center; height:23px; padding:0 8px; background:rgba(9,11,15,.82); border-bottom:1px solid rgba(255,255,255,.035); font:700 15px var(--hd); }
@@ -168,7 +168,7 @@ body.nohud #hud > :not(#lights):not(#banner) { display:none !important; }
 #tower .tyre { width:18px; height:18px; border-radius:50%; border:3px solid var(--tc); font:900 10px var(--hd); display:flex; align-items:center; justify-content:center; }
 #topinfo { position:absolute; left:50%; top:14px; transform:translateX(-50%); display:flex; gap:12px; align-items:center; background:var(--bg); padding:6px 16px; font:700 13px var(--hd); letter-spacing:.14em; color:#cfd6df; text-transform:uppercase; clip-path:var(--cut); }
 #topinfo b { color:#fff; font-weight:900; } #topinfo .net { color:var(--acc); } #topinfo .ai { color:var(--acc2); }
-#minimap { position:absolute; right:16px; bottom:16px; width:250px; height:210px; background:radial-gradient(circle, rgba(9,11,15,.7), rgba(9,11,15,.25)); }
+#minimap { position:absolute; right:16px; bottom:16px; width:250px; height:210px; will-change:transform; background:radial-gradient(circle, rgba(9,11,15,.7), rgba(9,11,15,.25)); }
 body.split #minimap { right:auto; left:50%; bottom:50%; transform:translate(-50%, 50%); width:180px; height:150px; }
 #lights { position:absolute; left:50%; top:70px; transform:translateX(-50%); display:flex; gap:14px; padding:14px 18px; background:#090a0d; border:2px solid #1c1f25; }
 #lights i { width:44px; height:44px; border-radius:50%; background:#2b0709; box-shadow:inset 0 0 0 4px #000; display:block; }
@@ -181,7 +181,7 @@ body.split #minimap { right:auto; left:50%; bottom:50%; transform:translate(-50%
 #help b { color:#dfe5ec; }
 body.split #help { display:none; }
 /* per-player HUD */
-.phud { position:absolute; font-family:var(--hd); }
+.phud { position:absolute; font-family:var(--hd); contain:layout style; }
 .phud .pos-card { position:absolute; left:270px; top:16px; display:flex; align-items:stretch; background:var(--bg); clip-path:var(--cut); }
 .phud .pos { background:#fff; color:#000; padding:2px 12px; font:italic 900 40px/1 var(--hd); display:flex; align-items:baseline; } .phud .pos small { font-size:16px; color:#555; margin-left:2px; }
 .phud .lapc { padding:8px 14px; font:700 13px var(--hd); letter-spacing:.16em; color:var(--mut); } .phud .lapc b { display:block; font:900 26px/1 var(--hd); color:#fff; letter-spacing:.02em; } .phud .laps { font-size:16px; color:#aab3bf; }
@@ -203,9 +203,9 @@ body.split #help { display:none; }
 .phud .msgs .m { background:var(--bg2); border-left:4px solid var(--acc); padding:7px 16px; font:800 16px var(--hd); letter-spacing:.06em; text-transform:uppercase; transition:opacity .5s; white-space:nowrap; }
 .phud .msgs .m.bad { border-color:var(--red); background:rgba(70,10,12,.88); } .phud .msgs .m.warn { border-color:#ffc83d; } .phud .msgs .m.good { border-color:var(--green); } .phud .msgs .m.purple { border-color:var(--purple); }
 .phud .pitcall { position:absolute; left:50%; bottom:250px; transform:translateX(-50%); background:var(--acc2); color:#000; padding:7px 18px; font:900 16px var(--hd); letter-spacing:.12em; clip-path:var(--cut); }
-.phud .cluster { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); width:360px; height:178px; }
+.phud .cluster { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); width:360px; height:178px; will-change:transform; contain:layout style; }
 .phud .dial { position:absolute; left:90px; top:0; width:180px; height:180px; transform:rotate(135deg); }
-.phud .dial circle { fill:none; stroke-linecap:butt; } .dial .trk { stroke:rgba(9,11,15,.82); stroke-width:16; stroke-dasharray:405 540; } .dial .rpm { stroke:#fff; stroke-width:9; transition:stroke-dasharray .05s linear; }
+.phud .dial circle { fill:none; stroke-linecap:butt; } .dial .trk { stroke:rgba(9,11,15,.82); stroke-width:16; stroke-dasharray:405 540; } .dial .rpm { stroke:#fff; stroke-width:9; }
 .dial .ers-trk { stroke:rgba(255,255,255,.08); stroke-width:6; stroke-dasharray:339 452; } .dial .ers { stroke:var(--yellow); stroke-width:6; }
 .phud .dial-in { position:absolute; left:120px; top:28px; width:120px; height:120px; border-radius:50%; background:radial-gradient(circle, rgba(15,18,24,.96), rgba(9,11,15,.9)); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 0 0 2px rgba(255,255,255,.05); }
 .phud .gear { font:italic 900 56px/0.9 var(--hd); } .phud .spd { font:800 24px/1 var(--hd); } .phud .dial-in .u { font:700 9px var(--hd); letter-spacing:.3em; color:var(--mut); }
@@ -321,6 +321,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // =====================================================================================
 //  1. REGULATIONS (2026-style) — every number that encodes a rule lives here.
 //     Items marked [ASSUMPTION] are my reading of the published 2026 framework or an
@@ -2266,7 +2269,7 @@ const R3 = { renderer: null, scene: null, world: null, cars: [], line: null, lig
 function initRenderer(quality) {
   const q = QUALITY[quality] || QUALITY.high;
   const canvas = document.getElementById('gl');
-  const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });
+  const r = new THREE.WebGLRenderer({ canvas, antialias: q.msaa > 0 || !q.post, powerPreference: 'high-performance' });   // canvas MSAA: daylight frames skip the post chain
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   r.setSize(window.innerWidth, window.innerHeight, false);
   r.outputColorSpace = THREE.SRGBColorSpace;
@@ -2694,7 +2697,101 @@ function carMaterial(team, num) {
   return (CAR_MAT[team.id] = m);
 }
 const WHEEL_MAT = () => R3.wheelMat || (R3.wheelMat = pbrMaterial({ clearcoat: 0 }));
+// ---------------- photoreal car model: "Open-Wheel Formula Car" by tevy (CC0), loaded at runtime ----------------
+// The glTF (meshopt + KTX2) is merged into a few vertex-coloured meshes per car (body, rear flap, 4 wheels) so 22 cars
+// stay cheap to draw, and the paint materials are re-coloured per team. If the download fails the procedural car stays.
+const GLB_URL = 'https://tevy.dev/models/formula-car/v1/';
+const CARGLB = { lods: {}, loading: false, ready: false, failed: false, team: {} };
+const GLB_SHIFT = 0.17;                                   // model axle midpoint -> our centre of gravity reference
+function loadCarModels() {
+  if (CARGLB.loading || SETTINGS.carModel === false || R3.quality === 'low') return;
+  CARGLB.loading = true;
+  try {
+    const ktx2 = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(R3.renderer);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+    let left = 2;
+    for (const l of ['lod1', 'lod2']) loader.load(GLB_URL + l + '.glb', g => {
+      try { CARGLB.lods[l] = prepareGlb(g.scene); } catch (e) { CARGLB.failed = true; console.warn('car model', e); }
+      if (--left === 0 && !CARGLB.failed) { CARGLB.ready = true; ktx2.dispose(); if (STATE.mode === 'menu') menuShowCar(); }
+    }, undefined, () => { CARGLB.failed = true; });
+  } catch (e) { CARGLB.failed = true; }
+}
+const GLB_ROLE = n => /^paint_primary|^suit/.test(n) ? 1 : /^paint_secondary/.test(n) ? 2 : /^paint_accent/.test(n) ? 3 : /^helmet/.test(n) ? 4 : 0;
+function prepareGlb(scene) {
+  scene.updateMatrixWorld(true);
+  const root = scene.getObjectByName('formula-car') || scene, inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const partOf = o => { for (let p = o; p && p !== root; p = p.parent) { if (/^wheel_(FL|FR|RL|RR)$/.test(p.name)) return p.name; if (p.name === 'drs_flap') return 'flap'; } return 'body'; };
+  const parts = {}, pivots = {}, helmet = new THREE.Box3();
+  for (const n of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR', 'drs_flap']) { const o = root.getObjectByName(n); if (o) pivots[n === 'drs_flap' ? 'flap' : n] = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); }
+  const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const part = partOf(o), base = part === 'body' ? inv : new THREE.Matrix4().copy(pivots[part]).invert().multiply(inv);
+    m.multiplyMatrices(base, o.matrixWorld); nm.getNormalMatrix(m);
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.getAttribute('position'), N = g.getAttribute('normal'), mat = o.material;
+    const role = GLB_ROLE(mat.name || ''), carbon = /carbon|wheel_cover/.test(mat.name || '');
+    c.copy(mat.color || c.set(0xffffff)); if (carbon) c.setRGB(0.018, 0.019, 0.021);
+    const rough = mat.roughness ?? 0.5, metal = mat.metalness ?? 0, coat = mat.clearcoat ?? (role ? 1 : 0);
+    const T = parts[part] || (parts[part] = { pos: [], nor: [], col: [], pbr: [], role: [] });
+    for (let i = 0; i < P.count; i++) {
+      v.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(m); T.pos.push(v.x, v.y, v.z);
+      if (role === 4) helmet.expandByPoint(v);
+      if (N) { v.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(nm).normalize(); T.nor.push(v.x, v.y, v.z); } else T.nor.push(0, 1, 0);
+      T.col.push(c.r, c.g, c.b); T.pbr.push(rough, metal, coat); T.role.push(role);
+    }
+  });
+  for (const k in parts) { const T = parts[k]; T.pos = new Float32Array(T.pos); T.nor = new Float32Array(T.nor); T.col = new Float32Array(T.col); T.pbr = new Float32Array(T.pbr); T.role = Uint8Array.from(T.role); }
+  return { parts, pivots, helmet };
+}
+// one BufferGeometry per (lod, part, team): base colours with the team's paint swapped in
+function glbGeo(lod, part, team, merged) {
+  const key = lod + part + team.id + (merged ? 'M' : ''); if (CARGLB.team[key]) return CARGLB.team[key];
+  const L = CARGLB.lods[lod], tc = [null, new THREE.Color(team.c1), new THREE.Color(team.c2), new THREE.Color(team.c3 || '#ffffff'), new THREE.Color(team.c2)];
+  const src = merged ? Object.keys(L.parts) : [part];
+  let n = 0; for (const p of src) n += L.parts[p].pos.length;
+  const pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n), pbr = new Float32Array(n), uv = new Float32Array(n / 3 * 2).fill(0.5);
+  let o = 0; const v = new THREE.Vector3();
+  for (const p of src) {
+    const T = L.parts[p], mm = p === 'body' || !merged ? null : L.pivots[p];
+    for (let i = 0; i < T.pos.length; i += 3) {
+      v.set(T.pos[i], T.pos[i + 1], T.pos[i + 2]); if (mm) v.applyMatrix4(mm);
+      pos[o + i] = v.x; pos[o + i + 1] = v.y; pos[o + i + 2] = v.z;
+      nor[o + i] = T.nor[i]; nor[o + i + 1] = T.nor[i + 1]; nor[o + i + 2] = T.nor[i + 2];
+      const r = T.role[i / 3], cc = r ? tc[r] : null;
+      col[o + i] = cc ? cc.r : T.col[i]; col[o + i + 1] = cc ? cc.g : T.col[i + 1]; col[o + i + 2] = cc ? cc.b : T.col[i + 2];
+      pbr[o + i] = T.pbr[i]; pbr[o + i + 1] = T.pbr[i + 1]; pbr[o + i + 2] = T.pbr[i + 2];
+    }
+    o += T.pos.length;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('pbr', new THREE.BufferAttribute(pbr, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return (CARGLB.team[key] = g);
+}
+const GLB_MAT = () => R3.glbMat || (R3.glbMat = pbrMaterial({}));
+function createGlbCar(team, compound) {
+  const root = new THREE.Group(); root.rotation.order = 'YZX';
+  const inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; inner.position.x = GLB_SHIFT; root.add(inner);   // model +Z forward -> our +X
+  const L1 = CARGLB.lods.lod1, mat = GLB_MAT();
+  const body = new THREE.Mesh(glbGeo('lod1', 'body', team), mat); body.castShadow = true; body.receiveShadow = true; inner.add(body);
+  const bodyLow = new THREE.Mesh(glbGeo('lod2', 'all', team, true), mat); bodyLow.visible = false; inner.add(bodyLow);
+  const rf = new THREE.Group(); L1.pivots.flap.decompose(rf.position, rf.quaternion, rf.scale); rf.add(new THREE.Mesh(glbGeo('lod1', 'flap', team), mat)); inner.add(rf);
+  const wheels = [], pivots = [];
+  for (const n of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
+    const piv = new THREE.Group(), base = new THREE.Group(); L1.pivots[n].decompose(base.position, base.quaternion, base.scale);
+    piv.position.copy(base.position); base.position.set(0, 0, 0);
+    const w = new THREE.Mesh(glbGeo('lod1', n, team), mat); w.castShadow = true; base.add(w); piv.add(base); inner.add(piv);
+    wheels.push(w); pivots.push(piv);
+  }
+  const light = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.12), new THREE.MeshBasicMaterial({ color: 0x330000 })); light.position.set(-2.36, 0.5, 0); root.add(light);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.3), new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false, opacity: 0.55 }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; root.add(shadow);
+  return { root, body, bodyLow, rf, ff: new THREE.Group(), wheels, pivots, light, shadow, wstat: new THREE.Object3D(), compound, lod: -1, glb: true };
+}
+
 function createCarModel(team, driver, compound, opts = {}) {
+  if (CARGLB.ready && !opts.procedural && SETTINGS.carModel !== false) return createGlbCar(team, compound);
   const root = new THREE.Group(); root.rotation.order = 'YZX';
   const second = driver && team.drivers && driver === team.drivers[1];
   const body = new THREE.Mesh(carBody(team, second || opts.second, driver ? driver.num : 1), carMaterial(team, driver ? driver.num : 1));
@@ -2722,6 +2819,7 @@ function createCarModel(team, driver, compound, opts = {}) {
 }
 function createCarVisual(car) {
   const m = createCarModel(car.team, car.driver, car.compound, { second: car.isHuman && car.driver === car.entry?.driver });
+  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hb.max.z + GLB_SHIFT + 0.05, hc.y + 0.02]; } else car.glbEye = null;
   if (!car.local) for (const w of m.wheels) w.castShadow = false;       // the body shadow covers the wheels of other cars (half the shadow-pass work)
   m.car = car; R3.scene.add(m.root); return m;
 }
@@ -2791,10 +2889,10 @@ function updateCarVisuals(alpha, now) {
     v.root.rotation.set(lerp(a.roll, b.roll, alpha), _lerpA(a.yaw, b.yaw, alpha), lerp(a.pitch, b.pitch, alpha));
     const steer = lerp(a.steer, b.steer, alpha);
     v.pivots[0].rotation.y = steer; v.pivots[1].rotation.y = steer;
-    if (c.ctl && !c.pitState) { for (let i = 0; i < 4; i++) v.wheels[i].rotation.z = (i % 2 ? -1 : 1) * -c.wAng[i < 2 ? i : 2]; }
-    else { const sp = lerp(a.spin, b.spin, alpha); for (let i = 0; i < 4; i++) v.wheels[i].rotation.z = (i % 2 ? -1 : 1) * -sp; }
-    v.rf.rotation.z = -c.aeroBlend * 0.85; v.ff.rotation.z = c.aeroBlend * 0.4;
-    if (v.compound !== c.compound) { v.compound = c.compound; for (let i = 0; i < 4; i++) v.wheels[i].geometry = wheelGeo(i < 2, c.compound); if (v.wstat) v.wstat.geometry = wheelSetGeo(c.compound); }
+    const spinOf = i => c.ctl && !c.pitState ? c.wAng[i < 2 ? i : 2] : lerp(a.spin, b.spin, alpha);
+    if (v.glb) { for (let i = 0; i < 4; i++) v.wheels[i].rotation.x = (i % 2 ? -1 : 1) * spinOf(i); v.rf.rotation.x = -c.aeroBlend * 0.62; }
+    else { for (let i = 0; i < 4; i++) v.wheels[i].rotation.z = (i % 2 ? -1 : 1) * -spinOf(i); v.rf.rotation.z = -c.aeroBlend * 0.85; v.ff.rotation.z = c.aeroBlend * 0.4; }
+    if (v.compound !== c.compound && !v.glb) { v.compound = c.compound; for (let i = 0; i < 4; i++) v.wheels[i].geometry = wheelGeo(i < 2, c.compound); if (v.wstat) v.wstat.geometry = wheelSetGeo(c.compound); }
     if (v.lod > 0) continue;                                     // wheel spin, steering and flaps are invisible at a distance
     const harvesting = c.ctl ? c.harvestW > 60e3 && c.ctl.thr > 0.5 : c.harvestFlag ?? (c.thr > 0.5 && c.v * 3.6 > 300);
     v.light.material.color.setHex((harvesting && (now % 250) < 125) ? 0xff2020 : 0x330000);
@@ -2844,7 +2942,7 @@ function buildEnvironment(env) {
   R3.hemi.groundColor.set(th.hemiG);
   const q = R3.q; sc.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1));
   R3.renderer.setClearColor(horizon);
-  if (R3.bloom) { R3.bloom.strength = night ? 0.85 : 0.22; R3.bloom.threshold = night ? 0.55 : 0.92; R3.bloom.enabled = night || R3.quality === 'ultra'; }   // bloom is ~half the GPU frame on integrated graphics; daylight barely shows it
+  if (R3.bloom) { R3.bloom.strength = night ? 0.85 : 0.22; R3.bloom.threshold = night ? 0.55 : 0.92; R3.bloom.enabled = R3.quality === 'ultra'; }   // glow only on Ultra: it costs ~30% of the frame on integrated GPUs   // bloom is ~half the GPU frame on integrated graphics; daylight barely shows it
   // photographic sky (HDRI): replaces the analytic sky once downloaded
   const token = R3.envToken = (R3.envToken || 0) + 1;
   loadSky(night ? 'night' : grey ? 'overcast' : 'clear', S => {
@@ -3338,7 +3436,7 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 2: case 3: case 4: {
-      const off = mode === 2 ? [-0.52, 1.17] : mode === 3 ? [0.22, 0.695] : [1.9, 0.48];   // cockpit eye sits just ahead of the helmet, under the halo hoop
+      const off = mode === 2 ? [-0.52, 1.17] : mode === 3 ? (car.glbEye || [0.22, 0.695]) : [1.9, 0.48];   // cockpit eye sits just ahead of the helmet, under the halo hoop
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
       _v1.set(off[0], off[1], 0).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x + jx * 0.4, _v1.y + jy * 0.4, _v1.z);
       _v1.set(40, off[1] - (mode === 3 ? 1.1 : 0.9), 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);
@@ -3380,7 +3478,7 @@ function updateSunShadow(focusCar) {
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
-  if (R3.views.length === 1 && R3.composer) { R3.renderPass.camera = R3.views[0].cam; R3.composer.render(); renderMirror(R3.views[0]); return; }
+  if (R3.views.length === 1 && R3.composer && R3.bloom && R3.bloom.enabled) { R3.renderPass.camera = R3.views[0].cam; R3.composer.render(); renderMirror(R3.views[0]); return; }   // glow (night): post chain
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
   for (const v of R3.views) { const [x, y, vw, vh] = v.rect; r.setViewport(x * w, y * h, vw * w, vh * h); r.setScissor(x * w, y * h, vw * w, vh * h); r.render(R3.scene, v.cam); }
@@ -3688,6 +3786,16 @@ function updateAudio(W) {
 // 10. HUD — per-player panels (full or compact for split-screen) + shared tower/map/lights
 // =====================================================================================
 const $ = id => document.getElementById(id);
+// HUD elements are written many times a second; skipping writes that would not change anything avoids
+// re-running style, layout and paint for the whole overlay every frame.
+const _TC = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent'), _CN = Object.getOwnPropertyDescriptor(Element.prototype, 'className'), _IH = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+function lazyDom(el) {
+  if (!el || el.__lazy) return el; el.__lazy = true;
+  Object.defineProperty(el, 'textContent', { configurable: true, get() { return _TC.get.call(this); }, set(v) { v = v == null ? '' : String(v); this.__ih = null; if (_TC.get.call(this) !== v) _TC.set.call(this, v); } });
+  Object.defineProperty(el, 'className', { configurable: true, get() { return _CN.get.call(this); }, set(v) { v = String(v); if (_CN.get.call(this) !== v) _CN.set.call(this, v); } });
+  Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return _IH.get.call(this); }, set(v) { v = String(v); if (this.__ih !== v) { this.__ih = v; _IH.set.call(this, v); } } });
+  return el;
+}
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const tyreCol = (T, c) => { const lo = c.opt - c.win, hi = c.opt + c.win; return T < lo - 20 ? '#3d8bff' : T < lo ? '#78c8ff' : T <= hi ? '#31d67b' : T <= hi + 15 ? '#ffae2e' : '#ff3d3d'; };
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -3724,6 +3832,7 @@ class PlayerHUD {
       gear: q('.gear'), spd: q('.spd'), rpm: q('.rpm'), ers: q('.ers'), leds: [...r.querySelectorAll('.leds i')], aero: q('.aero'), ot: q('.ot'), ersmode: q('.ersmode'), erstxt: q('.erstxt'), flow: q('.flow'),
       coach: q('.coach'), cw: q('.cw'), cs: q('.cs'), chassis: q('.chassis'), flagp: q('.flagp'), flagt: q('.flagp b'), bbv: q('.bbv'),
       ty: [0, 1, 2, 3].map(i => q('.ty' + i)), cmp: q('.cmp'), fuel: q('.fuel'), fdelta: q('.fdelta'), fdl: q('.fdl'), brk: q('.brk'), aids: q('.aids') };
+    for (const v of Object.values(this.e)) (Array.isArray(v) ? v : [v]).forEach(lazyDom);
     const C = 2 * Math.PI * 86, C2 = 2 * Math.PI * 72; this.C = C; this.C2 = C2;
     this.e.rpm.style.strokeDasharray = `0 ${C}`; this.e.ers.style.strokeDasharray = `0 ${C2}`;
   }
@@ -3766,7 +3875,7 @@ class PlayerHUD {
     e.gear.textContent = P.pitState ? 'P' : P.gear === -1 ? 'R' : P.gear === 0 ? 'N' : P.gear;
     e.spd.textContent = Math.round(P.v * 3.6);
     const rf = clamp((P.rpm - 4000) / (P.spec.revLimit - 4000), 0, 1);
-    e.rpm.style.strokeDasharray = `${rf * this.C * 0.75} ${this.C}`;
+    const rq = Math.round(rf * 200); if (rq !== this.rq) { this.rq = rq; e.rpm.style.strokeDasharray = `${rq / 200 * this.C * 0.75} ${this.C}`; }
     const lf = clamp((P.rpm - 9200) / (P.spec.upshift - 9200), 0, 1), on = Math.round(lf * 15);
     e.leds.forEach((l, i) => l.className = i < on ? (i < 5 ? 'g' : i < 10 ? 'r' : 'b') : '');
     this.updateCoach(W, P, A);
@@ -3889,12 +3998,12 @@ function qualiBoard(W) {
 function updateHud(W, dt) {
   if (TOUCH.el) TOUCH.el.classList.toggle('hidden', STATE.mode !== 'session' || STATE.paused || STATE.resultsShown || W.players.length > 1);
   W.players.forEach((P, k) => HUD.players[k] && HUD.players[k].update(W, P, dt));
-  drawMinimap(W);
+  HUD.mt = (HUD.mt || 0) + dt; if (HUD.mt >= 1 / 20) { HUD.mt = 0; drawMinimap(W); }     // the map does not need the full frame rate
   HUD.tt += dt; if (HUD.tt > 0.25) { HUD.tt = 0; renderTower(W); }
   const S = W.session, lh = $('lights');
   lh.classList.toggle('hidden', !(S.type === 'race' && (S.state === 'lights' || S.state === 'grid')));
   [...lh.children].forEach((e, k) => e.classList.toggle('on', k < S.lights));
-  $('topinfo').innerHTML = `<b>${W.T.def.venue.toUpperCase()}</b><span>${W.T.def.event}</span>${W.net ? `<span class="net">${W.role === 'host' ? 'HOSTING' : 'ONLINE'} · ${W.net.peerCount()} ${W.net.peerCount() === 1 ? 'PEER' : 'PEERS'}${W.net.ping != null ? ' · ' + W.net.ping + ' ms' : ''}</span>` : ''}${W.autopilot ? '<span class="ai">AI DRIVING</span>' : ''}`;
+  lazyDom($('topinfo')).innerHTML = `<b>${W.T.def.venue.toUpperCase()}</b><span>${W.T.def.event}</span>${W.net ? `<span class="net">${W.role === 'host' ? 'HOSTING' : 'ONLINE'} · ${W.net.peerCount()} ${W.net.peerCount() === 1 ? 'PEER' : 'PEERS'}${W.net.ping != null ? ' · ' + W.net.ping + ' ms' : ''}</span>` : ''}${W.autopilot ? '<span class="ai">AI DRIVING</span>' : ''}`;
 }
 
 // =====================================================================================
@@ -4473,10 +4582,10 @@ function pageHTML(p) {
   if (p === 'settings') {
     const P2 = SETTINGS.p2.assists;
     return `<div class="two"><div class="panel">
-      <div class="sec"><label>Graphics quality ${SETTINGS.quality !== R3.quality ? '<em class="warn">· reload to apply</em>' : ''}</label>${['low', 'medium', 'high', 'ultra'].map(q => chip('quality', q, q[0].toUpperCase() + q.slice(1), SETTINGS.quality)).join('')}<p class="note">Low: no shadows/post · Medium: shadows · High: shadows, bloom, MSAA · Ultra: 4K shadows, 2× resolution.</p>${SETTINGS.quality !== R3.quality ? '<button data-act="reload">Reload now</button>' : ''}</div>
-      <div class="sec row"><div><label>Photo sky & textures</label>${chip('photo', 'true', 'On', String(SETTINGS.photo !== false))}${chip('photo', 'false', 'Off', String(SETTINGS.photo !== false))}</div><div><label>Dynamic resolution</label>${chip('dynRes', 'true', 'On', String(SETTINGS.dynRes !== false))}${chip('dynRes', 'false', 'Off', String(SETTINGS.dynRes !== false))}</div></div>
+      <div class="sec"><label>Graphics quality ${SETTINGS.quality !== R3.quality ? '<em class="warn">· reload to apply</em>' : ''}</label>${['low', 'medium', 'high', 'ultra'].map(q => chip('quality', q, q[0].toUpperCase() + q.slice(1), SETTINGS.quality)).join('')}<p class="note">Low: no shadows/post, classic car · Medium: shadows · High: shadows, MSAA · Ultra: bloom glow, 4K shadows, 2× resolution.</p>${SETTINGS.quality !== R3.quality ? '<button data-act="reload">Reload now</button>' : ''}</div>
+      <div class="sec row"><div><label>Photo sky & textures</label>${chip('photo', 'true', 'On', String(SETTINGS.photo !== false))}${chip('photo', 'false', 'Off', String(SETTINGS.photo !== false))}</div><div><label>Dynamic resolution</label>${chip('dynRes', 'true', 'On', String(SETTINGS.dynRes !== false))}${chip('dynRes', 'false', 'Off', String(SETTINGS.dynRes !== false))}</div><div><label>Car model</label>${chip('carModel', 'true', 'Detailed', String(SETTINGS.carModel !== false))}${chip('carModel', 'false', 'Classic', String(SETTINGS.carModel !== false))}</div></div>
       <div class="sec row"><div><label>Mirror (onboard cams)</label>${chip('mirror', 'true', 'On', String(SETTINGS.mirror !== false))}${chip('mirror', 'false', 'Off', String(SETTINGS.mirror !== false))}</div><div><label>Gamepad rumble</label>${chip('rumble', 'true', 'On', String(SETTINGS.rumble !== false))}${chip('rumble', 'false', 'Off', String(SETTINGS.rumble !== false))}</div><div><label>Ghost car</label>${chip('ghost', 'true', 'On', String(SETTINGS.ghost !== false))}${chip('ghost', 'false', 'Off', String(SETTINGS.ghost !== false))}</div></div>
-      <p class="note">Photo assets: CC0 HDRI skies and ground textures from Poly Haven (~10 MB, cached by the browser). Dynamic resolution lowers render scale on slower GPUs to keep 60 fps.</p>
+      <p class="note">Photo assets: CC0 HDRI skies and ground textures from Poly Haven (~10 MB, cached by the browser). Detailed car: the CC0 "Open-Wheel Formula Car" by tevy (~3 MB) painted in each team's livery; Classic is the built-in procedural car. Dynamic resolution lowers render scale on slower GPUs to keep 60 fps.</p>
       <div class="sec"><label>Volume</label>${[0, 0.25, 0.55, 0.85].map((v, i) => chip('volume', v, ['Off', 'Low', 'Medium', 'High'][i], SETTINGS.volume)).join('')}</div>
       <div class="sec"><label>Default camera</label>${CAM_NAMES.map((n, i) => chip('cam', i, n, SETTINGS.cam)).join('')}</div>
       <div class="sec"><label>Steering wheel & pedals</label><p class="note">${SETTINGS.wheel.on ? 'Calibrated: ' + SETTINGS.wheel.id.slice(0, 48) : 'Browsers expose wheels with arbitrary axis layouts, so calibrate once (any USB wheel the browser sees as a gamepad). Tip: turn the steering assist off when using a wheel. Force feedback is not available in browsers.'}</p><button data-act="wheelcal">Calibrate wheel</button>${SETTINGS.wheel.on ? ' <button data-act="wheeloff">Disable wheel</button>' : ''}</div>
@@ -4495,6 +4604,7 @@ function pageHTML(p) {
     <p class="note"><b>Changeable weather.</b> A shower arrives during the session: listen to the radio, watch the crossover (intermediates beat slicks above ~22% track water, full wets above ~66%) and time your stops. The track dries slower than it gets wet.</p>
     <p class="note"><b>Flashback</b> (F, offline only) rewinds the last ~4 s. In practice and qualifying it invalidates the lap. <b>Brake bias</b> ([ and ]) moves the front share of braking 0.5% at a time. <b>Season</b>: all 24 rounds in order with drivers' and constructors' standings saved in your browser. <b>Time trial ghost</b>: your best lap per circuit is replayed as a translucent car.</p>
     <p class="note">Photographic sky and ground textures from Poly Haven (CC0), loaded at runtime from dl.polyhaven.org; the game falls back to procedural textures offline.</p>
+    <p class="note">Detailed car model: "Open-Wheel Formula Car" by tevy (tevy.dev), CC0 public domain, loaded at runtime and re-painted per team; the built-in procedural car is used offline or with Car model: Classic.</p>
     <div class="btns"><button data-act="export">Export ${def.venue} JSON</button><button data-act="import">Load track JSON…</button></div>
     <p class="note">Constants: min mass ${REGS.minMassKg} kg · ICE ${REGS.iceKW} kW · MGU-K ${REGS.mguKkW} kW · store ${REGS.esCapacityMJ} MJ · harvest ${REGS.harvestPerLapMJ} MJ/lap · Corner ClA ${REGS.aero.corner.ClA}/CdA ${REGS.aero.corner.CdA} · Straight ClA ${REGS.aero.straight.ClA}/CdA ${REGS.aero.straight.CdA}</p></div></div>`;
   return '';
@@ -4570,6 +4680,7 @@ function menuClick(e) {
     if (k.startsWith('lcfg-')) { const key = k.slice(5); NET.lobby.cfg[key] = key === 'ai' ? v === 'true' : key === 'difficulty' ? +v : v; lobbySync(); return; }
     if (k === 'tc') SETTINGS.assists.tc = +v; else if (k === 'mptr') SETTINGS.mp.transport = v; else if (k === 'mpai') SETTINGS.mp.ai = v === 'on'; else if (k === 'mpgrid') SETTINGS.mp.grid = v;
     else if (k === 'mirror' || k === 'rumble' || k === 'ghost') SETTINGS[k] = v === 'true';
+    else if (k === 'carModel') { SETTINGS.carModel = v === 'true'; if (SETTINGS.carModel) loadCarModels(); menuShowCar(); }
     else if (k === 'photo' || k === 'dynRes') { SETTINGS[k] = v === 'true'; if (k === 'dynRes' && !SETTINGS.dynRes && R3.renderer) { R3.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, R3.q.pr)); onResize(); } }
     else SETTINGS[k] = ['difficulty', 'startPos', 'volume', 'cam'].includes(k) ? +v : v;
     if (k === 'volume' && AUD.master) AUD.master.gain.value = +v;
@@ -4674,11 +4785,14 @@ function frame(now) {
   try {
     const W = STATE.W;
     if (STATE.mode !== 'session' || !W) { renderShowroom(dt, 'menu'); return; }
+    const PF = STATE.prof; let pt = PF ? performance.now() : 0; const mark = PF ? k => { const t = performance.now(); PF[k] = (PF[k] || 0) + t - pt; pt = t; } : null;
+    if (PF) PF.frames = (PF.frames || 0) + 1;
     if (!STATE.paused) {
       STATE.acc += dt; let steps = 0;
       const ins = STATE.overlay || STATE.resultsShown && STATE.view === 'podium' ? ZERO_IN : INPUTS;
       while (STATE.acc >= SIM_DT && steps < 10) { worldStep(W, SIM_DT, ins); STATE.acc -= SIM_DT; steps++; INPUTS.forEach(I => I.up = I.down = false); }
       if (steps >= 10) STATE.acc = 0;
+      if (PF) { PF.steps = (PF.steps || 0) + steps; mark('sim'); }
       W.players.forEach((P, k) => { const A = k === 1 ? SETTINGS.p2.assists : SETTINGS.assists, I = INPUTS[k]; if (!A.autoAero && I.aeroLatch && P.wasAeroOpen && !P.aeroOpen) I.aeroLatch = false; P.wasAeroOpen = P.aeroOpen; });
       const S = W.session;
       if (S.type === 'race' && S.state === 'race' && R3.lightsOn !== 0) { setStartLights(0); R3.lightsOn = 0; }
@@ -4689,14 +4803,14 @@ function frame(now) {
     if (STATE.replay) { replayFrame(W, dt, now); updateAudio(W); return; }
     if (STATE.view === 'podium') { renderShowroom(dt, 'podium'); updateAudio(W); return; }
     const alpha = STATE.paused ? 1 : STATE.acc / SIM_DT;
-    updateCarVisuals(alpha, now);
+    updateCarVisuals(alpha, now); mark && mark('cars');
     updateGhost(W); updateSafetyCar(W, now);
     R3.views.forEach(v => updateView(v, dt, W.T, alpha, W.session));
-    updateSunShadow(W.players[0]);
-    updateParticles(W, STATE.paused ? 0 : dt, W.players[0]);
-    updateHud(W, dt);
-    updateAudio(W);
-    renderViews();
+    updateSunShadow(W.players[0]); mark && mark('view');
+    updateParticles(W, STATE.paused ? 0 : dt, W.players[0]); mark && mark('fx');
+    updateHud(W, dt); mark && mark('hud');
+    updateAudio(W); mark && mark('audio');
+    renderViews(); mark && mark('render');
     if (!STATE.paused && SETTINGS.dynRes !== false) adaptResolution(dt);
   } catch (e) { STATE.paused = true; showError(e); }
 }
@@ -4707,7 +4821,7 @@ function boot() {
     try { for (const t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) { const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } } catch (e) {}
     CALENDAR.sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
     initRenderer(SETTINGS.quality); makeTextures(); menuShowCar(); renderMenu('home'); initTouch();
-    setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); }, 600);
+    setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); loadCarModels(); }, 600);
     requestAnimationFrame(frame);
     window.__OT26 = { STATE, SETTINGS, R3, NET, startSession, CALENDAR, INPUT, INPUTS, dbg: { frame, deploySC, deployVSC, worldStep, updateHud, updateCarVisuals, updateView, renderViews, updateParticles, renderShowroom, showRaceResults, endSolo, raceClassification, readInput, netHost, netJoin, netStartRace, toMenu, renderMenu, SIM_DT } };
   } catch (e) { showError(e); }
