@@ -782,6 +782,15 @@ function compileTrack(def) {
     else { T.barR[i] = off; T.inR[i] = Math.max(T.inR[i], pit.outerOff + 8); T.surfR[i] = SURF.RUNOFF; T.kerbR[i] = 0; }
   }
   pit.rel = pitRel;
+  // through a tight corner on the pit side the lane must hug the track: a lateral offset beyond the corner's radius
+  // would fold the (s, d) path back on itself. pit.lim[i] = largest usable |d| on the pit side.
+  pit.lim = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let k = 0; for (let o = -5; o <= 5; o++) k = Math.max(k, pit.sign * T.kappa[(i + o + N) % N]); pit.lim[i] = k > 1e-4 ? 0.8 / k : 1e4; }
+  for (let pass = 0; pass < 2; pass++) for (let k = 0; k < 2 * N; k++) {                       // ease in/out: at most 0.35 m per metre
+    const i = pass ? (2 * N - 1 - k) % N : k % N, j = pass ? (i + 1) % N : (i - 1 + N) % N;
+    pit.lim[i] = Math.min(pit.lim[i], pit.lim[j] + 0.35 * ds);
+  }
+  { const A = Array.from(pit.lim, v => Math.min(v, 60)); _smoothLoop(A, 4, 3); for (let i = 0; i < N; i++) pit.lim[i] = A[i] >= 59.9 ? 1e4 : A[i] * 0.88; }   // smooth curve, no kinks (and still inside the fold radius)
   _neighbourClamp(T);
   // theme-based defaults
   const env = Object.assign({ theme: 'park', trees: 600, night: false }, def.env || {});
@@ -1611,15 +1620,22 @@ function pitStep(car, dt, W) {
     if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
     vT = Math.min(vT, Math.sqrt(Math.max(0, 2 * 7 * toBox)) + 0.3);
     if (toBox <= 0.25) { car.pitState = 2; car.v = 0; doPitService(car, W); return; }
-  } else if (car.pitState === 3 && rel < car.boxRel + 30) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 30));
+  } else if (car.pitState === 3 && rel < car.boxRel + 24) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 24));   // steer out of the box
   const a = clamp((vT - car.v) * 3, -28, 9);
   car.v = Math.max(0, car.v + a * dt);
-  car.latV = (dT - car.d) / dt * 0.2; car.d = dT;
+  if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
+    const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
+    const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
+    if (gap < 6) dT = p.sign * lerp((q + li - Math.sqrt(gap * gap + 4)) / 2, q, smooth01((gap - 3) / 3));
+  }
+  // real sideways speed along the (smooth) pit-lane path: the pose turns the car into the direction it travels
+  car.latV = (dT - car.d) / dt; car.d = dT;
   car.s = (car.s + car.v * dt) % T.L;
   if (car.pitState === 3 && rel > p.len - 0.5) { car.pitState = 0; car.wantPit = false; car.passSide = 0; if (car.onPitExit) car.onPitExit(); }
 }
 function enterPit(car, W) {
-  const T = W.T; car.pitState = 1; car.pitD0 = car.d; car.wantPit = false;
+  const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.ramp) return;   // only from the pit entry itself (not after a jump in position)
+  car.pitState = 1; car.pitD0 = car.d; car.wantPit = false;
   car.boxRel = T.pit.boxStart + car.boxIndex * T.pit.boxSpacing;
 }
 function doPitService(car, W) {
@@ -1886,14 +1902,27 @@ const SIM_HZ = 120, PHYS_SUB = 2;          // world tick 120 Hz; player cars int
 //                 NetCar (state streamed from the network: remote humans, or AI mirrored on guests)
 // =====================================================================================
 const _pp = {};
+const _pa = {}, _pb = {};
 function trackPose(car, T, dt) {
   sampleTrack(T, car.s, _pp);
   const P = car.pose;
   P.x = _pp.x + _pp.nx * car.d; P.y = _pp.y + _pp.ny * car.d; P.h = _pp.h - car.d * Math.tan(_pp.bank || 0);
-  P.yaw = Math.atan2(_pp.ty, _pp.tx) + Math.atan2(car.latV || 0, Math.max(car.v, 3));
+  // heading = direction of travel. Pit lane: the tangent of the car's own path (same interpolation, 1 m either side,
+  // with its lane change d' = latV / v), so it is exact through lane changes and tight corners alike.
+  const tanYaw = Math.atan2(_pp.ty, _pp.tx);
+  let yo;
+  if (car.pitState) {
+    const dd = (car.latV || 0) / Math.max(car.v, 0.6);
+    sampleTrack(T, car.s + 1, _pa); sampleTrack(T, car.s - 1, _pb);
+    const ax = _pa.x + _pa.nx * (car.d + dd), ay = _pa.y + _pa.ny * (car.d + dd), bx = _pb.x + _pb.nx * (car.d - dd), by = _pb.y + _pb.ny * (car.d - dd);
+    yo = Math.atan2(Math.sin(Math.atan2(ay - by, ax - bx) - tanYaw), Math.cos(Math.atan2(ay - by, ax - bx) - tanYaw));
+  } else yo = Math.atan2(car.latV || 0, Math.max(car.v, 3));
+  P.yaw = tanYaw + yo;
   P.pitch = Math.atan(_pp.slope) - (car.gLong || 0) * 0.006;
   P.roll = clamp(car.v * car.v * T.lk[_pp.i] * 0.0011, -0.05, 0.05) - (_pp.bank || 0);
-  P.steer = clamp(Math.atan(3.4 * T.lk[_pp.i]) * 1.2 + (car.latV || 0) * 0.01, -0.35, 0.35);
+  const kPath = dt > 0 && car._yo != null ? (yo - car._yo) / dt / Math.max(car.v, 1) : 0; car._yo = yo;   // curvature of the lane change
+  const steerT = clamp(Math.atan(3.6 * (T.lk[_pp.i] + kPath)) * 1.2, -0.35, 0.35);
+  P.steer = dt > 0 ? (P.steer || 0) + (steerT - (P.steer || 0)) * Math.min(1, dt * 12) : steerT;
   car.spin = (car.spin || 0) + car.v / 0.36 * dt; P.spin = car.spin;
   if (car.local) { car.x = P.x; car.y = P.y; car.psi = P.yaw; }
 }
@@ -3318,8 +3347,9 @@ const SKIN = ['#e3bb98', '#c8936d', '#8f5b3c', '#f0cdb0', '#a8714d', '#6e4429'];
 function buildPitComplex(T, G, std, add, night) {
   const P = T.pit, sgn = P.sign, pw = i => sgn > 0 ? T.wl[i] : T.wr[i];
   const inPit = i => fwdDist(T, P.sEntry, i * T.ds) < P.len;
-  add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * (P.laneOff + 7.6), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), (() => { const m = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(m, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557); return m; })());
-  add(strip(T, { mask: inPit, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
+  const lim = i => P.lim ? P.lim[i] : 1e4;                                                  // the lane hugs the track through tight corners
+  add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), (() => { const m = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(m, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557); return m; })());
+  add(strip(T, { mask: i => inPit(i) && lim(i) > P.laneOff + 2, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const garage = P.laneOff + 7.5, depth = 13.5, roomH = 5.4, W = P.boxSpacing;
   // frame at arc length s: a = metres along the track, q = metres from the centre line toward the pit side, h = height
