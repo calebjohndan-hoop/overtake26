@@ -1,2 +1,209 @@
-# overtake26
-OVERTAKE 26 - single-file browser Grand Prix simulatr (2026-style rules, fictional teams)
+<div align="center">
+
+# OVERTAKE 26 — Grand Prix Simulator
+
+**A full 2026-regulation race weekend — 22 cars, 24 circuits, live race control and a 19-person pit crew — engineered to hold 60+ FPS on integrated graphics, shipped as one self-contained HTML file.**
+
+[**▶ Play it in your browser**](https://calebjohndan-hoop.github.io/overtake26/) &nbsp;·&nbsp; [Architecture](#system-architecture) &nbsp;·&nbsp; [Engineering under constraints](#engineering-under-hardware-constraints) &nbsp;·&nbsp; [Verification](#verification--test-results) &nbsp;·&nbsp; [Controls](#controls)
+
+![three.js](https://img.shields.io/badge/three.js-r170-000000?logo=three.js&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-f7df1e?logo=javascript&logoColor=000)
+![Physics](https://img.shields.io/badge/physics-240%20Hz%20fixed%20step-22e3bd)
+![Frame rate](https://img.shields.io/badge/frame%20rate-72--103%20FPS-2ea44f)
+![Circuits](https://img.shields.io/badge/circuits-24%2F24%20pass-2ea44f)
+![Multiplayer](https://img.shields.io/badge/multiplayer-WebRTC-2a7fff)
+![Install](https://img.shields.io/badge/install-none-lightgrey)
+
+<img src="docs/pitstop.jpg" width="100%" alt="Pit stop: the crew changes four tyres and the front wing while the car sits on the jacks">
+
+<table><tr>
+<td><img src="docs/cockpit.jpg" alt="Cockpit camera with halo and live rear-view mirror at a night street race"></td>
+<td><img src="docs/night.jpg" alt="Night street circuit with floodlights and grandstands"></td>
+<td><img src="docs/pitlane.jpg" alt="Pit lane with open garages, release-light booms and team pit-wall stands"></td>
+</tr><tr>
+<td align="center"><sub>Cockpit camera · live mirror</sub></td>
+<td align="center"><sub>Night street circuit</sub></td>
+<td align="center"><sub>Open garages · pit-wall stands</sub></td>
+</tr></table>
+
+</div>
+
+---
+
+## Overview
+
+OVERTAKE 26 is a physics-first Formula-style racing simulator that runs entirely in the browser. It models the 2026 technical rules — active aerodynamics, a ~50/50 combustion/electric power split and an Overtake mode in place of DRS. Around that sits a full race weekend: tyre and fuel strategy, changeable weather, flags, Virtual and full Safety Cars, penalties, damage and real pit stops.
+
+The project is an exercise in **solving a complex real-time engineering problem under hard resource limits.** It has to share one browser thread and an integrated GPU, fit a 16.7 ms frame budget, and need nothing beyond a URL. Every system below was designed, profiled and verified with those constraints in mind.
+
+> Teams, drivers and liveries are fictional. Circuit layouts are rebuilt from public telemetry. Not affiliated with Formula 1, the FIA or any team.
+
+## Feature highlights
+
+| Area | What it does |
+|---|---|
+| **Car physics** | Two-track vehicle model with combined-slip tyre forces, load transfer, aero map with active-aero (Straight / Corner mode), banking, kerbs, grass and wet-surface friction. 400 kW ICE + 350 kW MGU-K with speed taper, 4 MJ energy store, three ERS modes and Overtake mode. |
+| **Tyres & fuel** | Five compounds (Soft, Medium, Hard, Intermediate, Wet) with per-corner temperature and wear, compound crossover in changing conditions, and a fuel-burn target. |
+| **Race control** | Track limits (three warnings, then a 5 s penalty), time penalties served in the pit box before the crew may touch the car, yellow and blue flags, VSC, and a full Safety Car with a "give the place back" window. |
+| **Pit stops** | A ~19-person animated crew per stop: tyre gunners, tyre carriers, front and rear jacks, stabilisers, a release controller with overhead release lights, and a two-person nose change. Timings follow the stop's real plan, including occasional sticky wheel nuts. The player picks the tyre and front-wing repair on an in-race pit board, and a broadcast-style pit camera shows the work. |
+| **Pit lane** | Open, floodlit garages with team-branded walls, tyre racks, overhead monitors, engineers at their desks and mechanics waiting at the entrance. Each team has a pit-wall stand where engineers sit on headsets in front of their screens. Painted boxes, fast and working lanes, speed-limit lines with 80 km/h signs, and a pit-exit light. |
+| **Damage** | Front-wing damage costs downforce and balance until it's replaced. Heavy impacts end the race and deploy the Safety Car, and AI cars suffer random failures. |
+| **24 circuits** | Melbourne to Yas Marina, rebuilt from lap telemetry with elevation, banking, run-off, gravel, pit lanes and garages. Widened to realistic racing widths (12.5–17 m; street circuits 10–12 m) so a 22-car field can race side by side. |
+| **Modes** | Grand Prix weekend (live qualifying, where rivals post times during the session, then the race), 24-round Season with standings, Time Trial with a ghost car, online multiplayer (WebRTC) and local split-screen. Practice and qualifying runs come in to refuel in the garage. |
+| **Tools for the driver** | Flashback rewind, instant replay with TV cameras, ten cameras including cockpit, rear-view mirror, braking coach, gamepad rumble, steering-wheel and touch support. |
+
+## System architecture
+
+The game is ten source modules, assembled by a small Python build script into a single HTML file with inlined data. There's no bundler, framework or runtime dependency apart from Three.js from a CDN.
+
+```mermaid
+flowchart LR
+    D[("Circuit & team data<br/>24 tracks · telemetry-derived")] --> TC["Track compiler<br/>centre-line, widths, run-off,<br/>pit lane, racing line"]
+    TC --> PH["Vehicle physics<br/>two-track model · 240 Hz"]
+    TC --> AI["AI & strategy<br/>speed-profile agents, pit calls"]
+    PH --> S["Session & race control<br/>fixed 120 Hz world step"]
+    AI --> S
+    S --> R["Renderer<br/>Three.js · LOD · instancing"]
+    S --> H["HUD · input · audio"]
+    S <--> N["Netcode<br/>WebRTC · 20 Hz snapshots"]
+    H --> M["Menus · season · replay"]
+```
+
+| Module | Responsibility |
+|---|---|
+| `p1_core` | 2026 regulation constants, tyre compounds, weather, maths utilities |
+| `p2_track` | Circuit compiler: arc-length resampling, curvature, elevation, kerbs, run-off, crossings, pit-lane geometry, neighbour-aware terrain, racing line |
+| `p3_physics` | Player vehicle dynamics, tyre model, traction control/ABS, AI-drive autopilot |
+| `p4_ai` | Opponent agents, overtaking and defending, collisions, damage, pit-lane state machine and strategy |
+| `p5_session` | World step, timing and scoring, flags, VSC/SC, penalties, weather, Flashback and replay recording |
+| `p6_render` | Scene building, materials, photo assets, car models and LOD, pit crew, cameras, particles, dynamic resolution |
+| `p7_ui` | HUD, pit board, keyboard/gamepad/wheel/touch input, audio |
+| `p8_net` | Host-authoritative multiplayer over WebRTC data channels (BroadcastChannel for same-device play) |
+| `p9_menu` | Menus, race weekend, season, replay, results, main loop |
+
+**Main loop: simulation decoupled from rendering**
+
+```
+requestAnimationFrame(now)
+ ├─ read input ─ keyboard · 2 gamepads · wheel · touch
+ ├─ fixed-step simulation: while (acc ≥ 1/120 s) worldStep()      ← deterministic, frame-rate independent
+ │     └─ player car: 2 physics sub-steps per tick (240 Hz) · 21 AI agents · race control
+ ├─ interpolate render poses with α = acc / Δt                     ← smooth motion at 30, 60 or 144 Hz
+ ├─ pit crew · LOD selection · cameras · particles
+ ├─ HUD (DOM writes skipped when nothing changed)
+ └─ render (mirror at ⅓ rate) → dynamic-resolution controller
+```
+
+## Engineering under hardware constraints
+
+The target is a mid-range laptop with integrated graphics, which means:
+- A **16.7 ms frame budget** at 60 Hz.
+- One JavaScript thread shared by physics, AI and the UI.
+- A GPU where **draw calls and fill rate run out long before triangle throughput.**
+
+### Optimized physics and rendering pipelines
+
+- **Fixed-timestep, interpolated simulation.** The world advances in exact 1/120 s ticks and the player's car in 1/240 s sub-steps, whatever the display does. Rendering interpolates between the last two physics states, so the car handles the same at 30 FPS as at 144 FPS and never stutters on uneven frames.
+- **Cheap opponents, accurate player.** The 21 AI cars are point-mass agents that follow a racing-line speed profile, precomputed per circuit with a forward/backward grip-limited pass. Only the human-driven car pays for the full tyre model.
+- **Three-level car LOD.** Full model within 55 m; within 300 m, a low-poly body plus a merged wheel set (one draw call); beyond that, the body alone.
+- **Detailed car model, few draw calls.** The CC0 open-wheel model is meshopt/KTX2-compressed. At load it's merged into a handful of vertex-coloured meshes per team, with paint regions recoloured per livery.
+- **Batching and instancing.**
+  - Trackside meshes that share a material are merged into single draw calls at load.
+  - Crowds, trees and every pit crew are instanced, so all crews on screen cost one draw call per pose.
+- **No shader-compile hitches.** Every material is compiled asynchronously behind the loading screen (`compileAsync`) before the lights go out. That removed a 6-second freeze that used to hit mid-race when photo textures arrived.
+- **Expensive effects are rationed.**
+  - Bloom runs only on Ultra, at half resolution.
+  - The rear-view mirror renders at ⅓ of the frame rate and reuses the frame's shadow map.
+  - Rain particles are size-capped to limit overdraw.
+- **Self-checking dynamic resolution.** When frame time rises, the controller lowers render scale, then *measures whether that helped.* If it didn't, the bottleneck is the CPU, so it restores full resolution instead of blurring the image for nothing. It ignores background-tab timing and never drops below 0.75×.
+- **A HUD that doesn't fight the GPU.** The HUD is 268 DOM elements refreshed up to 144 times a second.
+  - Writes that wouldn't change anything are skipped, the minimap redraws at 20 Hz, and panels use CSS layout containment.
+  - The HUD's cost fell from ~20 FPS to ~3 FPS.
+
+### Engineered low-latency collision detection
+
+- **Bounded detection latency.**
+  - Barrier contacts are tested inside every 240 Hz physics sub-step (≤ 4.2 ms).
+  - Car-to-car contacts are tested on every 120 Hz world tick (≤ 8.3 ms).
+  - Even at a 330 km/h closing speed a car moves under 0.8 m per tick, less than half the 1.96 m contact distance, so contacts can't tunnel through.
+- **Two-phase detection.**
+  - A squared-distance broad phase (8 m) rejects almost every pair before any real maths.
+  - AI-vs-AI checks run in 1-D track space (arc length *s*, lateral offset *d*).
+- **Capsule narrow phase.** Each car is a chain of three circles (nose, centre, rear; r = 0.98 m). That makes 9 circle tests per pair, which resolves nose-to-sidepod and wheel-to-wheel contact without mesh intersection.
+- **Physical response.** Contacts produce an impulse with restitution e = 0.25, plus a yaw torque from the contact point. Damage only counts above ~45 km/h of closing speed, and one crash scores as one damage event.
+- **O(1) barrier collision.** The track compiler precomputes barrier offsets for every 2 m of track, so a wall check is one array lookup at the car's track index instead of a ray-cast against geometry.
+- **Geometry that can't collide with itself.** A rasterised road-occupancy grid (Int16, 1.5 m cells) finds where another part of the circuit runs nearby. Run-off and terrain stop halfway, so one section's grass can never cover another's tarmac. It runs in ~45 ms per circuit.
+
+### Utilized specific debugging tools to ensure frame-rate stability
+
+| Tool | What it found |
+|---|---|
+| **In-engine section profiler** (`STATE.prof`) — per-frame time for simulation, cars, cameras, particles, HUD, audio and render | The cockpit-view slowdown wasn't in JavaScript at all: total JS was ~13 ms in a 22 ms frame |
+| **`renderer.info` counters per camera** — draw calls and triangles for the main view vs the mirror | The mirror cost 4 ms of CPU every third frame → ⅓-rate refresh, shadow-map reuse |
+| **A/B layer isolation** — hiding HUD panels one at a time and measuring FPS | Compositor and paint cost of DOM updates: ~20 FPS from the HUD, ~7 FPS from the minimap |
+| **Automated FPS benchmark** — 5 scenarios × 2 phases, recording median, p95 and % of frames over 33 ms | Proves every fix, catches regressions |
+| **Chrome DevTools Performance** — main-thread flame charts and GPU tasks | Shader recompiles behind the mid-race freeze |
+| **Headless Node.js harness** — the real simulation code, no browser | Full-race, feature and geometry tests in CI-style runs |
+
+**Measured result** (Chrome, integrated GPU, 22 cars, render scale 1.25; measured before the pit-lane rebuild added open garages and pit-wall stands):
+
+| Scenario | Before (start / mid-race) | After (start / mid-race) |
+|---|---|---|
+| Monza, day | 59 / 70 FPS | **72 / 101 FPS** |
+| Silverstone, heavy rain | 64 / 58 FPS | **84 / 93 FPS** |
+| Las Vegas, night | 62 / 63 FPS | **90 / 87 FPS** |
+| Singapore, night + rain | 56 / 55 FPS | **98 / 99 FPS** |
+| Spielberg, cockpit camera | 51 / 39 FPS | **96 / 103 FPS** |
+
+## Verification & test results
+
+| Test | Scope | Result |
+|---|---|---|
+| Full-race regression | Every circuit, 22 cars, complete race distance, headless | **24 / 24** finish with all cars, 0 NaN or errors |
+| Feature suite | Flashback determinism, blue flags, wet/dry tyre strategy, track-limit penalties, penalties served in the pit box | **13 / 13** pass |
+| Terrain integrity | Samples every 1.5 m across every road on every circuit, looking for run-off or terrain above the tarmac | **0** buried stretches (was 16 on 8 circuits) |
+| Pit-lane geometry | Lane clearance to other track sections and garages on every circuit | Pass |
+| AI-drive endurance | 10-lap runs on all 24 circuits on the widened tracks, including a called-in refuelling stop | **0** wall hits, 0 off-tracks |
+| Opening-lap traffic | 48 race starts (24 circuits × 2), 22 cars, contacts logged with closing speed and lateral motion | Hard contacts 50 → 31, front-wing damage −70% after the AI braking and spacing rework |
+| Qualifying board | Position sampled every 0.25 s through a qualifying session | Stable: no position until a lap is set, then moves only when a rival beats it |
+| HUD layout | Every visible panel's on-screen box checked for overlaps at 1024×768, 1280×720 and 1366×768 | No overlapping panels |
+| In-browser run | Each circuit loaded and raced in the real renderer | 0 runtime errors |
+
+## Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Throttle / brake / steer | W / S / A, D | RT / LT / left stick |
+| Gear up / down | E / Q | RB / LB |
+| Overtake mode | Space | A |
+| ERS mode | R | B |
+| Straight mode (manual aero) | X | X |
+| Camera | C | Y |
+| Pit plan: next tyre | P | Back |
+| Pit plan: front wing replace / keep | O | — |
+| Brake bias − / + | [ / ] | D-pad right |
+| Flashback | F | D-pad left |
+| Reset car to track | Backspace | D-pad down |
+| Racing line · HUD · mute | L · H · M | D-pad up (line) |
+| AI drive on / off | F8 | — |
+| Pause · back to results after the cool-down | Esc | Start |
+
+A second local player drives with the arrow keys or a second gamepad.
+
+## Run it
+
+- **Online:** open <https://calebjohndan-hoop.github.io/overtake26/>. Chrome or Edge is recommended, and a gamepad or wheel is optional.
+- **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and car model. If those downloads fail, the game falls back to procedural textures and its built-in car.
+
+## Built with
+
+Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, InstancedMesh, GLTF + meshopt + KTX2) · Web Audio API · Gamepad API (with rumble) · WebRTC data channels via PeerJS · BroadcastChannel · Node.js test harness · Python build script.
+
+## Credits & data
+
+- **Circuit centre-lines:** [OpenF1](https://openf1.org) lap telemetry and the [TUMFTM racetrack database](https://github.com/TUMFTM/racetrack-database).
+- **HDRI skies and ground textures:** [Poly Haven](https://polyhaven.com) (CC0).
+- **Car model:** "Open-Wheel Formula Car" by [tevy](https://tevy.dev) (CC0).
+- **Libraries:** [Three.js](https://threejs.org) (MIT) and [PeerJS](https://peerjs.com) (MIT).
+
+<div align="center"><sub>An engineering portfolio project — real-time simulation, rendering and networking under real hardware limits.</sub></div>
