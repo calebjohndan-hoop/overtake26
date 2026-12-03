@@ -175,13 +175,13 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Feature suite | Flashback determinism, blue flags, wet/dry tyre strategy, track-limit penalties, penalties served in the pit box | **13 / 13** pass |
 | Terrain integrity | Samples every 1.5 m across every road on every circuit, looking for run-off or terrain above the tarmac | **0** buried stretches (was 16 on 8 circuits) |
 | Pit-lane geometry | Lane clearance to other track sections and garages on every circuit | Pass |
-| AI-drive endurance | 10-lap runs on all 24 circuits on the widened tracks, including a called-in refuelling stop | **0** wall hits, 0 off-tracks |
-| Opening-lap traffic | 240 race starts on all 24 circuits, 22 cars, player on AI-drive from P12. Of these, 192 are seeded and reproducible and 48 random. Every contact is logged with closing speed and lateral motion | **0 contacts in 192 seeded starts**; 1 light touch (no damage) in 48 random starts. Was 50 hard contacts per 48 starts before the AI braking, spacing and look-ahead rework |
+| AI-drive endurance | 10-lap runs on all 24 circuits on the shipped build, including a called-in refuelling stop | **0** wall hits, 0 off-tracks |
+| Opening-lap traffic | 336 race starts on all 24 circuits, 22 cars, player on AI-drive from P12. Of these, 192 are seeded and reproducible and 144 random. Every contact is logged with closing speed and lateral motion | **0 contacts in 288 starts** (192 seeded and 96 random on the shipped build); 1 light touch with no damage in another 48. Was 50 hard contacts per 48 starts before the AI braking, spacing and look-ahead rework |
 | Pit-lane motion | Car heading vs. direction of travel sampled every tick through entry, box and exit on all 24 circuits | Worst slip **3.9°** (was 10°+), mean ≤ 0.25°; every car stops exactly in its box |
 | Landmarks | Every circuit loaded in the real renderer, each landmark photographed from the track | **24 / 24** circuits, 0 runtime errors |
 | Qualifying board | Position sampled every 0.25 s through a qualifying session | Stable: no position until a lap is set, then moves only when a rival beats it |
 | HUD layout | Every visible panel's on-screen box checked for overlaps at 1024×768, 1280×720 and 1366×768 | No overlapping panels |
-| In-browser run | Each circuit loaded and raced in the real renderer | 0 runtime errors |
+| In-browser run (live site) | Each of the 24 circuits loaded from the published page and raced from the lights on AI-drive in the real WebGL renderer | **24 / 24**: 0 runtime errors, 0 contacts, landmark present, 7–12 ms median frame cost (GPU-synced) |
 | Session memory | GPU textures counted after each of 10 back-to-back track changes (day and night circuits) | Flat at 39–54 (was +26 per change before the fix) |
 
 ## Controls
