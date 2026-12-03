@@ -26,6 +26,9 @@
 <td align="center"><sub>Open garages · pit-wall stands</sub></td>
 </tr></table>
 
+<img src="docs/landmarks.jpg" width="100%" alt="Circuit landmarks: the Las Vegas sphere, Singapore's skypark hotel, Jeddah's sea fountain, Montreal's biosphere, Spielberg's steel bull and Austin's observation tower">
+<p align="center"><sub>A landmark on every circuit: Las Vegas · Singapore · Jeddah · Montreal · Spielberg · Austin</sub></p>
+
 </div>
 
 ---
@@ -51,6 +54,7 @@ The project is an exercise in **solving a complex real-time engineering problem 
 | **24 circuits** | Melbourne to Yas Marina, rebuilt from lap telemetry with elevation, banking, run-off, gravel, pit lanes and garages. Widened to realistic racing widths (12.5–17 m; street circuits 10–12 m) so a 22-car field can race side by side. |
 | **Modes** | Grand Prix weekend (live qualifying, where rivals post times during the session, then the race), 24-round Season with standings, Time Trial with a ghost car, online multiplayer (WebRTC) and local split-screen. Practice and qualifying runs come in to refuel in the garage. |
 | **Tools for the driver** | Flashback rewind, instant replay with TV cameras, ten cameras including cockpit, rear-view mirror, braking coach, gamepad rumble, steering-wheel and touch support. |
+| **Venues & atmosphere** | A landmark you can recognise on every one of the 24 circuits. Examples include Monza's old banked oval, the Ferris wheels at Suzuka and Singapore, Singapore's skypark hotel, the Las Vegas LED sphere, Yas Marina's lit grid-shell hotel, Austin's red-fan tower, Monaco's harbour yachts and Baku's flame towers. Mexico City and Miami have their stadiums, Montreal its geodesic biosphere, Spielberg its steel bull and Spa its forested Ardennes hills. Zandvoort has its dunes, Jeddah its sea fountain, Shanghai its leaf-roof grandstand and Silverstone its wave-roofed Wing. São Paulo's hillside houses, Lusail's floodlight masts and the packed hillside terraces of Barcelona and Budapest round out the set. Buildings and trees are kept out of each landmark's line of sight from the track. Sun glare (lens flare) by day and an optional speed motion blur. |
 
 ## System architecture
 
@@ -130,6 +134,11 @@ The target is a mid-range laptop with integrated graphics, which means:
   - A squared-distance broad phase (8 m) rejects almost every pair before any real maths.
   - AI-vs-AI checks run in 1-D track space (arc length *s*, lateral offset *d*).
 - **Capsule narrow phase.** Each car is a chain of three circles (nose, centre, rear; r = 0.98 m). That makes 9 circle tests per pair, which resolves nose-to-sidepod and wheel-to-wheel contact without mesh intersection.
+- **Predictive avoidance before detection.** Detection is the last line of defence, so every driver also looks ahead:
+  - Every car ahead in, or about to enter, a driver's lane limits its speed, not just the nearest one. The nearest car is often the one alongside, which used to hide a car braking hard directly ahead.
+  - A last-moment guard runs inside each AI car's motion step. It works out the deceleration needed to stop short of the car ahead (closing speed² / 2·gap, plus that car's measured braking), lifts for mild closing and brakes only when it must. It also refuses any sideways move into a car alongside, and gives way when one comes across.
+  - AI-drive holds its side of a car it will draw alongside within ~1.3 s instead of letting the racing line sweep across it.
+  - Each change was A/B-tested on the same seeded race starts. Opening-lap contacts went from 9 in 96 starts to 0 in 96, then held at 0 on 96 fresh seeds.
 - **Physical response.** Contacts produce an impulse with restitution e = 0.25, plus a yaw torque from the contact point. Damage only counts above ~45 km/h of closing speed, and one crash scores as one damage event.
 - **O(1) barrier collision.** The track compiler precomputes barrier offsets for every 2 m of track, so a wall check is one array lookup at the car's track index instead of a ray-cast against geometry.
 - **Geometry that can't collide with itself.** A rasterised road-occupancy grid (Int16, 1.5 m cells) finds where another part of the circuit runs nearby. Run-off and terrain stop halfway, so one section's grass can never cover another's tarmac. It runs in ~45 ms per circuit.
@@ -164,7 +173,9 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Terrain integrity | Samples every 1.5 m across every road on every circuit, looking for run-off or terrain above the tarmac | **0** buried stretches (was 16 on 8 circuits) |
 | Pit-lane geometry | Lane clearance to other track sections and garages on every circuit | Pass |
 | AI-drive endurance | 10-lap runs on all 24 circuits on the widened tracks, including a called-in refuelling stop | **0** wall hits, 0 off-tracks |
-| Opening-lap traffic | 48 race starts (24 circuits × 2), 22 cars, contacts logged with closing speed and lateral motion | Hard contacts 50 → 31, front-wing damage −70% after the AI braking and spacing rework |
+| Opening-lap traffic | 240 race starts on all 24 circuits, 22 cars, player on AI-drive from P12. Of these, 192 are seeded and reproducible and 48 random. Every contact is logged with closing speed and lateral motion | **0 contacts in 192 seeded starts**; 1 light touch (no damage) in 48 random starts. Was 50 hard contacts per 48 starts before the AI braking, spacing and look-ahead rework |
+| Pit-lane motion | Car heading vs. direction of travel sampled every tick through entry, box and exit on all 24 circuits | Worst slip **3.9°** (was 10°+), mean ≤ 0.25°; every car stops exactly in its box |
+| Landmarks | Every circuit loaded in the real renderer, each landmark photographed from the track | **24 / 24** circuits, 0 runtime errors |
 | Qualifying board | Position sampled every 0.25 s through a qualifying session | Stable: no position until a lap is set, then moves only when a rival beats it |
 | HUD layout | Every visible panel's on-screen box checked for overlaps at 1024×768, 1280×720 and 1366×768 | No overlapping panels |
 | In-browser run | Each circuit loaded and raced in the real renderer | 0 runtime errors |

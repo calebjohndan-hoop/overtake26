@@ -342,6 +342,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -1271,34 +1273,46 @@ const _ap = {};
 function autopilot(car, T, world) {
   const sp = car.spec, v = Math.max(car.vx, 2);
   // traffic awareness: pick a passing side and hold station behind a blocker
-  let follow = Infinity;
+  let follow = Infinity, liftK = 1;                              // liftK: fraction of the planned corner speed (never compounds)
   if (world && world.cars && world.cars.length > 1) {
-    let blk = null, bg = 1e9;
+    let blk = null, bg = 1e9; const cands = [];
     for (const o of world.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const ds = fwdDist(T, car.s, o.s);
       const tReach = car.v - o.v > 0.5 ? Math.min(2, ds / (car.v - o.v)) : 0, ddPred = o.d - car.d + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
-      if (ds < 90 && ds < bg && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 2.3 || (ds < 60 && Math.abs(ddPred) < 2.3 && Math.abs(o.d - car.d) < 4.5) || world.sc)) { blk = o; bg = ds; }
+      // anything within 3 m sideways (now or by the time we reach it) is "ahead": follow it, don't squeeze past
+      const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(o.d - car.d) && Math.abs(o.d - car.d) < 9;   // lines cross before we get there
+      if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc)) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
     }
-    if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150 && ds < bg) { blk = world.scCar; bg = ds; } }
+    if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150) { cands.push([world.scCar, ds]); if (ds < bg) { blk = world.scCar; bg = ds; } } }
     const i = trackIdx(T, car.s), line = T.lineD[i];
     // no side-by-side moves into a corner: within braking distance of the next apex, fall back onto the line
     const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((ap - i + T.N) % T.N) * T.ds;
     const cornerNear = toApex < 90 + car.v * car.v / 40 || Math.abs(T.lk[i]) > 1 / 300;
     if (blk && !cornerNear && !world.sc) {
-      const roomL = T.wl[i] - 1.2 - (blk.d + 2.5), roomR = (blk.d - 2.5) + T.wr[i] - 1.2;
+      const roomL = T.wl[i] - 1.2 - (blk.d + 3.3), roomR = (blk.d - 3.3) + T.wr[i] - 1.2;
       if (!car.apSide || car.apSideT <= 0) { car.apSide = roomL > roomR ? 1 : -1; car.apSideT = 4; }
       const room = car.apSide > 0 ? roomL : roomR;
-      if (room > 0) car.apOffset = clamp(blk.d + car.apSide * 2.6 - line, -8, 8);
+      const tgtD = blk.d + car.apSide * 3.3;                                                     // pass with a clear car-width of air...
+      const mirror = world.cars.some(o => {                                                      // ...and only if nobody is coming up on that side
+        if (o === car || o === blk || o.retired || o.pitState || o.hidden) return false;
+        const back = fwdDist(T, o.s, car.s), side = (o.d - car.d) * car.apSide;
+        return back < 35 && o.v > car.v - 1 && side > 0.5 && side < Math.abs(tgtD - car.d) + 2.5;
+      });
+      if (room > 0 && !mirror) car.apOffset = clamp(tgtD - line, -8, 8);
     } else if (cornerNear) car.apOffset = (car.apOffset || 0) * 0.985;
-    if (blk) {
-      const gap = bg - 5.4; if (gap < 4 + car.v * 0.15) follow = blk.v + (gap - 4) * 0.8;
-      if (car.v > blk.v) {                                     // keep a braking distance to the car ahead
+    for (const [b, bd] of cands) {                             // every car ahead in (or coming into) our lane limits our speed, not just the nearest
+      const gap = bd - 5.4; let f = Infinity;
+      if (gap < 6 + car.v * 0.25) f = b.v + (gap - 6) * 0.8;   // a proper gap: the car ahead can stop suddenly
+      if (car.v > b.v) {                                     // keep a braking distance to the car ahead
         const dec = 0.75 * pmDecel(car.v, TYRE.mu0 * cmpMu(COMPOUNDS[car.compound]) * AI_MU_CAL * (T.grip || 1), car.mass, sp.ClA_c, sp.CdA_c);
-        const aB = Math.max(dec, -(blk.accEst || 0));                // the car ahead may already be braking harder than we would
-        follow = Math.min(follow, Math.sqrt(Math.max(0, blk.v * blk.v * (dec / aB) + 2 * dec * Math.max(0, gap - 2))));
+        const aB = Math.max(dec, -(b.accEst || 0));                // the car ahead may already be braking harder than we would
+        f = Math.min(f, Math.sqrt(Math.max(0, b.v * b.v * (dec / aB) + 2 * dec * Math.max(0, gap - 6))));
       }
-      if ((blk.brkLight || blk.brk > 0.5) && gap < 8 + car.v * 0.75) follow = Math.min(follow, Math.max(0, blk.v - 1 + gap * 0.15));   // brake lights ahead
+      if ((b.brkLight || b.brk > 0.5) && gap < 8 + car.v * 0.75) f = Math.min(f, Math.max(0, b.v - 1 + gap * 0.15));   // brake lights ahead
+      follow = Math.min(follow, f);
+    }
+    if (blk) {
     } else car.apOffset = (car.apOffset || 0) * 0.98;
     car.apSideT = (car.apSideT || 0) - 1 / SIM_HZ;
   }
@@ -1315,14 +1329,23 @@ function autopilot(car, T, world) {
     for (const o of world.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
-      if (Math.abs(sd) > 7.5 || Math.abs(dd) > 3.4) continue;
+      const latClose = Math.max(0, Math.sign(dd) * ((car.dRate || 0) - (o.dRate || 0)));   // closing on it sideways: look ~0.9 s ahead
+      const mirror = sd < -9 && sd > -35 && o.v > car.v + 2 && Math.abs(dd) < 4.5 + latClose * 0.9;   // mirrors: a faster car closing from behind owns its lane
+      const closingO = car.v - o.v, soon = sd > 9 && closingO > 1 && sd < 9 + closingO * 1.3 && Math.abs(dd) > 1.4 && Math.abs(dd) < 6.5;   // we'll be alongside it within ~1.3 s: keep our side, don't let the line sweep across it
+      if (!mirror && !soon && (Math.abs(sd) > 9 || Math.abs(dd) > 3.4 + latClose * 0.9)) continue;
       const yawRel = Math.abs(Math.sin(car.psi - Math.atan2(_ap.ty, _ap.tx))), gapW = 2.7 + 2.2 * yawRel + Math.min(0.8, Math.abs(T.kappa[ai]) * 120);   // angled car / corner: more room
       if (dd > 0) hi = Math.min(hi, o.d - gapW); else lo = Math.max(lo, o.d + gapW);
       if (sd > -2.5 && Math.abs(dd) < 2.5) follow = Math.min(follow, Math.max(0, o.v - 1.5));
+      if (sd > -3 && latClose > 2 && Math.abs(dd) < 2.6 + latClose * 0.6) follow = Math.min(follow, Math.max(0, o.v - 2));   // our line goes through it: drop in behind
       const conv = Math.sign(dd) * ((car.dRate || 0) - (o.dRate || 0));                     // closing sideways on a car alongside -> lift, tighten the line
-      if (Math.abs(sd) < 6.5 && Math.abs(dd) < 3.8 && conv > 1.2) follow = Math.min(follow, car.v * (Math.abs(dd) < 2.9 ? 0.86 : 0.94));
+      if (Math.abs(sd) < 6.5 && Math.abs(dd) < 3.8 && conv > 1.2) liftK = Math.min(liftK, Math.abs(dd) < 2.9 ? 0.86 : 0.94);
     }
+    const dFree = dT;
     dT = lo <= hi ? clamp(dT, lo, hi) : clamp(car.d, -T.wr[ai] + 1.15, T.wl[ai] - 1.15);
+    const dPred = car.d + (car.dRate || 0) * 0.8;                                               // where our sideways momentum takes us in ~0.8 s
+    if (lo <= hi && dPred > hi + 0.1) { dT = Math.min(dT, hi - (dPred - hi)); liftK = Math.min(liftK, 0.8); }
+    if (lo <= hi && dPred < lo - 0.1) { dT = Math.max(dT, lo + (lo - dPred)); liftK = Math.min(liftK, 0.8); }
+    if (Math.abs(dT - dFree) > 0.4) liftK = Math.min(liftK, Math.abs(dT - dFree) > 1.5 ? 0.9 : 0.95);   // held off our line by a car: lift so we can hold the tighter line
   }
   const tx = _ap.x + _ap.nx * dT, ty = _ap.y + _ap.ny * dT;
   const dx = tx - car.x, dy = ty - car.y, c = Math.cos(car.psi), s = Math.sin(car.psi);
@@ -1348,9 +1371,9 @@ function autopilot(car, T, world) {
   }
   const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || 0.95 - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
   let thr = 0, brk = 0;
-  const vHere = Math.min(tgt.vHere, follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
+  const vHere = Math.min(tgt.vHere * liftK, follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
   if (tgt.brake) brk = 1;
-  else if (car.v > vHere + 0.5) { brk = clamp((car.v - vHere) * 0.2, 0, 0.6); }
+  else if (car.v > vHere + 0.5) { brk = clamp((car.v - vHere) * 0.25, 0, car.v - vHere > 4 ? 1 : 0.6); }   // well over the safe speed: full braking
   else thr = clamp((vHere - car.v) * 0.5 + 0.5 - Math.max(0, Math.abs(u) - 0.85) * 2, 0, 1);
   {                                                          // running out of road on the exit: ease off instead of hitting the wall
     const ii = trackIdx(T, car.s), room = (car.d > 0 ? T.wl[ii] : T.wr[ii]) - Math.abs(car.d), drift = Math.sign(car.d) * (car.d - (car.apPrevD ?? car.d));
@@ -1451,7 +1474,7 @@ function aiTraffic(car, W, dt) {
   const T = W.T, L = T.L, i = trackIdx(T, car.s);
   let want = T.lineD[i];
   if (W.session.type === 'race' && car.prog < 650) want = lerp(car.startD, want, smooth01(car.prog / 650));   // hold grid lane at the start
-  let blocker = null, bGap = 1e9; car.follow = false; let yieldNow = false;
+  let blocker = null, bGap = 1e9; const cands = []; car.follow = false; let yieldNow = false;
   if (car.tuckT > 0) car.tuckT -= dt;
   for (const o of W.cars) {
     if (o === car || o.retired || o.pitState || o.hidden) continue;
@@ -1459,9 +1482,11 @@ function aiTraffic(car, W, dt) {
     // a car ahead is an obstacle if it overlaps us now, or sits where we are steering to (racing line converging into its lane)
     const closingO = car.v - o.v, tReach = closingO > 0.5 ? Math.min(2, ds / closingO) : 0;   // where will it be (sideways) when we get there?
     const ddPred = dd + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
-    const intoIt = ds < 60 && (Math.abs(o.d - (car.dTarget ?? car.d)) < 2.2 || Math.abs(ddPred) < 2.2) && Math.abs(dd) < 4.5;
+    const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(dd) && Math.abs(dd) < 9;      // our lines cross before we reach it
+    const intoIt = ds < 70 && ((Math.abs(o.d - (car.dTarget ?? car.d)) < 2.2 || Math.abs(ddPred) < 2.2) && Math.abs(dd) < 4.5 || crossing);
     const tucked = car.tuckT > 0 && o === car.tuckOn && ds < 70;              // gave up a pass: slot in behind that car
-    if (ds < 80 && (Math.abs(dd) < 2.15 || intoIt || tucked || (W.sc && ds < 60)) && ds < bGap && (o !== car.passTarget || Math.abs(dd) < 1.9)) { blocker = o; bGap = ds; }   // under the SC: queue behind anyone ahead   // the car being passed is still an obstacle until we are alongside
+    const latB = o.ai ? 2.15 : 2.8;                                                      // a human-driven car gets more room
+    if (ds < 80 && (Math.abs(dd) < latB || intoIt || tucked || (W.sc && ds < 60)) && (o !== car.passTarget || Math.abs(dd) < 1.9)) { cands.push([o, ds]); if (ds < bGap) { blocker = o; bGap = ds; } }   // under the SC: queue behind anyone ahead   // the car being passed is still an obstacle until we are alongside
     if (back < 120 && o.prog - car.prog > L * 0.5 && W.session.type === 'race') yieldNow = true;  // being lapped
   }
   if (W.scCar && !W.scCar.gone) { const ds = fwdDist(T, car.s, W.scCar.s); if (ds < 150 && ds < bGap) { blocker = W.scCar; bGap = ds; } }
@@ -1484,13 +1509,25 @@ function aiTraffic(car, W, dt) {
     // cautious human in the wet): v_allowed^2 = v_ahead^2 + 2 * decel * usable gap
     // brake lights: the car ahead is braking -> brake with it instead of trusting our own braking point
     const aheadBraking = (blocker.ctl ? blocker.ctl.brk > 0.35 : blocker.brk > 0.5) || (blocker.brkLight && !blocker.ai);
-    if (aheadBraking && gap < 8 + car.v * 0.75) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, blocker.v - 1 + gap * 0.15)); }
+    if (aheadBraking && gap < 8 + car.v * 0.75) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, blocker.v + (gap - 6) * 0.25)); }   // brake with it; slower only if too close (no accordion down a queue)
     if (closing > 0 && gap < 90 && (!car.passSide || Math.abs(blocker.d - car.d) < 2.0)) {   // still overlapping the car we are passing -> keep braking distance
       const dec = 0.8 * pmDecel(car.v, car.muEff() * (W.aiMul || 1), car.mass, car.spec.ClA_c, car.spec.CdA_c);
       // assume the car ahead can brake harder than we will (a human, an AI-driven player or anyone already on the brakes)
       // the car ahead's stopping distance at the deceleration it is actually pulling now (or harder for humans/braking cars)
       const aB = Math.max(dec * (blocker.ai && !aheadBraking ? 1 : 1.28), -(blocker.accEst || 0));
       const vAllowed = Math.sqrt(Math.max(0, blocker.v * blocker.v * (dec / aB) + 2 * dec * Math.max(0, gap - 2)));
+      if (vAllowed < car.v + 0.5) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, vAllowed); }
+    }
+  }
+  for (const [o, ds] of cands) {                  // the other cars ahead in our lane limit our speed too (the nearest may be one beside us)
+    if (o === blocker) continue;
+    const gap = ds - 5.4, closing = car.v - o.v;
+    const oBraking = (o.ctl ? o.ctl.brk > 0.35 : o.brk > 0.5) || (o.brkLight && !o.ai);
+    if (oBraking && gap < 8 + car.v * 0.75) { car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, o.v + (gap - 6) * 0.25)); car.follow = true; }
+    if (closing > 0 && gap < 90 && (!car.passSide || Math.abs(o.d - car.d) < 2.0)) {
+      const dec = 0.8 * pmDecel(car.v, car.muEff() * (W.aiMul || 1), car.mass, car.spec.ClA_c, car.spec.CdA_c);
+      const aB = Math.max(dec * (o.ai && !oBraking ? 1 : 1.28), -(o.accEst || 0));
+      const vAllowed = Math.sqrt(Math.max(0, o.v * o.v * (dec / aB) + 2 * dec * Math.max(0, gap - 2)));
       if (vAllowed < car.v + 0.5) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, vAllowed); }
     }
   }
@@ -1503,7 +1540,7 @@ function aiTraffic(car, W, dt) {
     const late = ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
     if (late) { car.tuckOn = t; car.tuckT = 2.5; }
     if (late || ahead > 8 || ahead < -45 || car.passTimer <= 0 || t.pitState || t.retired) { car.passSide = 0; car.passTarget = null; }
-    else want = t.d + car.passSide * 2.55;
+    else want = t.d + car.passSide * (t.ai ? 2.55 : 3.3);
   }
   // defending: with a quicker car close behind on the approach to a braking zone, cover the inside (one move)
   car.defending = false;
@@ -1521,8 +1558,9 @@ function aiTraffic(car, W, dt) {
   for (const o of W.cars) {                       // keep a car-width apart when side by side
     if (o === car || o.retired || o.pitState || o.hidden) continue;
     const ds = fwdDist(T, car.s, o.s), sd = ds < L / 2 ? ds : ds - L;
-    const sbs = 2.75 + Math.min(0.7, Math.abs(T.kappa[i]) * 110);                          // side by side: more room in corners
-    if (Math.abs(sd) < 6.5 && Math.abs(car.d - o.d) < sbs) want = o.d + (car.d >= o.d ? 1 : -1) * sbs;
+    const sbs = 2.75 + Math.min(0.7, Math.abs(T.kappa[i]) * 110) + (o.ai ? 0 : 0.5);         // side by side: more room in corners / next to a human
+    const closeLat = Math.max(0, Math.sign(o.d - car.d) * ((car.dRate || 0) - (o.dRate || 0)));   // converging sideways: act early
+    if (Math.abs(sd) < 7.5 && Math.abs(car.d - o.d) < sbs + closeLat * 0.8) want = o.d + (car.d >= o.d ? 1 : -1) * sbs;
   }
   // heading for the pit entry
   if (car.wantPit) { const toEntry = fwdDist(T, car.s, T.pit.sEntry); if (toEntry < 300) want = T.pit.sign * ((T.pit.sign > 0 ? T.wl[i] : T.wr[i]) - 1.6); }
@@ -1530,7 +1568,7 @@ function aiTraffic(car, W, dt) {
   for (const o of W.cars) {                       // squeezed against the edge with a car alongside -> lift and tuck in behind
     if (o === car || o.retired || o.pitState || o.hidden) continue;
     const ds = fwdDist(T, car.s, o.s), sd = ds < L / 2 ? ds : ds - L;
-    if (Math.abs(sd) < 6.5 && sd > -2.5 && Math.abs(car.dTarget - o.d) < 2.3 && Math.abs(car.d - o.d) < 3.2) { car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, o.v - 1.5)); car.follow = true; }
+    if (Math.abs(sd) < 6.5 && sd > -2.5 && Math.abs(car.dTarget - o.d) < (o.ai ? 2.3 : 3.0) && Math.abs(car.d - o.d) < (o.ai ? 3.2 : 3.8)) { car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, o.v - 1.5)); car.follow = true; }
   }
 }
 
@@ -1538,6 +1576,17 @@ function aiStep(car, dt, W) {
   const T = W.T, sp = car.spec, m = car.mass, i = trackIdx(T, car.s);
   if (car.pitState) { pitStep(car, dt, W); return; }
   if (car.react > 0) { car.react -= dt; return; }
+  if (car.failing) {                                             // mechanical failure: no drive, light braking, steer off the racing line
+    const F = car.failing, side = F.side, tgt = side > 0 ? T.wl[i] + 2.2 : -(T.wr[i] + 2.2);
+    car.v = Math.max(0, car.v - (3.5 + 0.0005 * car.v * car.v) * dt); car.thr = 0; car.brk = 0.3; car.brkLight = 1;
+    car.latV = clamp((tgt - car.d) * 1.2, -2.5, 2.5); car.d += car.latV * dt; car.s = (car.s + car.v * dt) % T.L;
+    if (car.v < 0.5) {
+      car.v = 0; car.failing = null; car.retired = true; car.brokenDown = true;
+      W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> stops — ${F.why}`);
+      if (Math.random() < 0.35) deploySC(W, `${car.driver.code} stopped on track`); else deployVSC(W, `${car.driver.code} stopped`);
+    }
+    return;
+  }
   const offLine = Math.abs(car.d - T.lineD[i]);
   let mu = car.muEff() * (T.grip || 1) * (1 - 0.06 * Math.min(1, offLine / 3.5)) * (W.aiMul || 1);
   if (car.mistakeT > 0) { car.mistakeT -= dt; mu *= 0.93; }
@@ -1582,12 +1631,30 @@ function aiStep(car, dt, W) {
     if (v + a * dt > vCap) a = (vCap - v) / dt;
     if (car.fuel <= 0) a = Math.min(a, -0.5);
   }
+  car._grd = null;
+  // last-moment guard: whatever the plan said, never close on a car ahead in our lane faster than we can still stop for it
+  for (const o of W.cars) {
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s);
+    if (ds > 45 || Math.abs(o.d - car.d) > 2.45) continue;
+    const closing = v - o.v; if (closing <= 0) continue;
+    const aReq = closing * closing / (2 * Math.max(0.3, ds - 6.0)) + Math.max(0, -(o.accEst || 0));
+    if (-a < aReq) { a = -Math.min(aReq * 1.1, pmDecel(v, mu, m, sp.ClA_c, sp.CdA_c) * 1.4 + 6); car.thr = 0; if (aReq > 6) car.brk = 1; car._grd = o; }
+  }
   car.launch = Math.min(1, car.launch + dt * 0.08);
   car.v = Math.max(0, v + a * dt);
   car.gLong = a / GRAV;
   // lateral
-  const maxLat = 1.0 + 0.032 * car.v, err = car.dTarget - car.d;
+  const maxLat = Math.min(1.0 + 0.032 * car.v, 0.12 + 0.4 * car.v), err = car.dTarget - car.d;   // a (nearly) stopped car can't move sideways
   car.latV = clamp(err * 1.6, -maxLat, maxLat);
+  for (const o of W.cars) {                       // ...and never move sideways into a car alongside; if one is coming across at us, give way
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
+    if (Math.abs(sd) > 6.0 || Math.abs(dd) > 2.9) continue;
+    const toward = Math.sign(dd) * car.latV, comes = -Math.sign(dd) * ((o.dRate || 0) - car.latV);
+    if (toward > 0 && Math.abs(dd) < 2.6) car.latV = 0;
+    if (comes > 0.6 && Math.abs(dd) < 2.9) { const away = -Math.sign(dd), edge = away > 0 ? T.wl[i] - 1.05 - car.d : car.d + T.wr[i] - 1.05; if (edge > 0.2) car.latV = away * Math.min(maxLat, Math.max(Math.abs(car.latV), comes)); }
+  }
   car.d += car.latV * dt;
   const kc = T.kappa[i], fac = Math.hypot(1 - kc * car.d, car.latV / Math.max(car.v, 1));
   car.s = (car.s + car.v * dt / Math.max(0.5, fac)) % T.L;
@@ -1613,7 +1680,10 @@ function pitStep(car, dt, W) {
   }
   let vT, dT;
   if (rel < p.ramp) { vT = Math.sqrt(p.limit * p.limit + 2 * 16 * (p.ramp - rel)); dT = lerp(car.pitD0, lane, smooth01(rel / p.ramp)); }
-  else if (rel > p.len - p.ramp) { vT = 70; const i = trackIdx(T, car.s); dT = lerp(lane, p.sign * ((p.sign > 0 ? T.wl[i] : T.wr[i]) - 1.7), smooth01((rel - (p.len - p.ramp)) / p.ramp)); }
+  else if (rel > p.len - p.ramp) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
+    vT = 70; const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
+    dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.ramp)) / p.ramp));
+  }
   else { vT = p.limit; dT = lane; }
   if (car.pitState === 1) {
     const toBox = car.boxRel - rel;
@@ -1621,6 +1691,10 @@ function pitStep(car, dt, W) {
     vT = Math.min(vT, Math.sqrt(Math.max(0, 2 * 7 * toBox)) + 0.3);
     if (toBox <= 0.25) { car.pitState = 2; car.v = 0; doPitService(car, W); return; }
   } else if (car.pitState === 3 && rel < car.boxRel + 24) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 24));   // steer out of the box
+  {                                                              // a tight bend in the pit lane (entry/exit around a corner): slow for it
+    const ki = Math.abs(T.kappa[trackIdx(T, car.s)]), inside = Math.sign(T.kappa[trackIdx(T, car.s)]) === Math.sign(car.d) ? 1 : -1;
+    if (ki > 0.004) { const rEff = Math.max(4, (1 - inside * ki * Math.abs(car.d)) / ki); vT = Math.min(vT, Math.sqrt(11 * rEff)); }
+  }
   const a = clamp((vT - car.v) * 3, -28, 9);
   car.v = Math.max(0, car.v + a * dt);
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
@@ -1714,7 +1788,7 @@ function resolveAICollisions(W) {
     if (Math.abs(sd) < 5.3 && Math.abs(dd) < 1.95) {
       if (Math.abs(sd) > 2.2) {
         const back = sd > 0 ? A : B, front = sd > 0 ? B : A;
-        back.s = (front.s - 5.3 + L) % L; back.v = Math.min(back.v, front.v * 0.985);
+        back.s = (front.s - 5.3 + L) % L; back.v = Math.max(Math.min(back.v, front.v * 0.985), back.v - 30 / SIM_HZ);   // no instant stop: at most ~3 g
       } else { const push = (1.95 - Math.abs(dd)) * 0.5 * (dd >= 0 ? 1 : -1); A.d -= push; B.d += push; }
     }
   }
@@ -1903,6 +1977,17 @@ const SIM_HZ = 120, PHYS_SUB = 2;          // world tick 120 Hz; player cars int
 // =====================================================================================
 const _pp = {};
 const _pa = {}, _pb = {};
+function sampleSmooth(T, s, out) {                               // cubic Hermite through the samples (positions + tangents): C1, no corners
+  s = ((s % T.L) + T.L) % T.L;
+  const f = s / T.ds, i = Math.floor(f) % T.N, j = (i + 1) % T.N, t = f - Math.floor(f), ds = T.ds;
+  const h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
+  const d00 = 6 * t * t - 6 * t, d10 = 3 * t * t - 4 * t + 1, d01 = -6 * t * t + 6 * t, d11 = 3 * t * t - 2 * t;
+  out.x = h00 * T.x[i] + h10 * ds * T.tx[i] + h01 * T.x[j] + h11 * ds * T.tx[j];
+  out.y = h00 * T.y[i] + h10 * ds * T.ty[i] + h01 * T.y[j] + h11 * ds * T.ty[j];
+  let tx = d00 * T.x[i] + d10 * ds * T.tx[i] + d01 * T.x[j] + d11 * ds * T.tx[j], ty = d00 * T.y[i] + d10 * ds * T.ty[i] + d01 * T.y[j] + d11 * ds * T.ty[j];
+  const l = Math.hypot(tx, ty) || 1; out.tx = tx / l; out.ty = ty / l; out.nx = -out.ty; out.ny = out.tx;
+  return out;
+}
 function trackPose(car, T, dt) {
   sampleTrack(T, car.s, _pp);
   const P = car.pose;
@@ -1912,10 +1997,12 @@ function trackPose(car, T, dt) {
   const tanYaw = Math.atan2(_pp.ty, _pp.tx);
   let yo;
   if (car.pitState) {
-    const dd = (car.latV || 0) / Math.max(car.v, 0.6);
-    sampleTrack(T, car.s + 1, _pa); sampleTrack(T, car.s - 1, _pb);
-    const ax = _pa.x + _pa.nx * (car.d + dd), ay = _pa.y + _pa.ny * (car.d + dd), bx = _pb.x + _pb.nx * (car.d - dd), by = _pb.y + _pb.ny * (car.d - dd);
-    yo = Math.atan2(Math.sin(Math.atan2(ay - by, ax - bx) - tanYaw), Math.cos(Math.atan2(ay - by, ax - bx) - tanYaw));
+    const kk = Math.abs(_pp.kappa || 0), wS = smooth01((kk - 0.012) / 0.02);                 // tight pit-lane bend: follow a smooth curve through the samples
+    if (wS > 0) { sampleSmooth(T, car.s, _pa); P.x = lerp(P.x, _pa.x + _pa.nx * car.d, wS); P.y = lerp(P.y, _pa.y + _pa.ny * car.d, wS); }
+    const samp = wS > 0.5 ? sampleSmooth : sampleTrack, dd = (car.latV || 0) / Math.max(car.v, 0.6);
+    samp(T, car.s + 1, _pa); samp(T, car.s - 1, _pb);
+    const ax = _pa.x + _pa.nx * (car.d + dd), ay = _pa.y + _pa.ny * (car.d + dd), bx = _pb.x + _pb.nx * (car.d - dd), by = _pb.y + _pb.ny * (car.d - dd), hy = Math.atan2(ay - by, ax - bx);
+    yo = Math.atan2(Math.sin(hy - tanYaw), Math.cos(hy - tanYaw));
   } else yo = Math.atan2(car.latV || 0, Math.max(car.v, 3));
   P.yaw = tanYaw + yo;
   P.pitch = Math.atan(_pp.slope) - (car.gLong || 0) * 0.006;
@@ -2291,10 +2378,10 @@ function stepFailures(W, h) {
   if (W.failAt < 0 || W.time < W.failAt) return;
   W.failAt = -1;
   const pool = W.cars.filter(c => c.ai && !c.retired && !c.pitState && !c.finished); if (!pool.length) return;
-  const c = pool[Math.floor(Math.random() * pool.length)], i = trackIdx(W.T, c.s), side = W.T.lineD[i] > 0 ? 1 : -1;
-  c.retired = true; c.brokenDown = true; c.v = 0; c.d = side > 0 ? W.T.wl[i] + 2.2 : -(W.T.wr[i] + 2.2); trackPose(c, W.T, 0);
-  W.onMessage && W.onMessage(null, `<b>${c.driver.code}</b> stops on track — ${['power unit failure', 'hydraulics', 'gearbox failure', 'electrical problem'][Math.floor(Math.random() * 4)]}`);
-  if (Math.random() < 0.35) deploySC(W, `${c.driver.code} stopped on track`); else deployVSC(W, `${c.driver.code} stopped`);
+  const c = pool[Math.floor(Math.random() * pool.length)], i = trackIdx(W.T, c.s), side = c.d > 0 ? 1 : -1;
+  const why = ['power unit failure', 'hydraulics', 'gearbox failure', 'electrical problem'][Math.floor(Math.random() * 4)];
+  c.failing = { side, why };                                     // loses drive: coasts down with brake lights, pulls off the line, then stops
+  W.onMessage && W.onMessage(null, `<b>${c.driver.code}</b> is slowing on track — ${why}`);
 }
 function stepLocalPlayer(W, P, h, input, racing) {
   const T = W.T, prevS = P.s;
@@ -2497,6 +2584,7 @@ function setupComposer() {
   R3.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.28, 0.55, 0.9);
   { const ss = R3.bloom.setSize.bind(R3.bloom); R3.bloom.setSize = (bw, bh) => ss(Math.max(1, Math.round(bw / 2)), Math.max(1, Math.round(bh / 2))); }   // glow at half resolution: a quarter of the cost
   comp.addPass(R3.bloom);
+  R3.mblur = new ShaderPass(MBLUR_SHADER); R3.mblur.enabled = false; comp.addPass(R3.mblur);
   comp.addPass(new OutputPass());
   R3.composer = comp;
   comp.setPixelRatio(r.getPixelRatio()); comp.setSize(w, h);     // the passed target was pre-multiplied: re-size once so bloom isn't rendered at pr² resolution
@@ -3280,6 +3368,8 @@ function buildWorld(T, profileV) {
     G.add(R3.line);
   }
   buildScenery(T, G, env, groundY, night, profileV, std, add);
+  buildLandmarks(T, G, add, night);
+  sunFlare(night);
   R3.tvCams = [];
   for (let s = 0; s < T.L; s += 300) {
     const i = trackIdx(T, s), side = T.kappa[i] > 0 ? -1 : 1, off = side > 0 ? T.barL[i] + 12 : -(T.barR[i] + 12);
@@ -3662,6 +3752,178 @@ function updatePitCrew(W) {
   for (const k of CREW_KINDS) { const M = CREW.mesh[k]; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true; }
 }
 
+
+// ---------------- circuit landmarks: the structures you recognise each venue by (built once, merged, static) ----------------
+const LANDMARKS = {
+  monza: [['banking', 0.60, 230]], suzuka: [['wheel', 0.10, 200, { r: 30 }]], singapore: [['wheel', 0.30, 230, { r: 68 }], ['skypark', 0.55, 330]],
+  lasvegas: [['sphere', 0.45, 190]], yasmarina: [['gridhotel', 0.62, 95]], austin: [['tower', 0.06, 170]], monaco: [['yachts', 0.86, 55]],
+  baku: [['flames', 0.25, 420]], mexico: [['stadium', 0.86, 140]],
+  melbourne: [['lake', 0.3, 120]], shanghai: [['leafstand', 0.98, 90]], jeddah: [['fountain', 0.5, 300]], sakhir: [['saddletower', 0.02, 110]],
+  miami: [['stadium2', 0.4, 160]], montreal: [['biosphere', 0.35, 200]], barcelona: [['terraces', 0.25, 90]], budapest: [['terraces', 0.15, 90]],
+  spielberg: [['bull', 0.2, 80]], silverstone: [['wingbuilding', 0.5, 90]], spa: [['forest', 0.25, 160]], zandvoort: [['dunes', 0.5, 140]],
+  madrid: [['expo', 0.4, 140]], saopaulo: [['hillhouses', 0.3, 180]], lusail: [['floodtowers', 0.6, 110]],
+};
+// where each landmark sits: outside the circuit, clear of every part of the track (shared with the scenery pass so buildings and trees keep out of its footprint and sight line)
+const LM_NEED = { banking: 60, skypark: 120, sphere: 70, gridhotel: 60, tower: 40, yachts: 45, flames: 60, stadium: 110, lake: 110, leafstand: 70, fountain: 150,
+  saddletower: 30, stadium2: 140, biosphere: 95, terraces: 70, bull: 30, wingbuilding: 90, forest: 150, dunes: 120, expo: 120, hillhouses: 120, floodtowers: 105 };
+function landmarkSpots(T) {
+  const list = LANDMARKS[T.def.id]; if (!list) return [];
+  if (T._lmSpots) return T._lmSpots;
+  const N = T.N; let cx = 0, cy = 0; for (let i = 0; i < N; i++) { cx += T.x[i]; cy += T.y[i]; } cx /= N; cy /= N;
+  const clearOf = (x, y, r) => { for (let i = 0; i < N; i += 3) { const dx = T.x[i] - x, dy = T.y[i] - y; if (dx * dx + dy * dy < r * r) return false; } return true; };
+  return (T._lmSpots = list.map(([kind, frac, dist0, o = {}]) => {
+    const i = trackIdx(T, frac * T.L), side = Math.sign(T.nx[i] * (T.x[i] - cx) + T.ny[i] * (T.y[i] - cy)) || 1;
+    const ox = T.nx[i] * side, oy = T.ny[i] * side, need = kind === 'wheel' ? (o.r || 30) + 25 : LM_NEED[kind] || 60;
+    let dist = dist0; while (dist < 900 && !clearOf(T.x[i] + ox * dist, T.y[i] + oy * dist, need)) dist += 20;
+    return { kind, o, i, ox, oy, need, dist, px: T.x[i] + ox * dist, py: T.y[i] + oy * dist };
+  }));
+}
+function buildLandmarks(T, G, add, night) {
+  R3.landmarks = []; const list = LANDMARKS[T.def.id]; if (!list) return;
+  const K = new Kit(), GL = new Kit(), groundY = R3.groundY;
+  const M4 = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+  const box = (kit, M, x, y, z, sx, sy, sz, col, pbr) => kit.add(new THREE.BoxGeometry(sx, sy, sz), col, pbr || [0.6, 0.1, 0], M.clone().multiply(M4(x, y, z)));
+  const rod = (kit, M, a, b, r, col, pbr) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+    kit.add(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 6), col, pbr || [0.4, 0.6, 0], M.clone().multiply(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)))); };
+  for (const { kind, o, i, ox, oy, dist, px, py } of landmarkSpots(T)) {
+    const base = lerp(T.h[i] - 0.3, groundY, clamp((dist - 40) / 80, 0, 1));
+    const Z = new THREE.Vector3(ox, 0, -oy), X = new THREE.Vector3(Z.z, 0, -Z.x), M = new THREE.Matrix4().makeBasis(X, new THREE.Vector3(0, 1, 0), Z).setPosition(px, base, -py);
+    R3.landmarks.push({ kind, x: px, y: py, h: base, tx: T.x[i], ty: T.y[i], th: T.h[i], dist });
+    if (kind === 'wheel') {                                        // observation / Ferris wheel facing the circuit
+      const R = o.r, hy = R + 7, pal = ['#e94b3c', '#f2c12e', '#2f9be0', '#3cc47c', '#f07ab8', '#ffffff'];
+      K.add(new THREE.TorusGeometry(R, Math.max(0.6, R * 0.025), 6, 72), '#dfe3e8', [0.4, 0.7, 0], M.clone().multiply(M4(0, hy, 0)));
+      K.add(new THREE.TorusGeometry(R * 0.96, Math.max(0.4, R * 0.015), 6, 72), '#c9ced6', [0.4, 0.7, 0], M.clone().multiply(M4(0, hy, 0)));
+      for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; rod(K, M, [0, hy, 0], [Math.cos(a) * R, hy + Math.sin(a) * R, 0], Math.max(0.12, R * 0.004), '#cfd4db'); }
+      const nC = Math.round(R * 0.9); for (let k = 0; k < nC; k++) { const a = k / nC * Math.PI * 2; box(K, M, Math.cos(a) * (R + 1.6), hy + Math.sin(a) * (R + 1.6), 0, R * 0.07, R * 0.08, R * 0.06, pal[k % pal.length], [0.35, 0.2, 1]); }
+      for (const s of [-1, 1]) for (const z of [-R * 0.18, R * 0.18]) rod(K, M, [s * R * 0.42, 0, z], [0, hy, 0], Math.max(0.5, R * 0.018), '#b7bdc6');
+      box(K, M, 0, hy, 0, R * 0.08, R * 0.08, R * 0.3, '#8f959e');
+      if (night) for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2; box(GL, M, Math.cos(a) * R, hy + Math.sin(a) * R, 0.9, 0.6, 0.6, 0.3, pal[k % 4]); }
+    } else if (kind === 'sphere') {                                  // a giant LED sphere: lights the night sky
+      const R = 56, tex = canvasTex(1024, 512, g => { const gr = g.createLinearGradient(0, 0, 1024, 512); gr.addColorStop(0, '#0b2a6f'); gr.addColorStop(0.45, '#1b8fd6'); gr.addColorStop(0.7, '#f39c34'); gr.addColorStop(1, '#d6246e'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512); g.fillStyle = 'rgba(255,255,255,.35)'; for (let y = 6; y < 512; y += 12) for (let x = (y / 12 % 2) * 6; x < 1024; x += 12) g.fillRect(x, y, 3, 3); });
+      const sph = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 28), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: night ? 0xffffff : 0x9a9a9a }));
+      sph.applyMatrix4(M.clone().multiply(M4(0, R * 0.92, 0))); G.add(sph);
+      K.add(new THREE.CylinderGeometry(R * 0.55, R * 0.62, 6, 32), '#2a2d33', [0.7, 0.2, 0], M.clone().multiply(M4(0, 3, 0)));
+    } else if (kind === 'banking') {                                 // the old banked oval: a steep concrete wall-of-death curve on pillars
+      const rI = 300, w = 13, pos = [], idx = [], seg = 60, a0 = -0.62, a1 = 0.62;
+      for (let k = 0; k <= seg; k++) { const a = lerp(a0, a1, k / seg); for (const [r, h] of [[rI, 0.5], [rI + w * 0.55, 3.2], [rI + w, 9.5]]) pos.push(Math.sin(a) * r, h, rI - Math.cos(a) * r); if (k < seg) for (let c = 0; c < 2; c++) { const p = k * 3 + c; idx.push(p, p + 3, p + 1, p + 1, p + 3, p + 4, p, p + 1, p + 3, p + 1, p + 4, p + 3); } }   // both faces
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); bg.computeVertexNormals();
+      K.add(bg, '#a49d90', [0.95, 0, 0], M);
+      for (let k = 0; k <= 30; k++) { const a = lerp(a0, a1, k / 30), r = rI + w + 0.4; box(K, M, Math.sin(a) * r, 4.6, rI - Math.cos(a) * r, 0.9, 9.2, 0.9, '#8f897d'); rod(K, M, [Math.sin(a) * r, 10.6, rI - Math.cos(a) * r], [Math.sin(lerp(a0, a1, Math.min(30, k + 1) / 30)) * r, 10.6, rI - Math.cos(lerp(a0, a1, Math.min(30, k + 1) / 30)) * r], 0.08, '#c8ccd2'); }
+    } else if (kind === 'tower') {                                   // observation tower with its fan of red lines
+      K.add(new THREE.CylinderGeometry(2.2, 3.4, 76, 14), '#eef0f2', [0.5, 0.1, 0], M.clone().multiply(M4(0, 38, 0)));
+      K.add(new THREE.CylinderGeometry(7, 6, 4, 16), '#dfe3e8', [0.3, 0.3, 0], M.clone().multiply(M4(0, 74, 0)));
+      for (let k = 0; k < 19; k++) { const a = -Math.PI / 2 + (k / 18 - 0.5) * Math.PI * 0.95; rod(K, M, [0, 72, 0], [Math.cos(a) * 30, 0, Math.sin(a) * 30], 0.25, '#d7262b', [0.5, 0.1, 0]); }
+    } else if (kind === 'skypark') {                                 // three towers joined by a ship-shaped deck on the roof
+      for (const x of [-48, 0, 48]) { box(K, M, x, 98, 0, 30, 196, 24, '#9fb0c0', [0.15, 0.6, 1]); if (night) for (let f = 6; f < 190; f += 7) box(GL, M, x, f, -12.2, 26, 1.6, 0.2, '#ffe3a8'); }
+      box(K, M, 0, 200, 0, 196, 7, 40, '#e6e9ee', [0.3, 0.3, 0]); box(K, M, 108, 199, 0, 26, 5, 30, '#e6e9ee', [0.3, 0.3, 0]);
+      if (night) box(GL, M, 0, 197, -20.2, 190, 1.2, 0.3, '#9fd8ff');
+    } else if (kind === 'gridhotel') {                               // hotel under a lit lattice canopy
+      for (const x of [-52, 52]) box(K, M, x, 22, 0, 90, 44, 26, '#d9dde3', [0.2, 0.5, 1]);
+      const arc = (u) => [lerp(-100, 100, u), 44 + 26 * Math.sin(Math.PI * u), 0];
+      for (let z = -16; z <= 16; z += 4) for (let k = 0; k < 24; k++) { const a = arc(k / 24), b = arc((k + 1) / 24); rod(night ? GL : K, M, [a[0], a[1], z], [b[0], b[1], z], 0.25, night ? (z % 8 ? '#7b5cff' : '#2fd0ff') : '#b8bec7'); }
+      for (let k = 0; k <= 24; k += 2) { const a = arc(k / 24); rod(night ? GL : K, M, [a[0], a[1], -16], [a[0], a[1], 16], 0.22, night ? '#3fa9ff' : '#b8bec7'); }
+    } else if (kind === 'yachts') {                                  // the harbour: water and a row of superyachts
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(320, 110), new THREE.MeshStandardMaterial({ color: 0x1d4f6b, roughness: 0.12, metalness: 0.35 }));
+      water.rotation.x = -Math.PI / 2; water.applyMatrix4(M.clone().multiply(M4(0, -0.6, 45))); G.add(water);
+      for (let k = 0; k < 12; k++) { const x = -140 + k * 25 + (k % 2) * 6, z = k % 2 ? 62 : 28, L = 28 + (k * 7) % 14;
+        box(K, M, x, 1.2, z, 7, 3.2, L, '#f4f6f8', [0.25, 0.2, 1]); box(K, M, x, 3.6, z - 2, 5.6, 2.4, L * 0.55, '#ffffff', [0.25, 0.2, 1]); box(K, M, x, 5.6, z - 3, 4.2, 1.8, L * 0.32, '#f0f2f4', [0.25, 0.2, 1]);
+        box(night ? GL : K, M, x, 3.6, z - 2, 5.7, 0.7, L * 0.5, night ? '#ffe7b0' : '#20384d'); }
+    } else if (kind === 'flames') {                                  // three flame-shaped towers
+      for (const [x, h] of [[-55, 170], [0, 190], [55, 160]]) {
+        const pts = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pts.push(new THREE.Vector2(22 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (1 - t * 0.85) + 1, t * h)); }
+        K.add(new THREE.LatheGeometry(pts, 24), '#4c6f93', [0.1, 0.8, 1], M.clone().multiply(M4(x, 0, 0)));
+        if (night) GL.add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p.x + 0.4, p.y)), 24, -0.6, 1.2), '#ff7a1a', [0, 0, 0], M.clone().multiply(M4(x, 0, 0)));
+      }
+    } else if (kind === 'stadium') {                                 // the stadium section: a bowl of stands
+      const pts = []; for (let k = 0; k <= 10; k++) pts.push(new THREE.Vector2(70 + k * 4, k * 2.6), new THREE.Vector2(70 + (k + 1) * 4, k * 2.6));
+      K.add(new THREE.LatheGeometry(pts, 48, Math.PI * 0.15, Math.PI * 1.1), '#7d8590', [0.9, 0, 0], M.clone().multiply(M4(0, 0, 90)));
+      for (let k = 0; k < 10; k++) K.add(new THREE.LatheGeometry([new THREE.Vector2(72 + k * 4, k * 2.6 + 0.3), new THREE.Vector2(73.5 + k * 4, k * 2.6 + 1.6)], 48, Math.PI * 0.15, Math.PI * 1.1), ['#d7262b', '#2f9be0', '#f2c12e', '#3cc47c'][k % 4], [0.9, 0, 0], M.clone().multiply(M4(0, 0, 90)));
+    } else if (kind === 'lake') {                                    // park lake with a boathouse and rowing boats
+      const water = new THREE.Mesh(new THREE.CircleGeometry(55, 48), new THREE.MeshStandardMaterial({ color: 0x2f5f6e, roughness: 0.15, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
+      water.rotation.x = -Math.PI / 2; water.scale.set(1.6, 1, 1); water.applyMatrix4(M.clone().multiply(M4(0, 0.3, 40))); G.add(water);
+      box(K, M, -96, 4, 20, 22, 8, 14, '#c9b79c'); box(K, M, -96, 9, 20, 25, 2, 17, '#7a4a32');
+      for (let k = 0; k < 14; k++) box(K, M, -60 + k * 9, 0.55, 30 + (k % 3) * 16, 1.2, 0.5, 9, ['#ffffff', '#e94b3c', '#2f9be0'][k % 3]);
+    } else if (kind === 'leafstand') {                               // main grandstand under two leaf-shaped roofs
+      box(K, M, 0, 9, 25, 220, 18, 24, '#8d96a3');
+      for (const s of [-1, 1]) { const L = new THREE.Matrix4().makeRotationZ(s * 0.18); K.add(new THREE.BoxGeometry(130, 1.6, 46), '#e8ecf1', [0.3, 0.4, 1], M.clone().multiply(M4(s * 62, 34, 22)).multiply(L)); rod(K, M, [s * 30, 18, 22], [s * 30, 30, 22], 1.2, '#b9bec6'); rod(K, M, [s * 95, 18, 22], [s * 95, 40, 22], 1.2, '#b9bec6'); }
+    } else if (kind === 'fountain') {                                // the giant sea fountain
+      const water = new THREE.Mesh(new THREE.CircleGeometry(118, 48), new THREE.MeshStandardMaterial({ color: 0x1f6277, roughness: 0.1, metalness: 0.35, polygonOffset: true, polygonOffsetFactor: -2 }));
+      water.rotation.x = -Math.PI / 2; water.applyMatrix4(M.clone().multiply(M4(0, 0.3, 30))); G.add(water);
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 9, 260, 16, 1, true), new THREE.MeshBasicMaterial({ color: night ? 0xcfe9ff : 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+      jet.applyMatrix4(M.clone().multiply(M4(0, 130, 30))); G.add(jet);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(18, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+      top.applyMatrix4(M.clone().multiply(M4(0, 262, 30))); G.add(top);
+    } else if (kind === 'saddletower') {                             // the circuit's VIP tower with its tilted crown
+      box(K, M, 0, 30, 0, 26, 60, 26, '#d8d2c4', [0.4, 0.2, 0]); for (let f = 4; f < 58; f += 5) box(night ? GL : K, M, 0, f, -13.1, 22, 1.4, 0.3, night ? '#ffd9a0' : '#3d5a73');
+      K.add(new THREE.BoxGeometry(40, 3, 40), '#f2efe8', [0.3, 0.2, 0], M.clone().multiply(M4(0, 64, 0)).multiply(new THREE.Matrix4().makeRotationX(0.25)));
+    } else if (kind === 'biosphere') {                               // geodesic sphere beside the rowing basin
+      const ico = new THREE.Mesh(new THREE.IcosahedronGeometry(38, 3), new THREE.MeshStandardMaterial({ color: 0xd9dee5, wireframe: true, metalness: 0.6, roughness: 0.4 }));
+      ico.applyMatrix4(M.clone().multiply(M4(0, 30, 0))); G.add(ico);
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(110, 24), new THREE.MeshStandardMaterial({ color: 0x2c5a6b, roughness: 0.12, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
+      water.rotation.x = -Math.PI / 2; water.applyMatrix4(M.clone().multiply(M4(0, 0.3, 58))); G.add(water);
+    } else if (kind === 'terraces') {                                // hillside terraces packed with fans
+      const pal = ['#d7262b', '#2f9be0', '#f2c12e', '#3cc47c', '#ffffff', '#f07ab8'];
+      for (let r = 0; r < 12; r++) { box(K, M, 0, r * 2.4 + 1.2, r * 4, 180, 2.4, 4.4, '#7e8a72'); for (let c = 0; c < 30; c++) box(K, M, -87 + c * 6, r * 2.4 + 2.9, r * 4 - 0.6, 5.2, 1, 1.4, pal[(r * 7 + c) % pal.length], [0.9, 0, 0]); }
+    } else if (kind === 'bull') {                                    // the giant steel bull on the hillside
+      const st = '#8f959e', p = [0.35, 0.8, 0];
+      box(K, M, 0, 13, 0, 22, 9, 8, st, p); box(K, M, 13, 15, 0, 7, 6, 6, st, p); box(K, M, 17, 13.5, 0, 4, 4, 4.5, st, p);
+      for (const [x, z] of [[-8, -2.6], [-8, 2.6], [7, -2.6], [7, 2.6]]) box(K, M, x, 4.5, z, 2.2, 9, 2.2, st, p);
+      for (const z of [-2.2, 2.2]) rod(K, M, [16, 18, z], [19, 22, z * 2.2], 0.6, '#d9dde3'); rod(K, M, [-11, 15, 0], [-15, 8, 0], 0.35, st);
+      box(K, M, 0, 0.5, 0, 40, 1, 14, '#5c6066');
+    } else if (kind === 'wingbuilding') {                            // long pit-and-paddock building with a wave-shaped roof
+      box(K, M, 0, 8, 0, 300, 16, 22, '#d9dde3', [0.25, 0.4, 1]);
+      const pos = [], idx = [], seg = 60;
+      for (let k = 0; k <= seg; k++) { const x = -155 + k * 310 / seg, y = 17 + 3 * Math.sin(k / seg * Math.PI * 3); pos.push(x, y, -14, x, y + 1.5, 14); if (k < seg) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3, a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals(); K.add(rg, '#f4f6f8', [0.25, 0.6, 1], M);
+    } else if (kind === 'forest') {                                  // Ardennes: steep forested hills
+      for (let h = 0; h < 5; h++) { const hx = -200 + h * 100, hz = 60 + (h % 2) * 70, R = 70 + (h * 23) % 40;
+        K.add(new THREE.SphereGeometry(R, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#3f5a33', [1, 0, 0], M.clone().multiply(M4(hx, -R * 0.35, hz)).multiply(new THREE.Matrix4().makeScale(1, 0.75, 1)));
+        for (let t = 0; t < 34; t++) { const a = t * 2.4, r = R * (0.15 + 0.8 * ((t * 37) % 100) / 100), x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r, y = -R * 0.35 + 0.75 * Math.sqrt(Math.max(0, R * R - r * r)); K.add(new THREE.ConeGeometry(3.5, 16, 6), '#22381f', [1, 0, 0], M.clone().multiply(M4(x, y + 7, z))); } }
+    } else if (kind === 'dunes') {                                   // sand dunes and the sea beyond
+      for (let k = 0; k < 7; k++) K.add(new THREE.SphereGeometry(40 + (k * 13) % 25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#d9c08f', [1, 0, 0], M.clone().multiply(M4(-180 + k * 60, -6, 50 + (k % 2) * 30)).multiply(new THREE.Matrix4().makeScale(1.4, 0.45, 1)));
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 500), new THREE.MeshStandardMaterial({ color: 0x3d6f86, roughness: 0.15, metalness: 0.3 }));
+      sea.rotation.x = -Math.PI / 2; sea.applyMatrix4(M.clone().multiply(M4(0, -1, 380))); G.add(sea);
+    } else if (kind === 'expo') {                                    // exhibition halls with barrel roofs
+      for (let k = 0; k < 4; k++) { const x = -120 + k * 80; box(K, M, x, 9, 0, 70, 18, 60, '#c4c9d0', [0.5, 0.3, 0]);
+        K.add(new THREE.CylinderGeometry(35, 35, 62, 20, 1, false, -Math.PI / 2, Math.PI), '#e7eaee', [0.3, 0.5, 0], M.clone().multiply(M4(x, 18, 0)).multiply(new THREE.Matrix4().makeScale(1, 0.35, 1)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))); }
+    } else if (kind === 'hillhouses') {                              // colourful houses climbing the hills
+      const pal = ['#e9b44c', '#d1495b', '#edae49', '#66a182', '#00798c', '#f4f1de', '#e07a5f'];
+      for (let k = 0; k < 160; k++) { const x = -170 + (k % 20) * 17 + ((k * 7) % 5), r = Math.floor(k / 20), z = 30 + r * 14, y = r * 6; box(K, M, x, y + 3.5, z, 8 + (k % 3) * 2, 7 + (k % 2) * 3, 9, pal[k % pal.length], [0.85, 0, 0]); }
+    } else if (kind === 'floodtowers') {                             // the night-race floodlight masts and the VIP building
+      for (let k = 0; k < 5; k++) { const x = -100 + k * 50; rod(K, M, [x, 0, 0], [x, 48, 0], 0.9, '#9aa0a8'); box(K, M, x, 49, 0, 10, 4, 1, '#2b2e34'); if (night) box(GL, M, x, 49, -0.6, 9, 3, 0.2, '#fff6dc'); }
+      box(K, M, 0, 10, 40, 90, 20, 30, '#e4dccb', [0.4, 0.3, 0]); for (let k = 0; k < 9; k++) K.add(new THREE.BoxGeometry(8, 1.2, 36), '#f6f3ea', [0.3, 0.3, 0], M.clone().multiply(M4(-40 + k * 10, 23, 40)).multiply(new THREE.Matrix4().makeRotationZ(0.35)));
+    } else if (kind === 'stadium2') {                                // big football stadium with a canopy
+      const pts = []; for (let k = 0; k <= 12; k++) pts.push(new THREE.Vector2(60 + k * 3.5, k * 2.8), new THREE.Vector2(60 + (k + 1) * 3.5, k * 2.8));
+      K.add(new THREE.LatheGeometry(pts, 48), '#8a93a0', [0.9, 0, 0], M.clone().multiply(M4(0, 0, 110)));
+      K.add(new THREE.CylinderGeometry(112, 112, 2, 48, 1, true), '#e8ecf1', [0.3, 0.4, 0], M.clone().multiply(M4(0, 40, 110)));
+      for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; rod(K, M, [Math.cos(a) * 112, 40, 110 + Math.sin(a) * 112], [Math.cos(a) * 125, 62, 110 + Math.sin(a) * 125], 1.2, '#c9ced6'); }
+    }
+  }
+  if (K.P.length) add(K.build(), pbrMaterial({ clearcoat: 0 }), true, true);
+  if (GL.P.length) add(GL.build(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false, false);
+}
+// sun glare: a lens flare that follows the sun (daytime only, optional)
+function sunFlare(night) {
+  if (!R3.sun) return;
+  if (!R3.flare) {
+    const glow = canvasTex(256, 256, g => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, 'rgba(255,255,245,1)'); r.addColorStop(0.18, 'rgba(255,244,214,.75)'); r.addColorStop(0.5, 'rgba(255,214,160,.16)'); r.addColorStop(1, 'rgba(255,200,150,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
+    const ring = canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 34, 64, 64, 62); r.addColorStop(0, 'rgba(160,200,255,0)'); r.addColorStop(0.6, 'rgba(160,210,255,.35)'); r.addColorStop(1, 'rgba(160,200,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
+    const fl = new Lensflare();
+    fl.addElement(new LensflareElement(glow, 520, 0, new THREE.Color(1, 0.97, 0.9)));
+    fl.addElement(new LensflareElement(ring, 70, 0.55, new THREE.Color(0.7, 0.85, 1)));
+    fl.addElement(new LensflareElement(ring, 120, 0.75, new THREE.Color(1, 0.85, 0.7)));
+    fl.addElement(new LensflareElement(ring, 50, 1.0, new THREE.Color(0.8, 1, 0.85)));
+    R3.sun.add(fl); R3.flare = fl;
+  }
+  R3.flare.visible = !night && SETTINGS.glare !== false && R3.quality !== 'low';
+}
+// motion blur (optional): a light radial blur that grows with speed, as on a broadcast onboard camera
+const MBLUR_SHADER = {
+  uniforms: { tDiffuse: { value: null }, strength: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.55) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; uniform float strength; uniform vec2 center; varying vec2 vUv; void main(){ vec2 dir = vUv - center; float m = smoothstep(0.12, 0.65, length(dir)); vec4 acc = vec4(0.0); float w = 0.0; for (int i = 0; i < 8; i++) { float t = float(i) / 7.0, k = 1.0 - t * 0.55; acc += texture2D(tDiffuse, vUv - dir * strength * m * t) * k; w += k; } gl_FragColor = acc / w; }',
+};
+
 function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   const N = T.N, q = R3.q;
   const at = (s, d, up) => { const i = trackIdx(T, s); return { x: T.x[i] + T.nx[i] * d, y: T.y[i] + T.ny[i] * d, h: T.h[i] + (up || 0), yaw: Math.atan2(T.ty[i], T.tx[i]), i }; };
@@ -3672,6 +3934,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) { const l = grid.get(key(cx + ox, cy + oy)); if (!l) continue; for (const i of l) { if (Math.hypot(x - T.x[i], y - T.y[i]) < Math.max(T.barL[i], T.barR[i], T.pit.laneOff + 24) + extra) return false; } }
     return true;
   };
+  const lmS = landmarkSpots(T), lmFree = (x, y) => { for (const sp of lmS) { const ax = T.x[sp.i], ay = T.y[sp.i], vx = sp.px - ax, vy = sp.py - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1), dx = x - ax - vx * t, dy = y - ay - vy * t, r = sp.need * (0.6 + 0.4 * t) + 10; if (dx * dx + dy * dy < r * r) return false; } return true; };
   // grandstands: main straight + outside of the three biggest braking zones
   const stands = [[-300, 240, -T.pit.sign]];
   if (profileV) {
@@ -3787,7 +4050,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     let n = 0;
     for (let tries = 0; tries < count * 6 && n < count; tries++) {
       const x = rnd(b.minX - margin, b.maxX + margin), y = rnd(b.minY - margin, b.maxY + margin);
-      if (!clearOf(x, y, 10)) continue;
+      if (!clearOf(x, y, 10) || !lmFree(x, y)) continue;
       const im = ims[n % 3]; if (im.count >= im.instanceMatrix.count) continue;
       const s = rnd(0.8, 1.6); pv.set(x, groundY, -y); qq.setFromAxisAngle(up, Math.random() * 6.28); sv.set(s, s * rnd(0.85, 1.3), s);
       m.compose(pv, qq, sv); im.setMatrixAt(im.count, m); col.setHSL(0.25 + rnd(-0.04, 0.05), rnd(0.35, 0.6), rnd(0.75, 1.0)); im.setColorAt(im.count, col); im.count++;
@@ -3807,7 +4070,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       let x, y, yaw;
       if (env.theme === 'street') { const s = rnd(0, T.L), i = trackIdx(T, s), side = Math.random() < 0.5 ? 1 : -1, off = side * ((side > 0 ? T.barL[i] : T.barR[i]) + rnd(16, 70)); x = T.x[i] + T.nx[i] * off; y = T.y[i] + T.ny[i] * off; yaw = Math.atan2(T.ty[i], T.tx[i]); }
       else { x = rnd(b.minX - margin, b.maxX + margin); y = rnd(b.minY - margin, b.maxY + margin); yaw = Math.random() * 6; }
-      if (!clearOf(x, y, 8)) continue;
+      if (!clearOf(x, y, 8) || !lmFree(x, y)) continue;
       const hgt = env.theme === 'street' ? rnd(10, 85) : rnd(3, 9);
       pv.set(x, groundY, -y); qq.setFromAxisAngle(up, yaw); sv.set(rnd(12, 28), hgt, rnd(12, 28)); m.compose(pv, qq, sv); im.setMatrixAt(n, m);
       if (env.theme === 'street') col.setHSL(rnd(0.55, 0.62), rnd(0.05, 0.2), rnd(0.55, 0.95)); else col.setHSL(0.09, 0.35, rnd(0.6, 0.8));
@@ -4007,7 +4270,11 @@ function updateSunShadow(focusCar) {
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
-  if (R3.views.length === 1 && R3.composer && R3.bloom && R3.bloom.enabled) { R3.renderPass.camera = R3.views[0].cam; R3.composer.render(); renderMirror(R3.views[0]); return; }   // glow (night): post chain
+  if (R3.mblur) {                                                 // optional speed blur on the driver's cameras
+    const v0 = R3.views[0], car = v0 && v0.car, on = SETTINGS.mblur === true && R3.views.length === 1 && !!car && STATE.mode === 'session';
+    R3.mblur.enabled = on; if (on) R3.mblur.uniforms.strength.value = [0, 1, 2, 3, 4, 7, 9].includes(v0.mode) ? clamp((car.v * 3.6 - 120) / 220, 0, 1) * 0.055 : 0;
+  }
+  if (R3.views.length === 1 && R3.composer && ((R3.bloom && R3.bloom.enabled) || (R3.mblur && R3.mblur.enabled))) { R3.renderPass.camera = R3.views[0].cam; R3.composer.render(); renderMirror(R3.views[0]); return; }   // glow (night): post chain
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
   for (const v of R3.views) { const [x, y, vw, vh] = v.rect; r.setViewport(x * w, y * h, vw * w, vh * h); r.setScissor(x * w, y * h, vw * w, vh * h); r.render(R3.scene, v.cam); }
@@ -5167,6 +5434,7 @@ function pageHTML(p) {
     return `<div class="two"><div class="panel">
       <div class="sec"><label>Graphics quality ${SETTINGS.quality !== R3.quality ? '<em class="warn">· reload to apply</em>' : ''}</label>${['low', 'medium', 'high', 'ultra'].map(q => chip('quality', q, q[0].toUpperCase() + q.slice(1), SETTINGS.quality)).join('')}<p class="note">Low: no shadows/post, classic car · Medium: shadows · High: shadows, MSAA · Ultra: bloom glow, 4K shadows, 2× resolution.</p>${SETTINGS.quality !== R3.quality ? '<button data-act="reload">Reload now</button>' : ''}</div>
       <div class="sec row"><div><label>Photo sky & textures</label>${chip('photo', 'true', 'On', String(SETTINGS.photo !== false))}${chip('photo', 'false', 'Off', String(SETTINGS.photo !== false))}</div><div><label>Dynamic resolution</label>${chip('dynRes', 'true', 'On', String(SETTINGS.dynRes !== false))}${chip('dynRes', 'false', 'Off', String(SETTINGS.dynRes !== false))}</div><div><label>Car model</label>${chip('carModel', 'true', 'Detailed', String(SETTINGS.carModel !== false))}${chip('carModel', 'false', 'Classic', String(SETTINGS.carModel !== false))}</div></div>
+      <div class="sec row"><div><label>Sun glare</label>${chip('glare', 'true', 'On', String(SETTINGS.glare !== false))}${chip('glare', 'false', 'Off', String(SETTINGS.glare !== false))}</div><div><label>Motion blur</label>${chip('mblur', 'true', 'On', String(SETTINGS.mblur === true))}${chip('mblur', 'false', 'Off', String(SETTINGS.mblur === true))}</div></div>
       <div class="sec row"><div><label>Mirror (onboard cams)</label>${chip('mirror', 'true', 'On', String(SETTINGS.mirror !== false))}${chip('mirror', 'false', 'Off', String(SETTINGS.mirror !== false))}</div><div><label>Gamepad rumble</label>${chip('rumble', 'true', 'On', String(SETTINGS.rumble !== false))}${chip('rumble', 'false', 'Off', String(SETTINGS.rumble !== false))}</div><div><label>Ghost car</label>${chip('ghost', 'true', 'On', String(SETTINGS.ghost !== false))}${chip('ghost', 'false', 'Off', String(SETTINGS.ghost !== false))}</div><div><label>Pit stop camera</label>${chip('pitCam', 'true', 'On', String(SETTINGS.pitCam !== false))}${chip('pitCam', 'false', 'Off', String(SETTINGS.pitCam !== false))}</div></div>
       <p class="note">Photo assets: CC0 HDRI skies and ground textures from Poly Haven (~10 MB, cached by the browser). Detailed car: the CC0 "Open-Wheel Formula Car" by tevy (~3 MB) painted in each team's livery; Classic is the built-in procedural car. Dynamic resolution lowers render scale on slower GPUs to keep 60 fps.</p>
       <div class="sec"><label>Volume</label>${[0, 0.25, 0.55, 0.85].map((v, i) => chip('volume', v, ['Off', 'Low', 'Medium', 'High'][i], SETTINGS.volume)).join('')}</div>
@@ -5262,7 +5530,7 @@ function menuClick(e) {
     const k = d.set, v = d.v;
     if (k.startsWith('lcfg-')) { const key = k.slice(5); NET.lobby.cfg[key] = key === 'ai' ? v === 'true' : key === 'difficulty' ? +v : v; lobbySync(); return; }
     if (k === 'tc') SETTINGS.assists.tc = +v; else if (k === 'mptr') SETTINGS.mp.transport = v; else if (k === 'mpai') SETTINGS.mp.ai = v === 'on'; else if (k === 'mpgrid') SETTINGS.mp.grid = v;
-    else if (k === 'mirror' || k === 'rumble' || k === 'ghost' || k === 'pitCam') SETTINGS[k] = v === 'true';
+    else if (k === 'mirror' || k === 'rumble' || k === 'ghost' || k === 'pitCam' || k === 'glare' || k === 'mblur') SETTINGS[k] = v === 'true';
     else if (k === 'carModel') { SETTINGS.carModel = v === 'true'; if (SETTINGS.carModel) loadCarModels(); menuShowCar(); }
     else if (k === 'photo' || k === 'dynRes') { SETTINGS[k] = v === 'true'; if (k === 'dynRes' && !SETTINGS.dynRes && R3.renderer) { R3.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, R3.q.pr)); onResize(); } }
     else SETTINGS[k] = ['difficulty', 'startPos', 'volume', 'cam'].includes(k) ? +v : v;
