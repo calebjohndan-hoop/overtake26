@@ -120,6 +120,9 @@ The target is a mid-range laptop with integrated graphics, which means:
   - The rear-view mirror renders at ⅓ of the frame rate and reuses the frame's shadow map.
   - Rain particles are size-capped to limit overdraw.
 - **Self-checking dynamic resolution.** When frame time rises, the controller lowers render scale, then *measures whether that helped.* If it didn't, the bottleneck is the CPU, so it restores full resolution instead of blurring the image for nothing. It ignores background-tab timing and never drops below 0.75×.
+- **No GPU memory creep between sessions.** Changing circuits now frees everything the old one uploaded. That covers geometry, instance buffers, materials and every per-circuit texture: the clones of the shared asphalt, grass and photo textures, signs, windows and foliage. The sky dome, star field and lighting-capture scenes are freed too. Shared originals stay cached.
+  - Before the fix, every track change left about 26 textures behind on the GPU. On an 8 GB laptop that slowed track loads from about 6 s to over 50 s within one sitting.
+  - Texture count now stays flat across repeated track changes.
 - **A HUD that doesn't fight the GPU.** The HUD is 268 DOM elements refreshed up to 144 times a second.
   - Writes that wouldn't change anything are skipped, the minimap redraws at 20 Hz, and panels use CSS layout containment.
   - The HUD's cost fell from ~20 FPS to ~3 FPS.
@@ -179,6 +182,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Qualifying board | Position sampled every 0.25 s through a qualifying session | Stable: no position until a lap is set, then moves only when a rival beats it |
 | HUD layout | Every visible panel's on-screen box checked for overlaps at 1024×768, 1280×720 and 1366×768 | No overlapping panels |
 | In-browser run | Each circuit loaded and raced in the real renderer | 0 runtime errors |
+| Session memory | GPU textures counted after each of 10 back-to-back track changes (day and night circuits) | Flat at 39–54 (was +26 per change before the fix) |
 
 ## Controls
 

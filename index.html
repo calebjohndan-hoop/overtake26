@@ -3099,9 +3099,9 @@ function createCarVisual(car) {
   m.car = car; R3.scene.add(m.root); return m;
 }
 function syncCars(W) {
-  for (const v of R3.cars) R3.scene.remove(v.root); R3.cars = W.cars.map(createCarVisual);
-  if (R3.ghostVis) { R3.scene.remove(R3.ghostVis.root); R3.ghostVis = null; }
-  if (R3.scVis) { R3.scene.remove(R3.scVis.root); R3.scVis = null; }
+  for (const v of R3.cars) { R3.scene.remove(v.root); disposeCarVisual(v); } R3.cars = W.cars.map(createCarVisual);
+  if (R3.ghostVis) { R3.scene.remove(R3.ghostVis.root); disposeCarVisual(R3.ghostVis); R3.ghostVis.mat && R3.ghostVis.mat.dispose(); R3.ghostVis = null; }
+  if (R3.scVis) { R3.scene.remove(R3.scVis.root); disposeCarVisual(R3.scVis); R3.scVis = null; }
 }
 // Safety Car: dark car with a yellow light bar
 function updateSafetyCar(W, now) {
@@ -3185,8 +3185,8 @@ const THEME = {
 };
 function buildEnvironment(env) {
   const th = THEME[env.theme] || THEME.park, night = !!env.night, sc = R3.scene;
-  if (R3.sky) { sc.remove(R3.sky); R3.sky = null; }
-  if (R3.stars) { sc.remove(R3.stars); R3.stars = null; }
+  if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
+  if (R3.stars) { sc.remove(R3.stars); disposeTree(R3.stars); R3.stars = null; }
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - (night ? -12 : th.sun[0])), THREE.MathUtils.degToRad(th.sun[1]));
   let horizon;
   if (!night) {
@@ -3195,13 +3195,13 @@ function buildEnvironment(env) {
     sc.add(sky); R3.sky = sky;
     const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); sky2.material.uniforms.sunPosition.value.copy(sunDir); sky2.material.uniforms.turbidity.value = th.turb; sky2.material.uniforms.rayleigh.value = th.ray; envScene.add(sky2);
     const gnd = new THREE.Mesh(new THREE.CircleGeometry(900, 16), new THREE.MeshBasicMaterial({ color: th.hills })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -1; envScene.add(gnd);
-    if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(envScene, 0.02); sc.environment = R3.envRT.texture;
+    if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(envScene, 0.02); disposeTree(envScene); sc.environment = R3.envRT.texture;
     horizon = new THREE.Color(0xc9dcef).lerp(new THREE.Color(0xf3e6cf), env.theme === 'desert' ? 0.6 : 0);
     sc.background = null; R3.renderer.toneMappingExposure = 0.55;
     R3.sun.intensity = 3.0; R3.sun.color.set(0xfff0da); R3.hemi.intensity = 0.45;
   } else {
     horizon = new THREE.Color(0x0b1424); sc.background = new THREE.Color(0x03060c);
-    const room = new RoomEnvironment(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.04); sc.environment = R3.envRT.texture; sc.environmentIntensity = 0.35;
+    const room = new RoomEnvironment(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.04); room.dispose(); sc.environment = R3.envRT.texture; sc.environmentIntensity = 0.35;
     const sp = []; for (let i = 0; i < 1500; i++) { const v = new THREE.Vector3().randomDirection(); if (v.y < 0.05) v.y = -v.y + 0.05; sp.push(v.x * 9000, v.y * 9000, v.z * 9000); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     R3.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })); sc.add(R3.stars);
@@ -3224,10 +3224,10 @@ function buildEnvironment(env) {
   const token = R3.envToken = (R3.envToken || 0) + 1;
   loadSky(night ? 'night' : grey ? 'overcast' : 'clear', S => {
     if (R3.envToken !== token) return;
-    if (R3.sky) { sc.remove(R3.sky); R3.sky = null; }
+    if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
     sc.background = S.tex; sc.environment = S.env.texture;
     if (night) {
-      if (R3.stars) { sc.remove(R3.stars); R3.stars = null; }
+      if (R3.stars) { sc.remove(R3.stars); disposeTree(R3.stars); R3.stars = null; }
       sc.backgroundIntensity = 0.1; sc.environmentIntensity = 0.25;
     } else {
       sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.8;
@@ -3264,9 +3264,22 @@ function strip(T, o) {
   return g;
 }
 
+// free everything a circuit uploaded to the GPU: geometry, instance buffers, materials and the textures only it used
+// (per-material clones of the shared asphalt/grass/photo textures, signs, windows, foliage...). Shared originals stay.
+function disposeTree(root, keepGeo) {
+  const shared = new Set([...Object.values(TEX), ...Object.values(PHOTO.tex), ...Object.values(PHOTO.sky)].filter(t => t && t.isTexture)), mats = new Set();
+  root.traverse(o => {
+    if (o.geometry && !(keepGeo && keepGeo(o.geometry))) o.geometry.dispose();
+    if (o.isInstancedMesh) o.dispose();
+    const m = o.material; if (m) for (const x of Array.isArray(m) ? m : [m]) mats.add(x);
+  });
+  for (const m of mats) { for (const k of Object.keys(m)) { const v = m[k]; if (v && v.isTexture && !shared.has(v)) v.dispose(); } m.dispose(); }
+}
+// a car's own small parts (brake light, ground shadow); its body, wings and wheels are cached per team and reused
+function disposeCarVisual(v) { for (const o of [v.light, v.shadow, v.bar]) if (o && o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }
 function buildWorld(T, profileV) {
   makeTextures();
-  if (R3.world) { R3.scene.remove(R3.world); R3.world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  if (R3.world) { R3.scene.remove(R3.world); disposeTree(R3.world); }
   const G = new THREE.Group(); R3.world = G; R3.scene.add(G);
   const env = T.env, night = !!env.night, th = THEME[env.theme] || THEME.park;
   buildEnvironment(env);
@@ -4325,9 +4338,9 @@ function initShowroom() {
   R3.show = S;
 }
 function showroomCars(list) {                       // list: [{team, driver, compound, pos:[x,y,z], yaw}]
-  const S = R3.show; for (const c of S.cars) S.scene.remove(c.root); S.cars = [];
+  const S = R3.show; for (const c of S.cars) { S.scene.remove(c.root); disposeCarVisual(c); } S.cars = [];
   for (const it of list) { const m = createCarModel(it.team, it.driver, it.compound || 'S', { second: it.second }); m.root.position.set(...(it.pos || [0, 0.08, 0])); m.root.rotation.y = it.yaw || 0; m.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); S.scene.add(m.root); S.cars.push(m); }
-  if (S.podium) S.scene.remove(S.podium); S.podium = null;
+  if (S.podium) { S.scene.remove(S.podium); disposeTree(S.podium); } S.podium = null;
 }
 function showroomPodium(rows) {                    // rows: top three {team, driver, name}
   const S = R3.show;
@@ -5350,7 +5363,7 @@ function toMenu(page) {
   STATE.mode = 'menu'; STATE.paused = false; STATE.W = null; STATE.resultsShown = false; STATE.split = false;
   $('overlay').classList.add('hidden'); $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
   for (const h of HUD.players) h.destroy(); HUD.players = [];
-  for (const v of R3.cars) R3.scene.remove(v.root); R3.cars = [];
+  for (const v of R3.cars) { R3.scene.remove(v.root); disposeCarVisual(v); } R3.cars = [];
   if (AUD.eg) AUD.eg.gain.value = 0;
   if (NET.lobby) NET.lobby.started = false, NET.lobby.inRace = false;
   menuShowCar(); renderMenu(page || MENU.page);
