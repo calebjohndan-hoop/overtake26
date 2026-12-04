@@ -4592,45 +4592,250 @@ function readInput(dt) {
   });
 }
 
+// V8 engine voice: a flat-plane 90-degree V8 (the 2006-13 F1 layout) built from its firing events.
+// Each cylinder releases an exhaust blowdown pulse into its own bank's pipe and draws an intake pulse from
+// the shared airbox. Pipes are delay lines with an inverting open-end reflection, so their resonances stay
+// fixed while the firing harmonics sweep through them, as on a real car. Small fixed differences between
+// cylinders and cycle-to-cycle combustion scatter give the half-order rasp; turbulent flow noise rides on
+// each pulse. Self-contained so it can run in an AudioWorklet, a ScriptProcessor or Node.
+class V8Voice {
+  constructor(fs, seed) {
+    this.fs = fs;
+    this.fireAng = [0, 90, 180, 270, 360, 450, 540, 630];   // flat-plane crank: banks alternate every 90 deg
+    this.bankOf = [0, 1, 0, 1, 0, 1, 0, 1];
+    this.ph = new Float64Array(8).fill(1e9); this.amp = new Float64Array(8); this.W = new Float64Array(8).fill(80);
+    this.iph = new Float64Array(8).fill(1e9); this.iamp = new Float64Array(8);
+    this.bias = new Float64Array(8); this.evE = new Float64Array(8); this.evI = new Float64Array(8);
+    this.theta = 0; this.rpm = 6000; this.rpmT = 6000; this.load = 0; this.loadT = 0; this.vol = 0; this.volT = 0;
+    this.tone = 0; this.toneT = 0; this.lim = 0; this.cutT = 0; this.blipT = 0; this.popOn = 1; this.overAge = 9;
+    this.M = 2048; this.pipe = [new Float64Array(2048), new Float64Array(2048)]; this.wi = 0; this.D = [140, 147];
+    this.loss = [0, 0]; this.yPrev = [0, 0]; this.burst = [0, 0]; this.nlp = [0, 0, 0]; this.bl = [0, 0];
+    this.dcX = 0; this.dcY = 0; this.lpO = 0; this.lpO2 = 0; this.mlp = 0;
+    const k = t => 1 - Math.exp(-1 / (fs * t));
+    this.gEx = 2.8; this.gIn = 0.3; this.gMech = 1; this.drive = 1.2; this.dbg = null;
+    this.kR = k(0.010); this.kL = k(0.018); this.kV = k(0.030); this.kT = k(0.25);
+    this.cLoss = 1 - Math.exp(-2 * Math.PI * 2600 / fs); this.cN = 1 - Math.exp(-2 * Math.PI * 4500 / fs);
+    this.cB = 1 - Math.exp(-2 * Math.PI * 1800 / fs); this.cH = 1 - Math.exp(-2 * Math.PI * 700 / fs); this.th1 = 0; this.gTurb = 0.11; this.kBurst = Math.exp(-1 / (fs * 0.012));
+    this.bq = [this.bp(430, 1.3), this.bp(1650, 2.2), this.bp(3300, 1.6)];   // airbox, trumpets, induction hiss
+    this.seed(seed || 1);
+  }
+  bp(f, q) {
+    const w = 2 * Math.PI * f / this.fs, a = Math.sin(w) / (2 * q), a0 = 1 + a;
+    return { b0: a / a0, b2: -a / a0, a1: -2 * Math.cos(w) / a0, a2: (1 - a) / a0, x1: 0, x2: 0, y1: 0, y2: 0 };
+  }
+  bqRun(f, x) { const y = f.b0 * x + f.b2 * f.x2 - f.a1 * f.y1 - f.a2 * f.y2; f.x2 = f.x1; f.x1 = x; f.y2 = f.y1; f.y1 = y; return y; }
+  rnd() { let x = this.s; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.s = x >>> 0; return this.s / 4294967296; }
+  gauss() { return (this.rnd() + this.rnd() + this.rnd() + this.rnd() - 2) * 1.732; }
+  seed(s) {
+    this.s = (Math.imul(s | 0, 2654435761) >>> 0) || 0x9e3779b9;
+    for (let i = 0; i < 8; i++) {
+      this.bias[i] = 0.11 * this.gauss();                                  // this cylinder runs a touch rich/lean
+      const tb = 1.4 * this.gauss();                                        // and its valve timing is slightly off
+      this.evE[i] = (this.fireAng[i] + 140 + tb + 720) % 720;              // exhaust valve opens ~140 deg after TDC
+      this.evI[i] = (this.fireAng[i] + 372 + tb + 720) % 720;              // intake opens just after the overlap
+    }
+    const sp = this.fs / 48000;                                             // pipe lengths: ~0.85 m of hot gas per bank
+    this.D = [Math.round(140 * sp * (1 + 0.02 * this.gauss())), Math.round(149 * sp * (1 + 0.02 * this.gauss()))];
+  }
+  set(o) {
+    if (o.rpm !== undefined) this.rpmT = Math.max(800, Math.min(19500, o.rpm));
+    if (o.load !== undefined) this.loadT = Math.max(0, Math.min(1, o.load));
+    if (o.vol !== undefined) this.volT = Math.max(0, Math.min(1.5, o.vol));
+    if (o.tone !== undefined) this.toneT = o.tone;
+    if (o.lim !== undefined) this.lim = o.lim ? 1 : 0;
+    if (o.cut) this.cutT = o.cut;                                           // seconds of ignition cut (upshift)
+    if (o.blip) this.blipT = o.blip;                                        // seconds of throttle blip (downshift)
+    if (o.pops !== undefined) this.popOn = o.pops;
+    if (o.seed !== undefined) this.seed(o.seed);
+    if (o.snap) { this.rpm = this.rpmT; this.load = this.loadT; }
+  }
+  fireCyl(i, past) {
+    const load = Math.max(this.load, this.blipT > 0 ? 0.7 : 0), rpm = this.rpm;
+    let a;
+    if (load < 0.06 && rpm < 8200) {                                         // idle: the ECU keeps it lit, lumpy and uneven
+      a = (0.24 + 0.05 * this.bias[i] * 4) * (1 + 0.22 * this.gauss());
+    } else if (load < 0.06) {                                                // overrun: fuel cut, only pumping pulses...
+      a = 0.09 * (1 + 0.35 * this.gauss());
+      const pp = this.popOn * Math.min(1, Math.max(0, (rpm - 8500) / 7000)) * (0.002 + 0.016 * Math.exp(-this.overAge / 0.9));
+      if (this.rnd() < pp) { a = 1.3 + 0.7 * this.rnd(); this.burst[this.bankOf[i]] = 0.7 + 0.5 * this.rnd(); }   // ...and unburnt fuel popping
+    } else {
+      const sc = 0.05 + 0.11 * (1 - load) * (rpm < 8000 ? 1.4 : 1);         // combustion scatter grows at part load
+      a = (0.16 + 0.84 * Math.pow(load, 0.8)) * (1 + this.bias[i]) * (1 + sc * this.gauss());
+      if (this.cutT > 0) a *= 0.18;
+      if (this.lim && this.rnd() < 0.55) a *= 0.06;                          // rev limiter cutting sparks
+    }
+    this.amp[i] = Math.max(0, a); this.W[i] = 78 * (1 + 0.04 * this.gauss()); this.ph[i] = past - 0.6 * this.gauss();
+  }
+  render(out, n) {
+    const fs = this.fs, dt = 1 / fs, M = this.M - 1;
+    if (this.volT === 0 && this.vol < 1e-4) { this.vol = 0; for (let j = 0; j < n; j++) out[j] = 0; return; }   // silent: skip the work
+    const cO = 1 - Math.exp(-2 * Math.PI * (14000 - 8500 * this.tone) / fs);  // helmet / airbox muffling onboard
+    for (let j = 0; j < n; j++) {
+      this.rpm += (this.rpmT - this.rpm) * this.kR; this.load += (this.loadT - this.load) * this.kL;
+      this.vol += (this.volT - this.vol) * this.kV; this.tone += (this.toneT - this.tone) * this.kT;
+      if (this.cutT > 0) this.cutT -= dt; if (this.blipT > 0) this.blipT -= dt;
+      this.overAge = this.load < 0.06 && this.blipT <= 0 && this.rpm >= 8200 ? this.overAge + dt : 0;
+      const rpm = this.rpm, dth = rpm * 6 * dt, th0 = this.theta, th1 = th0 + dth, wrap = th1 >= 720;
+      for (let i = 0; i < 8; i++) {
+        let e = this.evE[i];
+        if ((e > th0 && e <= th1) || (wrap && e + 720 <= th1)) this.fireCyl(i, th1 - (e > th0 ? e : e + 720));
+        e = this.evI[i];
+        if ((e > th0 && e <= th1) || (wrap && e + 720 <= th1)) { this.iph[i] = th1 - (e > th0 ? e : e + 720); this.iamp[i] = (0.25 + 0.75 * Math.max(this.load, this.blipT > 0 ? 0.7 : 0)) * (1 + 0.5 * this.bias[i]); }
+      }
+      this.theta = wrap ? th1 - 720 : th1;
+      let uA = 0, uB = 0, ui = 0;
+      for (let i = 0; i < 8; i++) {
+        const p = this.ph[i], w = this.W[i];
+        if (p < w) {
+          if (p > 0) { const s = Math.sin(Math.PI * Math.pow(p / w, 0.7)), v = this.amp[i] * s * s; if (this.bankOf[i]) uB += v; else uA += v; }
+          this.ph[i] = p + dth;
+        }
+        const q = this.iph[i];
+        if (q < 170) { if (q > 0) { const s = Math.sin(Math.PI * q / 170); ui += this.iamp[i] * s * s; } this.iph[i] = q + dth; }
+      }
+      // turbulent flow noise rides on the pulses; pops add a short burst of broadband crackle
+      this.nlp[0] += (this.rnd() * 2 - 1 - this.nlp[0]) * this.cN; this.nlp[1] += (this.rnd() * 2 - 1 - this.nlp[1]) * this.cN;
+      this.nlp[2] += (this.rnd() * 2 - 1 - this.nlp[2]) * this.cN;
+      let ex = 0, turb = 0;
+      for (let b = 0; b < 2; b++) {
+        const u = b ? uB : uA, nz = this.nlp[b];
+        let bx = 0; if (this.burst[b] > 1e-4) { this.bl[b] += ((this.rnd() * 2 - 1) - this.bl[b]) * this.cB; bx = this.bl[b] * this.burst[b] * 0.45; this.burst[b] *= this.kBurst; }
+        const x = u + bx;
+        const buf = this.pipe[b], d = buf[(this.wi - this.D[b]) & M];
+        this.loss[b] += (d - this.loss[b]) * this.cLoss;
+        const y = x - 0.5 * this.loss[b]; buf[this.wi] = y;
+        ex += y - this.yPrev[b]; this.yPrev[b] = y;                          // radiated pressure ~ d(volume flow)/dt
+        turb += nz * u;                                                      // turbulent jet noise follows the flow
+      }
+      this.wi = (this.wi + 1) & M;
+      this.th1 += (turb - this.th1) * this.cH; turb -= this.th1;            // keep the hiss above ~700 Hz
+      const iin = ui * (1 + 0.35 * this.nlp[2]);
+      const ia = this.bqRun(this.bq[0], iin), ib = this.bqRun(this.bq[1], iin), ic = this.bqRun(this.bq[2], this.nlp[2] * ui);
+      const intake = ia * 0.9 + ib * 0.75 + ic * 0.22;
+      // mechanical: valvetrain and gear chatter, a faint high texture locked to engine speed
+      this.mlp += ((this.rnd() * 2 - 1) - this.mlp) * 0.5; const mech = (this.rnd() * 2 - 1 - this.mlp) * (rpm / 18000) * 0.012;
+      const onb = this.tone;
+      let s = (this.gEx * ex + this.gTurb * turb) * (1 - 0.35 * onb) + this.gIn * intake * (0.6 + onb) * (0.4 + 0.6 * this.load) * (rpm / 12000) + this.gMech * mech;
+      if (this.dbg) { this.dbg.ex = Math.max(this.dbg.ex, Math.abs(ex)); this.dbg.tu = Math.max(this.dbg.tu || 0, Math.abs(turb)); this.dbg.in = Math.max(this.dbg.in, Math.abs(intake)); this.dbg.m = Math.max(this.dbg.m, Math.abs(mech)); }
+      this.dcY = s - this.dcX + 0.9975 * this.dcY; this.dcX = s; s = this.dcY;   // DC blocker
+      this.lpO += (s - this.lpO) * cO; this.lpO2 += (this.lpO - this.lpO2) * cO; s = this.lpO2;
+      if (this.dbg) this.dbg.pre = Math.max(this.dbg.pre, Math.abs(s));
+      s = Math.tanh(s * this.drive) / this.drive;
+      out[j] = s * this.vol;
+    }
+  }
+}
+// Drivetrain state -> V8 voice parameters. The 2026 power unit revs to ~12.9k; the V8 sound is scaled to the
+// 18k of the 2006-13 cars so shifts keep their real ratios. Upshifts cut the ignition for a few milliseconds and
+// downshifts blip the throttle, like the real gearbox and engine maps.
+const V8_RPM = 1.4;
+function v8Drive(st, rpm, thr, gear, revLimit) {
+  const o = { rpm: rpm * V8_RPM, load: thr, lim: rpm > revLimit - 80 && thr > 0.5 };
+  if (st.gear !== undefined && gear !== st.gear && gear > 0 && st.gear > 0) {
+    if (gear > st.gear) o.cut = 0.028;
+    else if (thr < 0.5) o.blip = 0.07;
+  }
+  st.gear = gear; return o;
+}
+// AI cars run a simplified model with no gearbox: derive revs from road speed with an auto-box and hysteresis.
+function v8AiRpm(st, v, thr, sp) {
+  const k = 30 / Math.PI / (sp.R || 0.36), r = g => v * sp.gears[g] * k;
+  let g = st.g || 1;
+  while (g < 8 && r(g) > sp.upshift) g++;
+  while (g > 1 && r(g - 1) < sp.upshift - 900) g--;
+  st.g = g;
+  return Math.max(r(g), thr > 0.1 && g === 1 ? 5200 + 4800 * thr : sp.idle);
+}
 const AUD = {};
+const _aDir = new THREE.Vector3();
+const ONBOARD_CAMS = [2, 3, 4, 7, 8];
 function initAudio() {
   if (AUD.ctx) { if (AUD.ctx.state === 'suspended') AUD.ctx.resume(); return; }
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)(); AUD.ctx = ctx;
     const master = ctx.createGain(); master.gain.value = SETTINGS.volume; master.connect(ctx.destination); AUD.master = master;
     const comp = ctx.createDynamicsCompressor(); comp.connect(master);
-    const shaper = ctx.createWaveShaper(); const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.2); } shaper.curve = curve;
-    const eg = ctx.createGain(); eg.gain.value = 0; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3.5;
-    const bp = ctx.createBiquadFilter(); bp.type = 'peaking'; bp.frequency.value = 1400; bp.gain.value = 6;
-    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.detune.value = 14;
-    const o3 = ctx.createOscillator(); o3.type = 'square'; const g3 = ctx.createGain(); g3.gain.value = 0.25;
-    const o4 = ctx.createOscillator(); o4.type = 'triangle'; const g4 = ctx.createGain(); g4.gain.value = 0.35;
-    o1.connect(shaper); o2.connect(shaper); o3.connect(g3).connect(shaper); o4.connect(g4).connect(shaper); shaper.connect(lp).connect(bp).connect(eg).connect(comp);
-    [o1, o2, o3, o4].forEach(o => o.start());
+    const eg = ctx.createGain(); eg.gain.value = 0; eg.connect(comp);                       // engine bus
     const kw = ctx.createOscillator(); kw.type = 'sine'; const kg = ctx.createGain(); kg.gain.value = 0; kw.connect(kg).connect(comp); kw.start();
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), dd = buf.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = Math.random() * 2 - 1;
     const noise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(comp); s.start(); return g; };
-    const ao = ctx.createOscillator(); ao.type = 'sawtooth'; const alp = ctx.createBiquadFilter(); alp.type = 'lowpass'; alp.frequency.value = 1400; const ag = ctx.createGain(); ag.gain.value = 0; ao.connect(alp).connect(ag).connect(comp); ao.start();
-    Object.assign(AUD, { eg, lp, o1, o2, o3, o4, kw, kg, ao, ag, tyre: noise('bandpass', 1150, 7), wind: noise('lowpass', 450, 0.6), kerb: noise('lowpass', 130, 1.2), crowd: noise('bandpass', 700, 0.4) });
+    Object.assign(AUD, { eg, kw, kg, voices: [], tyre: noise('bandpass', 1150, 7), wind: noise('lowpass', 450, 0.6), kerb: noise('lowpass', 130, 1.2), crowd: noise('bandpass', 700, 0.4) });
+    // Engine voices: [0] is the player's car, [1..3] follow the nearest cars. Each runs the V8 model on the audio
+    // thread (AudioWorklet); browsers without worklets run the same code in a ScriptProcessor.
+    const makeVoice = i => {
+      let node, post;
+      if (AUD.wk) { node = new AudioWorkletNode(ctx, 'v8-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: i * 7 + 3 } }); post = o => node.port.postMessage(o); }
+      else { const v = new V8Voice(ctx.sampleRate, i * 7 + 3); node = ctx.createScriptProcessor(1024, 0, 1); node.onaudioprocess = e => v.render(e.outputBuffer.getChannelData(0), e.outputBuffer.length); post = o => v.set(o); }
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
+      const g = ctx.createGain(); g.gain.value = 0; const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      node.connect(lp); (pan ? lp.connect(pan) : lp).connect(g); g.connect(eg);
+      return { node, post, lp, g, pan, st: {}, car: null, d: null, vr: 0 };
+    };
+    const startVoices = () => { if (AUD.voices.length) return; for (let i = 0; i < 4; i++) AUD.voices.push(makeVoice(i)); };
+    const src = V8Voice.toString() + `
+class V8Proc extends AudioWorkletProcessor {
+  constructor(o) { super(); this.v = new V8Voice(sampleRate, (o.processorOptions || {}).seed || 1); this.port.onmessage = e => this.v.set(e.data); }
+  process(inp, out) { const c = out[0] && out[0][0]; if (c) this.v.render(c, c.length); return true; }
+}
+registerProcessor('v8-engine', V8Proc);`;
+    if (ctx.audioWorklet && window.AudioWorkletNode) {
+      const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+      ctx.audioWorklet.addModule(url).then(() => { AUD.wk = true; startVoices(); }, e => { console.warn('AudioWorklet unavailable, engine runs on the main thread', e); startVoices(); });
+    } else startVoices();
+    document.addEventListener('visibilitychange', () => { if (!AUD.ctx) return; if (document.hidden) AUD.ctx.suspend(); else if (STATE.mode === 'session') AUD.ctx.resume(); });
+    // If the game stops drawing frames (window covered, debugger, long hitch) the sound must not drone on at the last revs.
+    setInterval(() => { if (!AUD.lastNow || performance.now() / 1000 - AUD.lastNow < 0.4) return; const t = ctx.currentTime; for (const g of [AUD.eg, AUD.kg, AUD.tyre, AUD.wind, AUD.kerb, AUD.crowd]) if (g) g.gain.setTargetAtTime(0, t, 0.05); }, 200);
   } catch (e) { console.warn('audio unavailable', e); }
 }
 function beep(f, dur, vol = 0.08) { if (!AUD.ctx) return; const o = AUD.ctx.createOscillator(), g = AUD.ctx.createGain(); o.frequency.value = f; g.gain.value = vol; o.connect(g).connect(AUD.master); o.start(); o.stop(AUD.ctx.currentTime + dur); }
 function updateAudio(W) {
   if (!AUD.eg || !W || !W.player) return;
   const P = W.player, t = AUD.ctx.currentTime, k = 0.035, silent = STATE.paused || P.retired || STATE.mode !== 'session';
-  const rpm = P.pitState ? 6500 + P.v * 40 : P.rpm, f = Math.max(40, rpm / 60 * 3);
-  AUD.o1.frequency.setTargetAtTime(f, t, k); AUD.o2.frequency.setTargetAtTime(f * 1.002, t, k); AUD.o3.frequency.setTargetAtTime(f / 2, t, k); AUD.o4.frequency.setTargetAtTime(f * 2, t, k);
-  const thr = P.pitState ? 0.25 : P.ctl.thr;
-  AUD.lp.frequency.setTargetAtTime(450 + thr * 3800 + rpm * 0.12, t, k);
-  AUD.eg.gain.setTargetAtTime(silent ? 0 : 0.05 + 0.13 * thr, t, k);
-  AUD.kw.frequency.setTargetAtTime(500 + P.v * 48, t, k); AUD.kg.gain.setTargetAtTime(silent ? 0 : 0.014 * (P.deployW || 0) / 350e3 + 0.008 * Math.min(1, (P.harvestW || 0) / 300e3), t, k);
+  const now = performance.now() / 1000, dtA = Math.min(0.1, Math.max(1 / 240, now - (AUD.lastNow || now))); AUD.lastNow = now;
+  AUD.eg.gain.setTargetAtTime(silent ? 0 : 1, t, 0.05);
+  const view = R3.views[0], cam = view && view.cam, onb = !!view && ONBOARD_CAMS.includes(view.mode), V = AUD.voices;
+  const sp = P.spec || {}, S = W.session || {}, gridRev = S.type === 'race' && (S.state === 'grid' || S.state === 'lights');
+  if (V[0]) {
+    const box = P.pitState && P.v < 1;
+    const thr = P.pitState ? (box ? 0 : 0.25) : (P.ctl ? P.ctl.thr : 0), rpm = P.pitState ? (box ? sp.idle : 6500 + P.v * 40) : (P.rpm || sp.idle);
+    const o = v8Drive(V[0].st, rpm, thr, P.gear, sp.revLimit || 12900); o.vol = silent ? 0 : 1; o.tone = onb ? 1 : 0;
+    V[0].post(o);
+    const dc = cam ? Math.hypot(cam.position.x - P.pose.x, cam.position.z + P.pose.y) : 6;          // TV / heli cams hear it from afar
+    V[0].g.gain.setTargetAtTime(0.62 * Math.min(1, 18 / (dc + 8)), t, 0.08);
+  }
+  AUD.kw.frequency.setTargetAtTime(500 + P.v * 48, t, k); AUD.kg.gain.setTargetAtTime(silent ? 0 : 0.010 * (P.deployW || 0) / 350e3 + 0.006 * Math.min(1, (P.harvestW || 0) / 300e3), t, k);
   const slip = P.sl ? Math.max(P.sl[0], P.sl[1], P.sl[2], P.sl[3]) : 0;
   AUD.tyre.gain.setTargetAtTime(silent || P.v < 5 || P.pitState ? 0 : clamp((slip - 0.9) * 0.2, 0, 0.1), t, 0.03);
   AUD.wind.gain.setTargetAtTime(silent ? 0 : Math.min(0.11, (P.v / 95) ** 2 * 0.09), t, 0.1);
   AUD.kerb.gain.setTargetAtTime(silent || !P.kerb ? 0 : 0.22, t, 0.02);
   AUD.crowd.gain.setTargetAtTime(silent ? 0 : 0.012, t, 0.5);
-  let best = null, bd = 1e9; for (const c of W.cars) { if (c === P || c.retired || c.hidden) continue; const d = Math.hypot(c.pose.x - P.pose.x, c.pose.y - P.pose.y); if (d < bd) { bd = d; best = c; } }
-  if (best && bd < 90 && !silent) { AUD.ao.frequency.setTargetAtTime((best.rpm || 10000) / 60 * 3, t, 0.05); AUD.ag.gain.setTargetAtTime(0.05 * (1 - bd / 90) ** 2, t, 0.05); } else AUD.ag.gain.setTargetAtTime(0, t, 0.1);
+  if (V.length < 2) return;
+  // Nearby cars: the closest three to the camera each get an engine, panned by bearing, quieter and duller with
+  // distance (and through the helmet onboard), and Doppler-shifted by how fast they close or pull away.
+  const lx = cam ? cam.position.x : P.pose.x, ly = cam ? -cam.position.z : P.pose.y;
+  let fx = Math.cos(P.pose.yaw), fy = Math.sin(P.pose.yaw);
+  if (cam) { cam.getWorldDirection(_aDir); const l = Math.hypot(_aDir.x, _aDir.z); if (l > 1e-3) { fx = _aDir.x / l; fy = -_aDir.z / l; } }
+  const near = [];
+  if (!silent) for (const c of W.cars) { if (c === P || c.retired || c.hidden) continue; const d = Math.hypot(c.pose.x - lx, c.pose.y - ly); if (d < 170) near.push([d, c]); }
+  near.sort((a, b) => a[0] - b[0]); const pick = near.slice(0, V.length - 1).map(e => e[1]), free = [];
+  for (let i = 1; i < V.length; i++) if (!V[i].car || !pick.includes(V[i].car)) { V[i].car = null; free.push(V[i]); }
+  for (const c of pick) if (!V.some(v => v.car === c)) { const v = free.shift(); if (v) { v.car = c; v.st = {}; v.d = null; v.vr = 0; v.post({ seed: (c.idx || 0) + 11, snap: true }); } }
+  for (let i = 1; i < V.length; i++) {
+    const v = V[i], c = v.car;
+    if (!c) { v.post({ vol: 0 }); v.g.gain.setTargetAtTime(0, t, 0.08); continue; }
+    const dx = c.pose.x - lx, dy = c.pose.y - ly, d = Math.max(1, Math.hypot(dx, dy)), csp = c.spec || sp;
+    if (v.d != null) v.vr += ((d - v.d) / dtA - v.vr) * 0.35; v.d = d;
+    const dop = 343 / (343 + clamp(v.vr, -90, 90));
+    let thr = c.ai ? (c.thr ?? 0.6) : (c.ctl ? c.ctl.thr : 0.6), o;
+    if (gridRev && c.v < 1) { thr = 0.32; o = { rpm: (7300 + 700 * Math.sin(now * 2.3 + (c.idx || 0) * 1.7)) * V8_RPM, load: thr }; }  // revving on the grid
+    else if (c.pitState) o = { rpm: (c.v < 1 ? csp.idle : 6500 + c.v * 40) * V8_RPM, load: c.v < 1 ? 0 : 0.25 };
+    else if (c.ai) o = { rpm: v8AiRpm(v.st, c.v, thr, csp) * V8_RPM, load: thr };
+    else o = v8Drive(v.st, c.rpm || 9000, thr, c.gear, csp.revLimit || 12900);
+    o.rpm *= dop; o.vol = 1; o.tone = 0; v.post(o);
+    v.g.gain.setTargetAtTime(0.55 * Math.min(1, 7 / d) * clamp((170 - d) / 40, 0, 1), t, 0.06);
+    v.lp.frequency.setTargetAtTime((onb ? 2800 : 15000) * clamp(1 - d / 420, 0.3, 1), t, 0.1);
+    if (v.pan) v.pan.pan.setTargetAtTime(clamp((dx * fy - dy * fx) / d, -0.9, 0.9), t, 0.05);
+  }
 }
 
 // =====================================================================================
@@ -5888,7 +6093,7 @@ function boot() {
     initRenderer(SETTINGS.quality); makeTextures(); menuShowCar(); renderMenu('home'); initTouch();
     setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); loadCarModels(); }, 600);
     requestAnimationFrame(frame);
-    window.__OT26 = { STATE, SETTINGS, R3, NET, COMM, startSession, CALENDAR, INPUT, INPUTS, dbg: { frame, deploySC, deployVSC, worldStep, updateHud, updateCarVisuals, updateView, renderViews, updateParticles, renderShowroom, showRaceResults, endSolo, raceClassification, readInput, netHost, netJoin, netStartRace, toMenu, renderMenu, SIM_DT } };
+    window.__OT26 = { STATE, SETTINGS, R3, NET, COMM, AUD, initAudio, updateAudio, startSession, CALENDAR, INPUT, INPUTS, dbg: { frame, deploySC, deployVSC, worldStep, updateHud, updateCarVisuals, updateView, renderViews, updateParticles, renderShowroom, showRaceResults, endSolo, raceClassification, readInput, netHost, netJoin, netStartRace, toMenu, renderMenu, SIM_DT } };
   } catch (e) { showError(e); }
 }
 document.fonts && document.fonts.ready.then(() => { if (STATE.mode === 'menu') renderMenu(); });

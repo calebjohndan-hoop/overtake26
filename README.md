@@ -55,6 +55,7 @@ The project is an exercise in **solving a complex real-time engineering problem 
 | **Modes** | Grand Prix weekend (live qualifying, where rivals post times during the session, then the race), 24-round Season with standings, Time Trial with a ghost car, online multiplayer (WebRTC) and local split-screen. Practice and qualifying runs come in to refuel in the garage. |
 | **Tools for the driver** | Flashback rewind, instant replay with TV cameras, ten cameras including cockpit, rear-view mirror, braking coach, gamepad rumble, steering-wheel and touch support. A **WRONG WAY** warning appears after a spin, and AI-drive stops, turns round on full lock and rejoins the right way. |
 | **Broadcast** | Live race commentary, spoken through the browser's speech engine with on-screen captions. It calls the start, overtakes, pit stops, fastest laps, the Safety Car and VSC, failures, penalties, the final lap and the result. Switch it on or off with **K**, in the pause menu or in Settings. An optional voice spotter calls "car left / car right / clear", and a proximity radar shows cars within 30 m. Both are inspired by the open-source LibreCorsa sim. |
+| **Engine sound** | A modelled V8 instead of a recording or a plain tone. Each of the eight cylinders fires an exhaust pulse into its bank's pipe, flat-plane style like the 2006–13 F1 cars, revving to 18,000 rpm. The pipes and airbox have fixed resonances, so the note changes character as the revs sweep through them. Upshifts cut the ignition, downshifts blip the throttle, the rev limiter stutters, and lifting off at high revs pops and crackles. The three nearest cars run their own engines: panned left or right, quieter and duller with distance, muffled in the cockpit, and pitch-shifted (Doppler) as they close or pull away. It runs on the audio thread in an AudioWorklet. |
 | **Venues & atmosphere** | A landmark you can recognise on every one of the 24 circuits. Examples include Monza's old banked oval, the Ferris wheels at Suzuka and Singapore, Singapore's skypark hotel, the Las Vegas LED sphere, Yas Marina's lit grid-shell hotel, Austin's red-fan tower, Monaco's harbour yachts and Baku's flame towers. Mexico City and Miami have their stadiums, Montreal its geodesic biosphere, Spielberg its steel bull and Spa its forested Ardennes hills. Zandvoort has its dunes, Jeddah its sea fountain, Shanghai its leaf-roof grandstand and Silverstone its wave-roofed Wing. São Paulo's hillside houses, Lusail's floodlight masts and the packed hillside terraces of Barcelona and Budapest round out the set. Buildings and trees are kept out of each landmark's line of sight from the track. Sun glare (lens flare) by day and an optional speed motion blur. |
 
 ## System architecture
@@ -82,7 +83,7 @@ flowchart LR
 | `p4_ai` | Opponent agents, overtaking and defending, collisions, damage, pit-lane state machine and strategy |
 | `p5_session` | World step, timing and scoring, flags, VSC/SC, penalties, weather, Flashback and replay recording |
 | `p6_render` | Scene building, materials, photo assets, car models and LOD, pit crew, cameras, particles, dynamic resolution |
-| `p7_ui` | HUD, pit board, keyboard/gamepad/wheel/touch input, audio |
+| `p7_ui` | HUD, pit board, keyboard/gamepad/wheel/touch input, V8 engine synthesis and audio mix |
 | `p8_net` | Host-authoritative multiplayer over WebRTC data channels (BroadcastChannel for same-device play) |
 | `p9_menu` | Menus, race weekend, season, replay, results, main loop |
 
@@ -189,6 +190,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Spin recovery | Player car on AI-drive kicked into a full spin (yaw rate up to 6 rad/s) at high and low speed at Monza, Yas Marina and Monaco | Never travels backwards along the track (was up to 55 m before the fix); human drivers get a **WRONG WAY** warning |
 | Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
+| Engine sound | 34 s of the game's own audio output recorded at Monza with AI-drive: launch, all eight gears to 298 km/h, braking into the chicane. Pitch checked against the car's revs in every steady on-throttle moment, plus a scan for dropouts and clicks | Pitch matched the revs within 3% in 106 of 108 checks (median error 0.3%); no dropouts, no clicks, no clipping; 0.05 ms of main-thread time per frame |
 
 ## Controls
 
@@ -219,7 +221,7 @@ A second local player drives with the arrow keys or a second gamepad.
 
 ## Built with
 
-Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, InstancedMesh, GLTF + meshopt + KTX2) · Web Audio API · Gamepad API (with rumble) · WebRTC data channels via PeerJS · BroadcastChannel · Node.js test harness · Python build script.
+Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, InstancedMesh, GLTF + meshopt + KTX2) · Web Audio API (AudioWorklet) · Gamepad API (with rumble) · WebRTC data channels via PeerJS · BroadcastChannel · Node.js test harness · Python build script.
 
 ## Credits & data
 
