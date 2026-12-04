@@ -49,11 +49,12 @@ The project is an exercise in **solving a complex real-time engineering problem 
 | **Tyres & fuel** | Five compounds (Soft, Medium, Hard, Intermediate, Wet) with per-corner temperature and wear, compound crossover in changing conditions, and a fuel-burn target. |
 | **Race control** | Track limits (three warnings, then a 5 s penalty), time penalties served in the pit box before the crew may touch the car, yellow and blue flags, VSC, and a full Safety Car with a "give the place back" window. |
 | **Pit stops** | A ~19-person animated crew per stop: tyre gunners, tyre carriers, front and rear jacks, stabilisers, a release controller with overhead release lights, and a two-person nose change. Timings follow the stop's real plan, including occasional sticky wheel nuts. The player picks the tyre and front-wing repair on an in-race pit board, and a broadcast-style pit camera shows the work. |
-| **Pit lane** | Open, floodlit garages with team-branded walls, tyre racks, overhead monitors, engineers at their desks and mechanics waiting at the entrance. Each team has a pit-wall stand where engineers sit on headsets in front of their screens. Painted boxes, fast and working lanes, speed-limit lines with 80 km/h signs, and a pit-exit light. |
+| **Pit lane** | Open, floodlit garages with team-branded walls, tyre racks, overhead monitors, engineers at their desks and mechanics waiting at the entrance. Each team has a pit-wall stand where engineers sit on headsets in front of their screens. Painted boxes, fast and working lanes, speed-limit lines with 80 km/h signs, and a pit-exit light. Each circuit can set its own entry ramp length; Yas Marina's entry now leaves the track before the final corner, with a 150 m ramp. |
 | **Damage** | Front-wing damage costs downforce and balance until it's replaced. Heavy impacts end the race and deploy the Safety Car, and AI cars suffer random failures. |
 | **24 circuits** | Melbourne to Yas Marina, rebuilt from lap telemetry with elevation, banking, run-off, gravel, pit lanes and garages. Widened to realistic racing widths (12.5–17 m; street circuits 10–12 m) so a 22-car field can race side by side. |
 | **Modes** | Grand Prix weekend (live qualifying, where rivals post times during the session, then the race), 24-round Season with standings, Time Trial with a ghost car, online multiplayer (WebRTC) and local split-screen. Practice and qualifying runs come in to refuel in the garage. |
-| **Tools for the driver** | Flashback rewind, instant replay with TV cameras, ten cameras including cockpit, rear-view mirror, braking coach, gamepad rumble, steering-wheel and touch support. |
+| **Tools for the driver** | Flashback rewind, instant replay with TV cameras, ten cameras including cockpit, rear-view mirror, braking coach, gamepad rumble, steering-wheel and touch support. A **WRONG WAY** warning appears after a spin, and AI-drive stops, turns round on full lock and rejoins the right way. |
+| **Broadcast** | Live race commentary, spoken through the browser's speech engine with on-screen captions. It calls the start, overtakes, pit stops, fastest laps, the Safety Car and VSC, failures, penalties, the final lap and the result. Switch it on or off with **K**, in the pause menu or in Settings. An optional voice spotter calls "car left / car right / clear", and a proximity radar shows cars within 30 m. Both are inspired by the open-source LibreCorsa sim. |
 | **Venues & atmosphere** | A landmark you can recognise on every one of the 24 circuits. Examples include Monza's old banked oval, the Ferris wheels at Suzuka and Singapore, Singapore's skypark hotel, the Las Vegas LED sphere, Yas Marina's lit grid-shell hotel, Austin's red-fan tower, Monaco's harbour yachts and Baku's flame towers. Mexico City and Miami have their stadiums, Montreal its geodesic biosphere, Spielberg its steel bull and Spa its forested Ardennes hills. Zandvoort has its dunes, Jeddah its sea fountain, Shanghai its leaf-roof grandstand and Silverstone its wave-roofed Wing. São Paulo's hillside houses, Lusail's floodlight masts and the packed hillside terraces of Barcelona and Budapest round out the set. Buildings and trees are kept out of each landmark's line of sight from the track. Sun glare (lens flare) by day and an optional speed motion blur. |
 
 ## System architecture
@@ -185,6 +186,9 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Full races in the renderer (live site) | Complete race distance on AI-drive at Monaco, Monza, Singapore (night), Spa, Silverstone and Las Vegas, 11,000–15,000 rendered frames each | All finished: 0 errors, 0 contacts, 0 retirements; 6–7 ms per frame median throughput, worst 18-s chunk 10.8 ms |
 | Car performance vs real F1 | Lateral g reached by speed band, peak braking, 0–100/0–200 km/h from a real race start (Monza, Silverstone, Suzuka, Monaco) | Lateral 2.4–3.0 g at 100 km/h, 4.1–4.9 g at 200, 4.8–5.7 g at 300; launch 0–100 in 2.4–2.5 s and 0–200 in 4.3–4.5 s on a flat grid, matching the AI field and real-world figures |
 | Session memory | GPU textures counted after each of 10 back-to-back track changes (day and night circuits) | Flat at 39–54 (was +26 per change before the fix) |
+| Spin recovery | Player car on AI-drive kicked into a full spin (yaw rate up to 6 rad/s) at high and low speed at Monza, Yas Marina and Monaco | Never travels backwards along the track (was up to 55 m before the fix); human drivers get a **WRONG WAY** warning |
+| Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
+| Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
 
 ## Controls
 
@@ -203,6 +207,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Reset car to track | Backspace | D-pad down |
 | Racing line · HUD · mute | L · H · M | D-pad up (line) |
 | AI drive on / off | F8 | — |
+| Commentary on / off | K | — |
 | Pause · back to results after the cool-down | Esc | Start |
 
 A second local player drives with the arrow keys or a second gamepad.
