@@ -4810,6 +4810,40 @@ function v8AiRpm(st, v, thr, sp) {
   st.g = g;
   return Math.max(r(g), thr > 0.1 && g === 1 ? 5200 + 4800 * thr : sp.idle);
 }
+// One-shot sound effects, synthesised once into buffers at start-up (no audio files to download).
+function sfxRng(seed) { let s = (seed * 2654435761 >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+// Crash: a low body thud, the crunch of carbon (filtered noise), and debris pinging off in the first half-second.
+function sfxCrash(d, sr, seed) {
+  const r = sfxRng(seed + 1), n = d.length, pings = [];
+  for (let j = 0; j < 16; j++) pings.push({ t: Math.pow(r(), 1.6) * 0.55, f: 1100 + r() * 3300, k: 25 + r() * 45, a: 0.08 + r() * 0.22 });
+  let lp = 0, bp1 = 0, bp2 = 0, ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, w = r() * 2 - 1;
+    ph += 2 * Math.PI * (38 + 95 * Math.exp(-t * 16)) / sr;
+    const thud = Math.sin(ph) * Math.exp(-t * 8.5);
+    lp += (w - lp) * 0.32; const crunch = lp * Math.exp(-t * 13) * (t < 0.004 ? t / 0.004 : 1);
+    bp1 += (w - bp1) * 0.12; bp2 += (bp1 - bp2) * 0.12; const scrape = (bp1 - bp2) * Math.exp(-t * 3.5) * 0.9;
+    let deb = 0; for (const p of pings) if (t >= p.t) { const u = t - p.t; deb += p.a * Math.sin(2 * Math.PI * p.f * u) * Math.exp(-u * p.k); }
+    d[i] = thud * 0.95 + crunch * 0.9 + scrape + deb;
+  }
+}
+// Pit-stop wheel gun: the hammer mechanism knocking ~30 times a second over the whine of the air motor.
+function sfxGun(d, sr) {
+  const r = sfxRng(7), n = d.length; let ph = 0, lp = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, env = Math.min(1, t / 0.01) * Math.min(1, (n / sr - t) / 0.05);
+    ph += 2 * Math.PI * (175 + 40 * Math.min(1, t * 6)) / sr; const motor = ((ph / (2 * Math.PI)) % 1) * 2 - 1;
+    const k = t * 31, u = (k - Math.floor(k)) / 31;                            // time since the last hammer blow
+    lp += ((r() * 2 - 1) - lp) * 0.55;
+    const knock = (Math.sin(2 * Math.PI * 3100 * u) * 0.7 + (r() * 2 - 1 - lp) * 0.6) * Math.exp(-u * 160);
+    d[i] = (motor * 0.22 + knock) * env;
+  }
+}
+// Gearshift: the dog rings slamming home - a sharp click over a short low knock.
+function sfxShift(d, sr) {
+  const r = sfxRng(3), n = d.length; let lp = 0;
+  for (let i = 0; i < n; i++) { const t = i / sr, w = r() * 2 - 1; lp += (w - lp) * 0.5; d[i] = (w - lp) * Math.exp(-t * 420) * 0.8 + Math.sin(2 * Math.PI * 105 * t) * Math.exp(-t * 55) * 0.6; }
+}
 const AUD = {};
 const _aDir = new THREE.Vector3();
 const ONBOARD_CAMS = [2, 3, 4, 7, 8];
@@ -4824,8 +4858,18 @@ function initAudio() {
     const eg = ctx.createGain(); eg.gain.value = 0; eg.connect(comp);                       // engine bus
     const kw = ctx.createOscillator(); kw.type = 'sine'; const kg = ctx.createGain(); kg.gain.value = 0; kw.connect(kg).connect(comp); kw.start();
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), dd = buf.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = Math.random() * 2 - 1;
-    const noise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(comp); s.start(); return g; };
+    const noise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(comp); s.start(); g.__f = fl; return g; };
     Object.assign(AUD, { eg, kw, kg, voices: [], tyre: noise('bandpass', 1150, 7), wind: noise('lowpass', 450, 0.6), kerb: noise('lowpass', 130, 1.2), crowd: noise('bandpass', 700, 0.4) });
+    AUD.tyreF = AUD.tyre.__f;
+    // kerb rumble: the tyres drum over the kerb's ridges, so it buzzes at road speed / ridge spacing
+    const kOsc = ctx.createOscillator(); kOsc.type = 'sawtooth'; kOsc.frequency.value = 40; const kLp = ctx.createBiquadFilter(); kLp.type = 'lowpass'; kLp.frequency.value = 420; kLp.Q.value = 0.9;
+    const kG = ctx.createGain(); kG.gain.value = 0; kOsc.connect(kLp).connect(kG).connect(comp); kOsc.start(); Object.assign(AUD, { kOsc, kG });
+    // one-shot effects, synthesised once: three crash variants, the pit-stop wheel gun, the gearshift clack
+    const mkBuf = (sec, fn, seed) => { const n = Math.round(ctx.sampleRate * sec), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); fn(d, ctx.sampleRate, seed);
+      let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i])); const f = Math.round(ctx.sampleRate * 0.006);
+      for (let i = 0; i < n; i++) d[i] = d[i] / (pk || 1) * Math.min(1, (n - 1 - i) / f); return b; };
+    const fx = ctx.createGain(); fx.gain.value = 1; fx.connect(comp);
+    AUD.fx = fx; AUD.sfx = { crash: [0, 1, 2].map(k => mkBuf(0.9, sfxCrash, k)), gun: mkBuf(0.42, sfxGun), shift: mkBuf(0.06, sfxShift) };
     // Engine voices: [0] is the player's car, [1..3] follow the nearest cars. Each runs the V8 model on the audio
     // thread (AudioWorklet); browsers without worklets run the same code in a ScriptProcessor.
     const makeVoice = i => {
@@ -4853,6 +4897,11 @@ registerProcessor('v8-engine', V8Proc);`;
     setInterval(() => { if (!AUD.lastNow || performance.now() / 1000 - AUD.lastNow < 0.4) return; const t = ctx.currentTime; for (const g of [AUD.eg, AUD.kg, AUD.tyre, AUD.wind, AUD.kerb, AUD.crowd]) if (g) g.gain.setTargetAtTime(0, t, 0.05); }, 200);
   } catch (e) { console.warn('audio unavailable', e); }
 }
+function playFx(buf, gain, rate = 1, when = 0) {
+  if (!AUD.fx || !buf) return; const ctx = AUD.ctx, s = ctx.createBufferSource(), g = ctx.createGain();
+  (AUD.fxLog || (AUD.fxLog = [])).push([+ctx.currentTime.toFixed(2), +buf.duration.toFixed(2), +gain.toFixed(2)]); if (AUD.fxLog.length > 60) AUD.fxLog.shift();
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(AUD.fx); s.start(ctx.currentTime + Math.max(0, when)); s.onended = () => { s.disconnect(); g.disconnect(); };
+}
 function beep(f, dur, vol = 0.08) { if (!AUD.ctx) return; const o = AUD.ctx.createOscillator(), g = AUD.ctx.createGain(); o.frequency.value = f; g.gain.value = vol; o.connect(g).connect(AUD.master); o.start(); o.stop(AUD.ctx.currentTime + dur); }
 function updateAudio(W) {
   if (!AUD.eg || !W || !W.player) return;
@@ -4870,10 +4919,26 @@ function updateAudio(W) {
     V[0].g.gain.setTargetAtTime(2.0 * Math.min(1, 18 / (dc + 8)), t, 0.08);
   }
   AUD.kw.frequency.setTargetAtTime(500 + P.v * 48, t, k); AUD.kg.gain.setTargetAtTime(silent ? 0 : 0.010 * (P.deployW || 0) / 350e3 + 0.006 * Math.min(1, (P.harvestW || 0) / 300e3), t, k);
-  const slip = P.sl ? Math.max(P.sl[0], P.sl[1], P.sl[2], P.sl[3]) : 0;
-  AUD.tyre.gain.setTargetAtTime(silent || P.v < 5 || P.pitState ? 0 : clamp((slip - 0.9) * 0.2, 0, 0.1), t, 0.03);
+  const slip = P.sl ? Math.max(P.sl[0], P.sl[1], P.sl[2], P.sl[3]) : 0, lock = P.kap && P.ctl && P.ctl.brk > 0.3 ? -Math.min(P.kap[0], P.kap[1], P.kap[2], P.kap[3]) : 0;
+  // tyres: a scrub that rises in pitch as they slide further past the limit, and a screech when a wheel locks under braking
+  const scr = clamp((slip - 0.9) * 0.2, 0, 0.1), lk = clamp((lock - 0.12) * 0.6, 0, 0.12);
+  AUD.tyre.gain.setTargetAtTime(silent || P.v < 5 || P.pitState ? 0 : Math.max(scr, lk), t, 0.03);
+  if (AUD.tyreF) AUD.tyreF.frequency.setTargetAtTime(lk > scr ? 1450 + 250 * Math.sin(now * 23) : 950 + 420 * clamp(slip - 1, 0, 1), t, 0.04);
+  if (!silent) {
+    const imp = P.impact || 0;                                                  // crash: on the rising edge of a new impact
+    if (imp > (AUD.lastImp || 0) + 0.06 && imp > 0.1 && now - (AUD.crashT || 0) > 0.25) { AUD.crashT = now; playFx(AUD.sfx.crash[Math.floor(Math.random() * 3)], 0.25 + 0.95 * imp, 0.88 + Math.random() * 0.24); }
+    AUD.lastImp = imp;
+    if (P.gear > 0 && AUD.lastGear > 0 && P.gear !== AUD.lastGear && !P.pitState) playFx(AUD.sfx.shift, onb ? 0.16 : 0.07, P.gear > AUD.lastGear ? 1 : 0.85);
+    if (P.pitState === 2 && AUD.lastPit !== 2) {                               // wheel guns: four off, then four on before the release
+      const work = P.pitTimer || 2.4, g = onb ? 0.32 : 0.45;
+      for (const [k, o] of [0.05, 0.11, 0.16, 0.23].entries()) { playFx(AUD.sfx.gun, g * (0.8 + 0.2 * (k % 2)), 0.95 + 0.1 * Math.random(), o); if (work > 1.6) playFx(AUD.sfx.gun, g * (0.8 + 0.2 * (k % 2)), 0.95 + 0.1 * Math.random(), work - 0.75 + o * 0.8); }
+    }
+  }
+  AUD.lastGear = P.gear; AUD.lastPit = P.pitState;
   AUD.wind.gain.setTargetAtTime(silent ? 0 : Math.min(0.11, (P.v / 95) ** 2 * 0.09), t, 0.1);
-  AUD.kerb.gain.setTargetAtTime(silent || !P.kerb ? 0 : 0.22, t, 0.02);
+  const kerbAmt = silent || !P.kerb || P.v < 3 ? 0 : Math.min(1, P.kerb / 2) * Math.min(1, P.v / 25);
+  AUD.kerb.gain.setTargetAtTime(0.18 * kerbAmt, t, 0.02);
+  if (AUD.kOsc) { AUD.kOsc.frequency.setTargetAtTime(clamp(P.v / 0.9, 6, 140), t, 0.02); AUD.kG.gain.setTargetAtTime(0.16 * kerbAmt, t, 0.02); }
   AUD.crowd.gain.setTargetAtTime(silent ? 0 : 0.012, t, 0.5);
   if (V.length < 2) return;
   // Nearby cars: the closest three to the camera each get an engine, panned by bearing, quieter and duller with
