@@ -1602,6 +1602,7 @@ function aiStep(car, dt, W) {
   const T = W.T, sp = car.spec, m = car.mass, i = trackIdx(T, car.s);
   if (car.pitState) { pitStep(car, dt, W); return; }
   if (car.react > 0) { car.react -= dt; return; }
+  if (car.spinOut) { aiSpinStep(car, dt, W, i); return; }
   if (car.failing) {                                             // mechanical failure: no drive, light braking, steer off the racing line
     const F = car.failing, side = F.side, tgt = side > 0 ? T.wl[i] + 2.2 : -(T.wr[i] + 2.2);
     car.v = Math.max(0, car.v - (3.5 + 0.0005 * car.v * car.v) * dt); car.thr = 0; car.brk = 0.3; car.brkLight = 1;
@@ -1862,11 +1863,43 @@ function playerCarCollisions(W) {
         // damage for both cars: the one whose nose went in takes the full hit, the one struck takes ~60 %
         const closing = -rel, amt = (closing - 5) * 0.03, pNose = hitA > 1 && hitB < 1, oNose = hitB > 1 && hitA < 1;
         addDamage(W, P, amt * (pNose ? 1 : oNose ? 0.6 : 0.8), closing * 1.2);
-        if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, closing, nx, ny, pvx, pvy, ovx, ovy); }
+        const dvRel = Math.hypot(pvx - ovx, pvy - ovy);              // a glancing hit at a big speed difference is as serious as a square one
+        if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
+        // a hard hit to the side or the rear corner of an AI car spins it
+        if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
+          // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round
+          const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, t: W.time };
+          if (closing > 1 && (dv > 13 || (dv > 7 && (side > 0.45 || hitB < -1)))) {
+            const dir = Math.sign((nx * _cc.nx + ny * _cc.ny) * (hitB < 0 ? -1 : 1) || (Math.random() - 0.5));
+            o.spinOut = { t: 0, dir, rate: 2.6 + Math.random() * 1.4, said: false }; o.spunAt = W.time;
+            o.latV = (o.latV || 0) - (nx * _cc.nx + ny * _cc.ny) * Math.min(4, closing * 0.25);
+          }
+        }
       }
     }
   }
   stewardDecide(W);
+}
+// Spun AI car: slides on, rotating, braking hard with smoke; stops; turns round at walking pace; rejoins.
+function aiSpinStep(car, dt, W, i) {
+  const T = W.T, S = car.spinOut; S.t += dt;
+  const bl = Math.min(T.barL[i], T.inL[i]) - 1.2, br = Math.min(T.barR[i], T.inR[i]) - 1.2;
+  if (!S.said) { S.said = true; W.onMessage && W.onMessage(car, `${car.driver.code} SPINS`); }
+  car.thr = 0; car.brk = 1; car.brkLight = 1;
+  if (!S.stopped) {
+    car.v = Math.max(0, car.v - (8 + 0.0025 * car.v * car.v) * dt);
+    car.spinYaw = (car.spinYaw || 0) + S.dir * S.rate * Math.exp(-S.t * 0.75) * dt;   // the rotation dies away as it slides: about half a turn to one turn
+    car.latV = (car.latV || 0) * Math.exp(-dt * 1.2);
+    car.lockup = car.v > 3 ? 0.3 : 0;
+    if (car.v < 0.4 || S.t > 6) { S.stopped = true; S.tStop = S.t; car.v = 0; car.latV = 0; }
+  } else if (S.t - S.tStop > 1.2) {                                // gather it up: turn round at walking pace
+    const target = Math.round((car.spinYaw || 0) / (2 * Math.PI)) * 2 * Math.PI, e = target - car.spinYaw;
+    car.spinYaw += Math.sign(e) * Math.min(Math.abs(e), 1.1 * dt);
+    car.v = Math.min(5, car.v + 2 * dt);
+    if (Math.abs(e) < 0.03) { car.spinYaw = 0; car.spinOut = null; car.react = 0.4; car.v = 6; }
+  }
+  car.d = clamp(car.d + (car.latV || 0) * dt, -br, bl);
+  car.s = (car.s + car.v * dt) % T.L;
 }
 // Stewards. Each contact in a race is looked at: who closed the gap? Each car's speed toward the other along the
 // contact normal (n points from B to A) says who drove into whom - the car behind running into the one ahead, or the
@@ -1892,7 +1925,7 @@ function stewardDecide(W, now) {                               // now: decide ev
     inc.pend.splice(k, 1);
     if (!p.at || p.closing < 4.5) { p.verdict = 'NFA'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action`); continue; }
     if (p.at.retired && !p.at.failing) { p.verdict = 'NFA (retired)'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action (${p.at.driver.code} retired)`); continue; }
-    const severe = p.closing >= 9 || ((p.vic.damage || 0) >= 0.25) || p.vic.retired || !!p.vic.failing, sec = severe ? 10 : 5;
+    const severe = p.closing >= 9 || ((p.vic.damage || 0) >= 0.25) || p.vic.retired || !!p.vic.failing || (p.vic.spunAt ?? -99) >= p.t - 0.5, sec = severe ? 10 : 5;
     p.verdict = sec + ' s ' + p.at.driver.code;
     givePenalty(W, p.at, sec, `causing a collision with ${p.vic.driver.code}`);
   }
@@ -2065,7 +2098,7 @@ function trackPose(car, T, dt) {
     const ax = _pa.x + _pa.nx * (car.d + dd), ay = _pa.y + _pa.ny * (car.d + dd), bx = _pb.x + _pb.nx * (car.d - dd), by = _pb.y + _pb.ny * (car.d - dd), hy = Math.atan2(ay - by, ax - bx);
     yo = Math.atan2(Math.sin(hy - tanYaw), Math.cos(hy - tanYaw));
   } else yo = Math.atan2(car.latV || 0, Math.max(car.v, 3));
-  P.yaw = tanYaw + yo;
+  P.yaw = tanYaw + yo + (car.spinYaw || 0);                        // a spun car points where the spin left it
   P.pitch = Math.atan(_pp.slope) - (car.gLong || 0) * 0.006;
   P.roll = clamp(car.v * car.v * T.lk[_pp.i] * 0.0011, -0.05, 0.05) - (_pp.bank || 0);
   const kPath = dt > 0 && car._yo != null ? (yo - car._yo) / dt / Math.max(car.v, 1) : 0; car._yo = yo;   // curvature of the lane change
@@ -5285,6 +5318,7 @@ function commOnMsg(W, c, raw) {
   else if (/slowing on track/.test(t)) { const m = t.match(/^(\w+) is slowing on track — (.*)$/); commSay(m ? `Oh no — ${_cname(W.cars.find(x => x.driver.code === m[1]))} is slowing on track. That looks like ${m[2]}.` : t, 3); }
   else if (/stops —/.test(t)) { const m = t.match(/^(\w+) stops — (.*)$/); if (m) commSay(`${_cname(W.cars.find(x => x.driver.code === m[1]))} pulls off and stops. Race over for them.`, 2); }
   else if (/CHEQUERED FLAG/.test(t)) { const L = lead(); if (L) commSay(`${_cname(L) === 'you' ? 'You take the chequered flag and win' : _cname(L) + ' takes the chequered flag and wins'} the ${W.T.def.event}!`, 3); }
+  else if (c && / SPINS$/.test(t)) commSay(_pick([`${_cname(c)} spins!`, `Oh, and ${_cname(c)} is round! Spun out.`, `${_cname(c)} goes for a spin!`]), 3);
   else if (/^INCIDENT — /.test(t)) {
     const m = t.match(/^INCIDENT — (\w+) and (\w+) · (.*)$/), nm = k => _cname(W.cars.find(x => x.driver.code === k)) || k;
     if (m && /investigation/.test(m[3])) commSay(_pick([`Contact between ${nm(m[1])} and ${nm(m[2])}! The stewards are looking at that one.`, `They've touched — ${nm(m[1])} and ${nm(m[2])}. That incident is under investigation.`]), 2);
