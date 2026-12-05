@@ -1863,7 +1863,8 @@ function playerCarCollisions(W) {
         // damage for both cars: the one whose nose went in takes the full hit, the one struck takes ~60 %
         const closing = -rel, amt = (closing - 5) * 0.03, pNose = hitA > 1 && hitB < 1, oNose = hitB > 1 && hitA < 1;
         addDamage(W, P, amt * (pNose ? 1 : oNose ? 0.6 : 0.8), closing * 1.2);
-        const dvRel = Math.hypot(pvx - ovx, pvy - ovy);              // a glancing hit at a big speed difference is as serious as a square one
+        const dvRel = Math.hypot(pvx - ovx, pvy - ovy);
+        if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
         if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
         // a hard hit to the side or the rear corner of an AI car spins it
         if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
@@ -1955,6 +1956,7 @@ function playerWalls(W, P) {
     const vt = wx * -ny + wy * nx, f = Math.min(1, 0.15 + vn * 0.02); wx -= f * vt * -ny * 0.5; wy -= f * vt * nx * 0.5;
     P.vx = wx * c + wy * s; P.vy = -wx * s + wy * c; P.r *= 0.6; P.r += -sg * vn * 0.02;
     P.impact = Math.max(P.impact || 0, Math.min(1, vn / 10)); W.impact = Math.max(W.impact || 0, P.impact); P.wallHit = vn;
+    if (vn > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: P.x + nx * 0.9, y: P.y + ny * 0.9, h: P.pose.h, vx: P.vx * c, vy: P.vx * s, mag: vn });
     addDamage(W, P, (vn - 10) * 0.03, vn);
     for (let k = 0; k < 3; k++) P.w[k] = P.vx / P.spec.R;
   }
@@ -4265,7 +4267,7 @@ class Particles {
 }
 function initParticles() {
   if (R3.fx) for (const s of Object.values(R3.fx)) R3.scene.remove(s.pts);
-  R3.fx = { sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xd9dde2, 1.6, false, 1.6, 1.1, -0.6, 0.35), dust: new Particles(400, 0xb89a6e, 1.8, false, 1.4, 1.6, -0.2, 0.45) };
+  R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xd9dde2, 1.6, false, 1.6, 1.1, -0.6, 0.35), dust: new Particles(400, 0xb89a6e, 1.8, false, 1.4, 1.6, -0.2, 0.45) };
   if (R3.wetness > 0 || R3.dynWx) R3.fx.spray = new Particles(1100, 0xdfe4ea, 1.3, false, 0.9, 1.6, -0.2, 0.07 + 0.07 * R3.wetness);
   for (const s of Object.values(R3.fx)) { s.floor = -1e9; R3.scene.add(s.pts); }
   // falling rain: short streaks in a box that travels with the camera
@@ -4310,6 +4312,16 @@ const _fxV = new THREE.Vector3(), _fxQ = new THREE.Quaternion(), _fxE = new THRE
 function updateParticles(W, dt, focus) {
   if (!R3.fx) return;
   const T = W.T;
+  // contacts and wall hits: a burst of sparks and black carbon-fibre fragments thrown from the impact, more the harder the hit
+  if (!W.fxEvents) W.fxEvents = [];
+  for (const e of W.fxEvents.splice(0)) {
+    const n = Math.min(60, Math.round(e.mag * 3)), sp = 2 + e.mag * 0.5;
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.283, r = Math.random() * sp;
+      R3.fx.sparks.emit(e.x, e.h + 0.3, -e.y, e.vx * 0.6 + Math.cos(a) * r, 1 + Math.random() * 3, -(e.vy * 0.6 + Math.sin(a) * r));
+      if (k % 2 === 0 && R3.fx.debris) R3.fx.debris.emit(e.x, e.h + 0.4, -e.y, e.vx * 0.5 + Math.cos(a) * r * 0.8, 1.5 + Math.random() * 3.5, -(e.vy * 0.5 + Math.sin(a) * r * 0.8));
+    }
+  }
   for (const c of W.cars) {
     if (c.retired || c.hidden || c.pitState) continue;
     const P = c.pose, dx = P.x - focus.pose.x, dy = P.y - focus.pose.y; if (dx * dx + dy * dy > 160 * 160) continue;
