@@ -189,6 +189,7 @@ body.split #help { display:none; }
 .tc-head { display:flex; justify-content:space-between; gap:8px; font:800 12px var(--hd); letter-spacing:.2em; color:var(--mut); } .tc-head .valid { color:var(--red); }
 .tc-head .pen { letter-spacing:.08em; padding:0 6px; } .tc-head .pen.on { background:var(--red); color:#fff; } .tc-head .pen.warnc { color:#ffc83d; }
 #tower .g i.pen { font-style:normal; background:var(--red); color:#fff; font-size:11px; padding:0 4px; margin-right:5px; }
+#tower .g i.dmg { font-style:normal; background:#ff9f1a; color:#111; font-size:10px; font-weight:800; padding:0 3px; margin-right:4px; letter-spacing:.04em; }
 .restable .t i.penr { font-style:normal; color:#ff6b6b; font-size:12px; margin-left:6px; }
 .phud .cur { font:900 38px/1.05 var(--hd); letter-spacing:.02em; } .phud .cur.inv { color:#ff7070; }
 .phud .delta { font:800 18px var(--hd); height:20px; } .neg { color:var(--green); } .late { color:var(--red); } .posv { color:var(--green); }
@@ -1617,6 +1618,7 @@ function aiStep(car, dt, W) {
   if (car.mistakeT > 0) { car.mistakeT -= dt; mu *= 0.93; }
   if (!car.puncture && car.avgWear() > 0.95 && Math.random() < dt * 0.02) { car.puncture = true; car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} PUNCTURE`); }
   if (car.puncture) mu *= 0.55;
+  if (car.damage) mu *= 1 - 0.1 * car.damage;                        // a damaged front wing costs grip in the corners
   const plan = aiSpeedPlan(T, car.s, car.v, mu, sp, m, car.late, car.pcache || (car.pcache = {}));
   // driver error: occasionally brakes late, locks up and runs wide (more often for lower-rated drivers)
   if (plan.brake && !car.wasBraking && W.session.type === 'race' && car.v > 35 && Math.random() < 0.006 + (1 - car.skill) * 0.6) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.5) trackLimitOffence(W, car); }
@@ -1631,7 +1633,7 @@ function aiStep(car, dt, W) {
   // active aero
   const zone = T.aero[i] === 1 && !plan.brake && Math.abs(T.lk[i]) < 1 / 450;
   car.aeroBlend = clamp(car.aeroBlend + (zone ? 1 : -1.6) * dt / REGS.aero.moveTime, 0, 1);
-  const ClA = lerp(sp.ClA_c, sp.ClA_s, car.aeroBlend) * car.wakeDF, CdA = lerp(sp.CdA_c, sp.CdA_s, car.aeroBlend) * car.towDrag;
+  const ClA = lerp(sp.ClA_c, sp.ClA_s, car.aeroBlend) * car.wakeDF * (1 - 0.16 * (car.damage || 0)), CdA = lerp(sp.CdA_c, sp.CdA_s, car.aeroBlend) * car.towDrag;
   const v = car.v, vk = v * 3.6, q = 0.5 * RHO * v * v, DF = q * ClA;
   const harvRoom = (REGS.harvestPerLapMJ + (car.otUsedLap ? REGS.overtakeExtraMJ : 0)) * 1e6 - car.harvLap;
   const canHarv = harvRoom > 0 && car.soc < REGS.esCapacityMJ * 1e6;
@@ -1771,6 +1773,7 @@ function aiPitDecision(car, W) {
   if (car.pitState || car.wantPit || W.session.type !== 'race' || W.flag) return;
   const rem = W.session.laps - car.lap;
   if (rem <= 1) return;
+  if ((car.damage || 0) > 0.25 && !W.vsc) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // box for a new front wing
   if (W.sc && W.sc.state === 'out' && car.avgWear() > 0.28 && rem > 3) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // a cheap stop under the Safety Car
   {                                                       // weather calls (each driver reads the crossover a little differently)
     const bias = car.wxBias ?? (car.wxBias = rand(-0.05, 0.05)), wetNow = TRACK_WET + bias, want = bestTyreFor(wetNow), isWet = COMPOUNDS[car.compound].wet;
@@ -1831,11 +1834,11 @@ function playerCarCollisions(W) {
       const ox = o.local ? o.x : o.pose.x, oy = o.local ? o.y : o.pose.y, oyaw = o.local ? o.psi : o.pose.yaw;
       const dx0 = ox - P.x, dy0 = oy - P.y; if (dx0 * dx0 + dy0 * dy0 > 64) continue;
       const pc = Math.cos(P.psi), ps = Math.sin(P.psi), ac = Math.cos(oyaw), as = Math.sin(oyaw), r = 0.98;
-      let best = 0, nx = 0, ny = 0, cx = 0, cy = 0;
+      let best = 0, nx = 0, ny = 0, cx = 0, cy = 0, hitA = 0, hitB = 0;
       for (const oa of CAR_CIRCLES) for (const ob of CAR_CIRCLES) {
         const px = P.x + pc * oa, py = P.y + ps * oa, qx = ox + ac * ob, qy = oy + as * ob;
         const dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy) || 1e-3, pen = 2 * r - d;
-        if (pen > best) { best = pen; nx = dx / d; ny = dy / d; cx = (px + qx) / 2; cy = (py + qy) / 2; }
+        if (pen > best) { best = pen; nx = dx / d; ny = dy / d; cx = (px + qx) / 2; cy = (py + qy) / 2; hitA = oa; hitB = ob; }
       }
       if (best <= 0) continue;
       const share = o.ai || o.local ? 0.55 : 1.0;
@@ -1856,10 +1859,42 @@ function playerCarCollisions(W) {
         if (o.local) { const ux = -j * nx / mA, uy = -j * ny / mA; o.vx += ux * ac + uy * as; o.vy += -ux * as + uy * ac; o.impact = Math.max(o.impact || 0, Math.min(1, -rel / 8)); }
         P.impact = Math.max(P.impact || 0, Math.min(1, -rel / 8));
         W.impact = Math.max(W.impact || 0, P.impact);
-        addDamage(W, P, (-rel - 12.5) * 0.025);               // only real hits (> ~45 km/h closing) break the wing
-        if (o.local) addDamage(W, o, (-rel - 12.5) * 0.025);
+        // damage for both cars: the one whose nose went in takes the full hit, the one struck takes ~60 %
+        const closing = -rel, amt = (closing - 5) * 0.03, pNose = hitA > 1 && hitB < 1, oNose = hitB > 1 && hitA < 1;
+        addDamage(W, P, amt * (pNose ? 1 : oNose ? 0.6 : 0.8), closing * 1.2);
+        if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, closing, nx, ny, pvx, pvy, ovx, ovy); }
       }
     }
+  }
+  stewardDecide(W);
+}
+// Stewards. Each contact in a race is looked at: who closed the gap? Each car's speed toward the other along the
+// contact normal (n points from B to A) says who drove into whom - the car behind running into the one ahead, or the
+// car that moved across into the other. If one car supplied 65 % or more of it, that car caused the collision;
+// otherwise it is a racing incident. Decisions come ~7 s later, as from race control: 5 s, or 10 s for a big hit or
+// one that damaged or stopped the other car.
+function stewardContact(W, A, B, closing, nx, ny, avx, avy, bvx, bvy) {
+  if (W.session.type !== 'race' || W.session.state !== 'race' || W.role === 'guest' || closing < 3) return;
+  const inc = W.incidents || (W.incidents = { pend: [], last: {}, log: [] }), key = Math.min(A.idx, B.idx) + ':' + Math.max(A.idx, B.idx);
+  const open = inc.pend.find(q => q.key === key);
+  if (open || W.time - (inc.last[key] ?? -99) < 6) { if (open) open.closing = Math.max(open.closing, closing); return; }   // the same incident, still going on
+  inc.last[key] = W.time;
+  const aIn = Math.max(0, -(avx * nx + avy * ny)), bIn = Math.max(0, bvx * nx + bvy * ny), fa = aIn / (aIn + bIn + 1e-6);
+  const at = fa >= 0.65 ? A : fa <= 0.35 ? B : null, vic = at === A ? B : at === B ? A : null;
+  const rec = { key, t: W.time, closing, at, vic, share: at === A ? fa : 1 - fa, codes: `${A.driver.code} and ${B.driver.code}` };
+  inc.pend.push(rec); inc.log.push(rec);
+  W.onMessage && W.onMessage(null, `INCIDENT — ${rec.codes} · under investigation`);
+}
+function stewardDecide(W, now) {                               // now: decide everything still open (the race is being classified)
+  const inc = W.incidents; if (!inc || !inc.pend.length) return;
+  for (let k = inc.pend.length - 1; k >= 0; k--) {
+    const p = inc.pend[k]; if (!now && W.time - p.t < 7) continue;
+    inc.pend.splice(k, 1);
+    if (!p.at || p.closing < 4.5) { p.verdict = 'NFA'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action`); continue; }
+    if (p.at.retired && !p.at.failing) { p.verdict = 'NFA (retired)'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action (${p.at.driver.code} retired)`); continue; }
+    const severe = p.closing >= 9 || ((p.vic.damage || 0) >= 0.25) || p.vic.retired || !!p.vic.failing, sec = severe ? 10 : 5;
+    p.verdict = sec + ' s ' + p.at.driver.code;
+    givePenalty(W, p.at, sec, `causing a collision with ${p.vic.driver.code}`);
   }
 }
 // Damage (front wing / floor): costs downforce and front balance; repaired in the pits. A huge impact ends the race.
@@ -1869,7 +1904,8 @@ function addDamage(W, P, amt, vn) {
   P.dmgT = W.time;
   const before = P.damage || 0; P.damage = Math.min(1, before + amt);
   if (W.onMessage && Math.floor(P.damage * 10) > Math.floor(before * 10)) W.onMessage(P, `FRONT WING DAMAGE — ${Math.round(P.damage * 100)}% · box to repair`);
-  if (vn > 38 && !P.retired) { P.retired = true; P.vx = P.vy = P.r = 0; W.onMessage && W.onMessage(P, 'HEAVY IMPACT — car retired'); deploySC(W, 'Accident'); }
+  if (vn > 38 && !P.retired && P.ai) { if (!P.failing) P.failing = { side: P.d > 0 ? 1 : -1, why: 'accident damage' }; }
+  else if (vn > 38 && !P.retired) { P.retired = true; P.vx = P.vy = P.r = 0; W.onMessage && W.onMessage(P, 'HEAVY IMPACT — car retired'); deploySC(W, 'Accident'); }
   else if (vn > 24) deployVSC(W, 'Accident');
 }
 function playerWalls(W, P) {
@@ -2521,6 +2557,7 @@ function worldStep(W, h, inputs) {
 // Classification at the end of a race: finished cars by time (+penalties), others extrapolated.
 function raceClassification(W) {
   if (W.role === 'guest' && W.netResults) return W.netResults.map(r => Object.assign({}, r, { car: W.cars.find(c => c.idx === r.idx) }));
+  stewardDecide(W, true);                                         // incidents still under investigation are decided before the result stands
   const L = W.T.L, laps = W.session.laps, now = W.time - W.raceStart;
   const rows = W.cars.map(c => {
     let t = c.finished ? c.finishTime : NaN, est = false;
@@ -5248,9 +5285,15 @@ function commOnMsg(W, c, raw) {
   else if (/slowing on track/.test(t)) { const m = t.match(/^(\w+) is slowing on track — (.*)$/); commSay(m ? `Oh no — ${_cname(W.cars.find(x => x.driver.code === m[1]))} is slowing on track. That looks like ${m[2]}.` : t, 3); }
   else if (/stops —/.test(t)) { const m = t.match(/^(\w+) stops — (.*)$/); if (m) commSay(`${_cname(W.cars.find(x => x.driver.code === m[1]))} pulls off and stops. Race over for them.`, 2); }
   else if (/CHEQUERED FLAG/.test(t)) { const L = lead(); if (L) commSay(`${_cname(L) === 'you' ? 'You take the chequered flag and win' : _cname(L) + ' takes the chequered flag and wins'} the ${W.T.def.event}!`, 3); }
+  else if (/^INCIDENT — /.test(t)) {
+    const m = t.match(/^INCIDENT — (\w+) and (\w+) · (.*)$/), nm = k => _cname(W.cars.find(x => x.driver.code === k)) || k;
+    if (m && /investigation/.test(m[3])) commSay(_pick([`Contact between ${nm(m[1])} and ${nm(m[2])}! The stewards are looking at that one.`, `They've touched — ${nm(m[1])} and ${nm(m[2])}. That incident is under investigation.`]), 2);
+    else if (m && /no further action/.test(m[3])) commSay(_pick(['No further action from the stewards — a racing incident.', 'The stewards call it a racing incident. No penalty.']), 1);
+  }
+  else if (c && !c.local && /FRONT WING DAMAGE/.test(t) && W.incidents && W.incidents.pend.some(p => p.at === c || p.vic === c)) commSay(_pick([`And ${_cname(c)} has front wing damage from that.`, `${_cname(c)} has come off worse there — that front wing is broken.`]), 1);
   else if (c && c.local && /DAMAGE/.test(t)) commSay(_pick(['Contact! That\'s front wing damage — you\'ll need to think about the pits.', 'A touch there, and the front wing is damaged.']), 2);
   else if (c && c.local && /HEAVY IMPACT/.test(t)) commSay('A huge impact! That will be the end of the race.', 3);
-  else if (c && /SECOND TIME PENALTY/.test(t) && (c.local || (c.pos && c.pos <= 6))) { const m = t.match(/(\d+) SECOND TIME PENALTY — (.*)/), n = m ? (['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][+m[1]] || m[1]) : 'A'; commSay(`${n}-second time penalty for ${c.local ? 'you' : _cname(c)}${m && m[2] ? ' — ' + m[2] : ''}.`, 2); }
+  else if (c && /SECOND TIME PENALTY/.test(t) && (c.local || (c.pos && c.pos <= 6) || /causing a collision/.test(t))) { const m = t.match(/(\d+) SECOND TIME PENALTY — (.*)/), n = m ? (['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][+m[1]] || m[1]) : 'A'; commSay(`${n}-second time penalty for ${c.local ? 'you' : _cname(c)}${m && m[2] ? ' — ' + m[2] : ''}.`, 2); }
   else if (c && c.local && /^Track limits — warning/.test(t)) commSay(_pick(['That\'s a track limits warning. Careful now.', 'Wide there — a warning for track limits.']), 1);
   else if (c && c.local && /BLACK & WHITE FLAG/.test(t)) commSay('Black and white flag — one more and it\'s a penalty.', 2);
   else if (c && /PUNCTURE/.test(t) && (c.local || (c.pos && c.pos <= 10))) commSay(`A puncture for ${_cname(c)}! That's going to hurt.`, 2);
@@ -5399,7 +5442,7 @@ function renderTower(W) {
       const cm = COMPOUNDS[c.compound], prev = HUD.prevPos[c.idx], ch = prev ? prev.p - c.pos : 0;
       if (!prev || prev.p !== c.pos) HUD.prevPos[c.idx] = { p: c.pos, t: performance.now(), d: prev ? prev.p - c.pos : 0 };
       const rec = HUD.prevPos[c.idx], arrow = performance.now() - rec.t < 4000 && rec.d ? (rec.d > 0 ? '<i class="up">▲</i>' : '<i class="dn">▼</i>') : '';
-      return `<div class="r ${c.local ? 'me' : ''} ${c.isHuman && !c.local ? 'human' : ''}"><span class="p">${c.pos}</span><i class="c" style="background:${c.team.c1}"></i><span class="code">${c.driver.code}${arrow}</span><span class="g num">${c.penalty > 0 ? `<i class="pen">+${c.penalty}</i>` : ''}${g}${c.otActive ? '<i class="ot">⚡</i>' : ''}</span><span class="tyre" style="--tc:${cm.color}">${cm.id}</span></div>`;
+      return `<div class="r ${c.local ? 'me' : ''} ${c.isHuman && !c.local ? 'human' : ''}"><span class="p">${c.pos}</span><i class="c" style="background:${c.team.c1}"></i><span class="code">${c.driver.code}${arrow}</span><span class="g num">${(c.damage || 0) > 0.12 && !c.retired ? '<i class="dmg" title="front wing damage">DMG</i>' : ''}${c.penalty > 0 ? `<i class="pen">+${c.penalty}</i>` : ''}${g}${c.otActive ? '<i class="ot">⚡</i>' : ''}</span><span class="tyre" style="--tc:${cm.color}">${cm.id}</span></div>`;
     }).join('');
   } else {
     const rows = qualiBoard(W);
