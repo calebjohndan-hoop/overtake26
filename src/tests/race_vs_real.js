@@ -28,6 +28,11 @@ for (let n = 0; n < SIM_HZ * 60 * 150; n++) {
     const p = wasPit.get(c) || 0;
     if (!p && c.pitState) { pit.get(c).push({ lap: c.lap + 1, tIn: W.time, from: c.compound, wear: c.avgWear ? c.avgWear() : (c.tyreW.reduce((a, b) => a + b, 0) / 4), pen: c.penalty > 0 ? c.penalty : 0 }); }
     if (W.tick % 120 === 0 && !c.pitState && !c.retired) { const ahead = W.cars.some(o => o !== c && !o.pitState && !o.retired && o.prog > c.prog && o.prog - c.prog < c.v * 1.0); if (ahead) c._traffic = (c._traffic || 0) + 1 / (W.T.L / Math.max(20, c.v)); }
+    if (c.pitState) {                                                // the 80 km/h zone, Pit IN line to Pit OUT line (where the pit-lane timing loops are)
+      const e = pit.get(c)[pit.get(c).length - 1], rel = fwdDist(W.T, W.T.pit.sEntry, c.s);
+      if (e && e.zIn == null && rel >= W.T.pit.ramp) e.zIn = W.time;
+      if (e && e.zIn != null && e.zOut == null && rel > W.T.pit.len - W.T.pit.ramp) e.zOut = W.time;
+    }
     if (p && !c.pitState) { const e = pit.get(c)[pit.get(c).length - 1]; if (e) { e.tOut = W.time; e.to = c.compound; e.stat = c.lastStopTime; } stints.get(c).push(c.lap + 1 - stintStart.get(c)); stintStart.set(c, c.lap + 1); }
     wasPit.set(c, c.pitState);
   }
@@ -58,9 +63,9 @@ const lapped = R.filter(r => !r.car.retired && r.car.finished && r.car.lap < lea
 console.log('Lapped finishers', R.filter(r => !r.car.retired && (r.gap > med(leadLaps))).length, '| DNF', R.filter(r => r.car.retired).map(r => r.car.driver.code + '(' + (r.car.lap + 1) + ')').join(' ') || 'none', '| SC', sc, 'VSC', vsc);
 const starts = {}; for (const [c, k] of start) starts[k] = (starts[k] || 0) + 1;
 console.log('Start tyres', JSON.stringify(starts), '| on-track overtakes', overtakes);
-const nst = {}; let lane = [], stat = [], stl = [];
-for (const r of R) { const l = pit.get(r.car).filter(e => e.tOut); nst[l.length] = (nst[l.length] || 0) + 1; for (const e of l) { lane.push(e.tOut - e.tIn); stat.push(e.stat); } stl.push(...stints.get(r.car)); }
-console.log('Stops per car', JSON.stringify(nst), '| time in lane median', (med(lane) || 0).toFixed(1), 's (range', Math.min(...lane).toFixed(1), '-', Math.max(...lane).toFixed(1) + ') | stationary median', (med(stat) || 0).toFixed(1), 's | stint length median', med(stl), 'laps, longest', Math.max(...stl));
+const nst = {}; let lane = [], road = [], stat = [], stl = [];
+for (const r of R) { const l = pit.get(r.car).filter(e => e.tOut); nst[l.length] = (nst[l.length] || 0) + 1; for (const e of l) { road.push(e.tOut - e.tIn - (e.pen || 0)); if (e.zOut) lane.push(e.zOut - e.zIn - (e.pen || 0)); stat.push(e.stat); } stl.push(...stints.get(r.car)); }
+console.log('Stops per car', JSON.stringify(nst), '| pit lane time (Pit IN to Pit OUT) median', (med(lane) || 0).toFixed(1), 's (range', Math.min(...lane).toFixed(1), '-', Math.max(...lane).toFixed(1) + ') | whole pit road', (med(road) || 0).toFixed(1), 's | stationary median', (med(stat) || 0).toFixed(1), 's | stint length median', med(stl), 'laps, longest', Math.max(...stl));
 for (const r of R.slice(0, 10)) console.log('  P' + r.pos, r.car.driver.code.padEnd(4), r.car.retired ? 'DNF' : ('+' + r.gap.toFixed(1)).padStart(7), '| start', start.get(r.car), '| stops', pit.get(r.car).filter(e => e.tOut).map(e => 'L' + e.lap + ' ' + e.from + '>' + e.to + ' (wear ' + (e.wear * 100).toFixed(0) + '%)').join(', ') || '-', '| best', fmt(r.car.bestLap), '| pen', r.car.penTotal || 0);
 if (process.env.ALLCARS) {                                       // per-car pace: where does each car lose its time?
   console.log('car  team          skill  median   best     pen  laneTime(no pen)  trafficLaps  stops  tlWarn');
