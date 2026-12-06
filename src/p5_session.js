@@ -561,3 +561,5 @@ function qualiClassification(W) {
   rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.time - best; });
   return rows;
 }
+// Red flags: decided by race control (filled in with the race procedures)
+function redFlagCheck(W, why) { return false; }

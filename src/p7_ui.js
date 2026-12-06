@@ -695,7 +695,7 @@ class PlayerHUD {
     e.aero.textContent = HC.wing ? 'STRAIGHT' : zone ? 'ZONE' : 'CORNER'; e.aero.className = 't aero ' + (HC.wing ? 'on' : zone ? 'zone' : '');
     e.ot.textContent = P.otActive ? 'OVERTAKE ON' : 'OVERTAKE'; e.ot.className = 't ot ' + (P.otActive ? 'on' : P.otArmed ? 'armed' : '');
     const cmp = COMPOUNDS[P.compound];
-    for (let i = 0; i < 4; i++) { e.ty[i].style.background = tyreCol(P.tyreT[i], cmp); e.ty[i].innerHTML = `<b>${Math.round(P.tyreT[i])}°</b><small>${Math.round((1 - P.tyreW[i]) * 100)}%</small>`; }
+    for (let i = 0; i < 4; i++) { const fl = P.flat && P.flat[i]; e.ty[i].style.background = fl ? '#111' : tyreCol(P.tyreT[i], cmp); e.ty[i].innerHTML = fl ? '<b style="color:#ff4040">FLAT</b><small>PUNCTURE</small>' : `<b>${Math.round(P.tyreT[i])}°</b><small>${Math.round((1 - P.tyreW[i]) * 100)}%</small>`; }
     e.chassis.style.background = P.damage > 0.05 ? `linear-gradient(180deg, rgba(255,${Math.round(200 - 160 * P.damage)},40,.85) 0 22%, rgba(255,255,255,.1) 22%)` : '';
     e.cmp.textContent = cmp.id; e.cmp.style.borderColor = cmp.color; e.cmp.style.color = cmp.color;
     e.fuel.textContent = P.fuel.toFixed(1) + ' kg';

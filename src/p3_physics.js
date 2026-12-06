@@ -103,6 +103,8 @@ class PlayerCar extends CarBase {
       this.surf[i] = sf; if (sf === SURF.KERB) kerb++;
       offDrag += SURF_DRAG[sf];
       this.mu[i] = TYRE.mu0 * cmpMu(cmp) * tyreTempGrip(this.tyreT[i], cmp) * tyreWearGrip(this.tyreW[i]) * loadSensMu(Fz[i]) * SURF_MU[sf] * T.grip * (sf === SURF.KERB ? 1 - 0.35 * TRACK_WET : sf === SURF.GRASS ? 1 - 0.4 * TRACK_WET : 1);
+      if (this.flat && this.flat[i]) this.mu[i] *= 0.32;                 // puncture: the carcass is on the rim
+      if (this.susp && this.susp.wheel === i) this.mu[i] *= 0.82;          // bent suspension: wrong camber and toe on that corner
     }
     this.kerb = kerb; this.offTrack = inLimits === 0;
 
@@ -232,6 +234,7 @@ class PlayerCar extends CarBase {
       this.wAng[i] += wi * h;
     }
     Fx -= drag + sp.crr * (W + DF) * Math.tanh(vx * 2);
+    if (this.flat) Fx -= (this.flat[0] + this.flat[1] + this.flat[2] + this.flat[3]) * 1100 * Math.tanh(vx * 0.5);   // a flat tyre drags like a brake
     Fx -= m * GRAV * tp.slope * cd; Fy += m * GRAV * tp.slope * sd;
     if (bk) { const Fb = m * GRAV * Math.sin(bk); Fx += Fb * sd; Fy += Fb * cd; }      // car y = left; bk > 0 = left edge low: gravity pulls left
     if (offDrag > 0 && speed > 0.2) { const f = offDrag * 0.25 * m * GRAV * Math.tanh(speed / 3); Fx -= f * vx / speed; Fy -= f * vy / speed; }
@@ -300,6 +303,7 @@ function playerControls(car, raw, A, h) {
     delta = raw.steer * sp.lock / (1 + Math.pow(speed / 32, 2) * 1.1);
   }
   if (raw.delta !== undefined) delta = raw.delta;           // autopilot provides a road-wheel angle directly
+  if (car.suspPull && speed > 3) delta += car.suspPull;     // bent suspension pulls the car to one side
   c.delta = clamp(delta, -sp.lock, sp.lock);
   c.tc = A.tc; c.abs = A.abs; c.autoGear = A.autoGear;
   c.aeroOpen = A.autoAero ? true : raw.aeroLatch;

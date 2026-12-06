@@ -10,6 +10,7 @@ TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR,'teams.json'),'utf8'
 const cal = JSON.parse(fs.readFileSync(path.join(__SRCDIR,'calendar.json'),'utf8'));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 for (const [id, closing, lat] of [['monza', 16, 0.9], ['silverstone', 10, 1.2], ['spa', 6, 0]]) {
+  seed = 99;                                                      // every case starts from the same random sequence, so one case does not depend on the others
   const W = createWorld({ trackDef: cal.find(t => t.id === id), type:'race', laps: 3, difficulty: 2, playerTeam:'vireo', playerName:'T', startCompound:'M', startPos: 10 });
   W.autopilot = true; W.assists = { tc:1, abs:true, steer:true, autoGear:true, autoAero:true };
   const P = W.player, msgs = []; W.onMessage = (c, t) => msgs.push((c ? c.driver.code + ': ' : '') + t);

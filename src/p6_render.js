@@ -516,11 +516,27 @@ function glbGeo(lod, part, team, merged) {
   return (CARGLB.team[key] = g);
 }
 const GLB_MAT = () => R3.glbMat || (R3.glbMat = pbrMaterial({}));
+// Damage needs the outer front-wing sections as their own meshes: split a non-indexed geometry by triangle centroid.
+// cls(x, y, z) -> 0 keep in the body, 1 left wing section, 2 right wing section. Cached per source geometry.
+const WING_SPLIT = new WeakMap();
+function splitWing(g, cls) {
+  if (WING_SPLIT.has(g)) return WING_SPLIT.get(g);
+  const names = Object.keys(g.attributes), P = g.attributes.position.array, out = [[], [], []].map(() => Object.fromEntries(names.map(n => [n, []])));
+  for (let t = 0; t < P.length / 9; t++) {
+    const k = cls((P[t * 9] + P[t * 9 + 3] + P[t * 9 + 6]) / 3, (P[t * 9 + 1] + P[t * 9 + 4] + P[t * 9 + 7]) / 3, (P[t * 9 + 2] + P[t * 9 + 5] + P[t * 9 + 8]) / 3);
+    for (const n of names) { const A = g.attributes[n], is = A.itemSize, arr = A.array; for (let v = 0; v < 3 * is; v++) out[k][n].push(arr[t * 3 * is + v]); }
+  }
+  const res = out.map(o => { const ng = new THREE.BufferGeometry(); for (const n of names) ng.setAttribute(n, new THREE.Float32BufferAttribute(o[n], g.attributes[n].itemSize)); ng.computeBoundingSphere(); return ng; });
+  WING_SPLIT.set(g, res); return res;
+}
 function createGlbCar(team, compound) {
   const root = new THREE.Group(); root.rotation.order = 'YZX';
   const inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; inner.position.x = GLB_SHIFT; root.add(inner);   // model +Z forward -> our +X
   const L1 = CARGLB.lods.lod1, mat = GLB_MAT();
-  const body = new THREE.Mesh(glbGeo('lod1', 'body', team), mat); body.castShadow = true; body.receiveShadow = true; inner.add(body);
+  const fl = new THREE.Vector3().setFromMatrixPosition(L1.pivots.wheel_FL), ls = Math.sign(fl.x) || 1;   // model: +z forward, x toward the car's left (ls)
+  const [bodyG, wLG, wRG] = splitWing(glbGeo('lod1', 'body', team), (x, y, z) => z > fl.z + 0.45 && y < 0.42 && Math.abs(x) > 0.28 ? (x * ls > 0 ? 1 : 2) : 0);
+  const body = new THREE.Mesh(bodyG, mat); body.castShadow = true; body.receiveShadow = true; inner.add(body);
+  const fw = [wLG, wRG].map((g, k) => { const grp = new THREE.Group(), m = new THREE.Mesh(g, mat); m.castShadow = true; grp.add(m); grp.userData.droop = { axis: 'z', ang: -0.13 * (k ? -ls : ls) }; inner.add(grp); return grp; });
   const bodyLow = new THREE.Mesh(glbGeo('lod2', 'all', team, true), mat); bodyLow.visible = false; inner.add(bodyLow);
   const rf = new THREE.Group(); L1.pivots.flap.decompose(rf.position, rf.quaternion, rf.scale); rf.add(new THREE.Mesh(glbGeo('lod1', 'flap', team), mat)); inner.add(rf);
   const wheels = [], pivots = [];
@@ -533,20 +549,23 @@ function createGlbCar(team, compound) {
   const light = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.12), new THREE.MeshBasicMaterial({ color: 0x330000 })); light.position.set(-2.36, 0.5, 0); root.add(light);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.3), new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false, opacity: 0.55 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; root.add(shadow);
-  return { root, body, bodyLow, rf, ff: new THREE.Group(), wheels, pivots, light, shadow, wstat: new THREE.Object3D(), compound, lod: -1, glb: true };
+  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, wstat: new THREE.Object3D(), compound, lod: -1, glb: true };
 }
 
 function createCarModel(team, driver, compound, opts = {}) {
   if (CARGLB.ready && !opts.procedural && SETTINGS.carModel !== false) return createGlbCar(team, compound);
   const root = new THREE.Group(); root.rotation.order = 'YZX';
   const second = driver && team.drivers && driver === team.drivers[1];
-  const body = new THREE.Mesh(carBody(team, second || opts.second, driver ? driver.num : 1), carMaterial(team, driver ? driver.num : 1));
+  const fax = REGS.wheelbase * 0.55, bmat = carMaterial(team, driver ? driver.num : 1);       // kit: +x forward, z toward the car's right
+  const [bodyG, wLG, wRG] = splitWing(carBody(team, second || opts.second, driver ? driver.num : 1), (x, y, z) => x > fax + 0.45 && y < 0.4 && Math.abs(z) > 0.28 ? (z < 0 ? 1 : 2) : 0);
+  const body = new THREE.Mesh(bodyG, bmat);
   body.castShadow = true; body.receiveShadow = true; root.add(body);
+  const fw = [wLG, wRG].map((g, k) => { const grp = new THREE.Group(), m = new THREE.Mesh(g, bmat); m.castShadow = true; grp.add(m); grp.userData.droop = { axis: 'x', ang: k ? 0.13 : -0.13 }; root.add(grp); return grp; });
   const flapMat = pbrMaterial({});
   const fk = new Kit(); fk.add(extrudeXY(airfoil(-0.24, 0, 0, 0.04, 0.012), 0.94, -0.47), team.c2, PAINT);
   const rf = new THREE.Group(); rf.position.set(-2.08, 0.88, 0); const rfm = new THREE.Mesh(fk.build(), flapMat); rf.add(rfm); root.add(rf);
-  const fk2 = new Kit(); fk2.add(extrudeXY(airfoil(0, 0.26, 0, 0.025, 0.01), 1.78, -0.89), team.c2, PAINT); fk2.add(extrudeXY(airfoil(0.05, 0.22, 0.05, 0.02, 0.008), 1.7, -0.85), '#141518', CARBON);
-  const ff = new THREE.Group(); ff.position.set(2.34, 0.12, 0); ff.add(new THREE.Mesh(fk2.build(), flapMat)); root.add(ff);
+  const ff = new THREE.Group(); ff.position.set(2.34, 0.12, 0); root.add(ff);
+  const ffs = [[-0.89, -0.28], [-0.28, 0.28], [0.28, 0.89]].map(([z0, z1]) => { const fk2 = new Kit(); fk2.add(extrudeXY(airfoil(0, 0.26, 0, 0.025, 0.01), z1 - z0, z0), team.c2, PAINT); fk2.add(extrudeXY(airfoil(0.05, 0.22, 0.05, 0.02, 0.008), Math.min(z1, 0.85) - Math.max(z0, -0.85), Math.max(z0, -0.85)), '#141518', CARBON); const m = new THREE.Mesh(fk2.build(), flapMat); ff.add(m); return m; });   // flaps: left / centre / right
   const wheels = [], pivots = [], a = REGS.wheelbase * 0.55, b = REGS.wheelbase * 0.45;
   const wp = [[a, 0.79], [a, -0.79], [-b, 0.765], [-b, -0.765]];
   for (let i = 0; i < 4; i++) {
@@ -561,7 +580,7 @@ function createCarModel(team, driver, compound, opts = {}) {
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; root.add(shadow);
   const wstat = new THREE.Mesh(wheelSetGeo(compound), WHEEL_MAT()); wstat.visible = false; root.add(wstat);
   const bodyLow = new THREE.Mesh(carBody(team, second || opts.second, driver ? driver.num : 1, true), body.material); bodyLow.visible = false; root.add(bodyLow);
-  return { root, body, bodyLow, rf, ff, wheels, pivots, light, shadow, wstat, compound, lod: -1 };
+  return { root, body, bodyLow, rf, ff, ffs: [ffs[0], ffs[2]], fw, fwSt: [0, 0], wheels, pivots, light, shadow, wstat, compound, lod: -1 };
 }
 function createCarVisual(car) {
   const m = createCarModel(car.team, car.driver, car.compound, { second: car.isHuman && car.driver === car.entry?.driver });
@@ -628,6 +647,7 @@ function updateCarVisuals(alpha, now) {
     if (lod !== v.lod && v.wstat) {
       v.lod = lod;
       v.rf.visible = v.ff.visible = v.light.visible = lod === 0;
+      if (v.fw) for (let k = 0; k < 2; k++) v.fw[k].visible = lod === 0 && v.fwSt[k] < 2;
       for (const p of v.pivots) p.visible = lod === 0;
       v.wstat.visible = lod === 1;
       if (v.bodyLow) { v.body.visible = lod === 0; v.bodyLow.visible = lod > 0; }
@@ -635,6 +655,20 @@ function updateCarVisuals(alpha, now) {
       v.body.castShadow = lod === 0;
     }
     if (c.pitVis || v.pv) { for (let i = 0; i < 4; i++) v.pivots[i].visible = v.lod === 0 && !(c.pitVis && c.pitVis.off[i]); v.pv = !!c.pitVis; }   // wheel off the car during the change
+    if (v.fw) for (let k = 0; k < 2; k++) {                       // front wing damage: a section hangs off and drags, then breaks away
+      const wd = c.wingD ? c.wingD[k] : 0, st = wd >= 0.7 ? 2 : wd >= 0.3 ? 1 : 0;
+      if (st !== v.fwSt[k]) {
+        v.fwSt[k] = st; const g = v.fw[k], dr = g.userData.droop;
+        g.visible = st < 2 && v.lod === 0; g.rotation.set(0, 0, 0); g.position.set(0, 0, 0);
+        if (st === 1) { g.rotation[dr.axis] = dr.ang; g.position.y = -0.015; }
+        if (v.ffs) v.ffs[k].visible = st < 2;
+      }
+      v.fw[k].visible = st < 2 && v.lod === 0;
+    }
+    if (c.flat || v.flatOn) {                                       // puncture: the tyre is flat on the rim
+      for (let i = 0; i < 4; i++) { const f = c.flat && c.flat[i]; v.pivots[i].scale.y = f ? 0.84 : 1; }
+      v.flatOn = !!c.flat;
+    }
     v.root.rotation.set(lerp(a.roll, b.roll, alpha), _lerpA(a.yaw, b.yaw, alpha), lerp(a.pitch, b.pitch, alpha));
     const steer = lerp(a.steer, b.steer, alpha);
     v.pivots[0].rotation.y = steer; v.pivots[1].rotation.y = steer;
@@ -1763,6 +1797,17 @@ function updateParticles(W, dt, focus) {
     const wpt = (lx, lz) => [P.x + cy * lx + sy * lz, P.y + sy * lx - cy * lz];       // car-local (x fwd, z right) -> world 2D
     // a car with a mechanical failure trails smoke from the engine cover as it coasts to a stop
     if (c.failing && Math.random() < 0.85) for (let k = 0; k < 2; k++) { const [x, y] = wpt(-1.6 - Math.random() * 0.6, (Math.random() - 0.5) * 0.5); R3.fx.smoke.emit(x, P.h + 0.9 + Math.random() * 0.3, -y, -cy * v * 0.3 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 1.2, sy * v * 0.3 + (Math.random() - 0.5) * 1.2); }
+    if (c.flat && v > 6) for (let w = 0; w < 4; w++) if (c.flat[w] && Math.random() < 0.55) {          // rim on the asphalt
+      const [x, y] = wpt(w < 2 ? REGS.wheelbase * 0.55 : -REGS.wheelbase * 0.45, w % 2 ? 0.79 : -0.79);
+      for (let k = 0; k < 3; k++) R3.fx.sparks.emit(x, P.h + 0.02, -y, -cy * v * (0.4 + Math.random() * 0.3) + (Math.random() - 0.5) * 4, 0.6 + Math.random() * 1.8, sy * v * (0.4 + Math.random() * 0.3) + (Math.random() - 0.5) * 4);
+    }
+    if (c.wingD) for (let k = 0; k < 2; k++) {
+      const wd = c.wingD[k], st = wd >= 0.7 ? 2 : wd >= 0.3 ? 1 : 0, prev = (c._fwFx || (c._fwFx = [0, 0]))[k];
+      const [x, y] = wpt(REGS.wheelbase * 0.55 + 0.75, k ? 0.75 : -0.75);
+      if (st === 2 && prev < 2 && R3.fx.debris) for (let n = 0; n < 26; n++) { const a = Math.random() * 6.283, r = 2 + Math.random() * 5; R3.fx.debris.emit(x, P.h + 0.3, -y, cy * v * 0.7 + Math.cos(a) * r, 1 + Math.random() * 4, -sy * v * 0.7 + Math.sin(a) * r); }
+      if (st === 1 && v > 12 && Math.random() < 0.5) for (let n = 0; n < 2; n++) R3.fx.sparks.emit(x, P.h + 0.03, -y, -cy * v * 0.5 + (Math.random() - 0.5) * 5, 0.5 + Math.random() * 1.5, sy * v * 0.5 + (Math.random() - 0.5) * 5);
+      c._fwFx[k] = st;
+    }
     // sparks from the skid blocks at speed, more on compressions
     if (v > 62) {
       const i = trackIdx(T, c.s), comp = T.vcurv[i] > 0.0012, chance = (comp ? 0.9 : 0.05 + (v - 62) * 0.004) * dt * 60;

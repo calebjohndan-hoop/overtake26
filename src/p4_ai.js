@@ -206,8 +206,9 @@ function aiStep(car, dt, W) {
   const offLine = Math.abs(car.d - T.lineD[i]);
   let mu = car.muEff() * (T.grip || 1) * (1 - 0.06 * Math.min(1, offLine / 3.5)) * (W.aiMul || 1);
   if (car.mistakeT > 0) { car.mistakeT -= dt; mu *= 0.93; }
-  if (!car.puncture && car.avgWear() > 0.95 && Math.random() < dt * 0.02) { car.puncture = true; car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} PUNCTURE`); }
+  if (!car.puncture && car.avgWear() > 0.95 && Math.random() < dt * 0.02) puncture(W, car, Math.floor(Math.random() * 4));   // worn through
   if (car.puncture) mu *= 0.55;
+  if (car.susp) mu *= 0.85;
   if (car.damage) mu *= 1 - 0.1 * car.damage;                        // a damaged front wing costs grip in the corners
   const plan = aiSpeedPlan(T, car.s, car.v, mu, sp, m, car.late, car.pcache || (car.pcache = {}));
   // driver error: occasionally brakes late, locks up and runs wide (more often for lower-rated drivers)
@@ -220,6 +221,8 @@ function aiStep(car, dt, W) {
   else if (car.yellow) vCap *= 0.97;
   if (W.sc && W.sc.state !== 'gone') vCap = Math.min(vCap, plan.vHere * (car.follow ? 0.78 : 0.93));   // close up to the queue quickly, then hold station
   if (car.follow) vCap = Math.min(vCap, car.followV);
+  if (car.puncture) vCap = Math.min(vCap, 44);                    // a flat tyre: limp back to the pits
+  if (car.susp) vCap = Math.min(vCap, 58);
   // active aero
   const zone = T.aero[i] === 1 && !plan.brake && Math.abs(T.lk[i]) < 1 / 450;
   car.aeroBlend = clamp(car.aeroBlend + (zone ? 1 : -1.6) * dt / REGS.aero.moveTime, 0, 1);
@@ -333,9 +336,13 @@ function doPitService(car, W) {
   const base = car.local ? 2.35 : 2.25;
   let t = base + Math.min(1.5, -Math.log(Math.random() + 1e-9) * 0.25), slow = -1, slowT = 0;
   if (car.ai && Math.random() < 0.04) { slowT = rand(1.5, 4); slow = Math.floor(Math.random() * 4); t += slowT; }   // a sticky wheel nut
-  const wing = car.pitWing != null ? car.pitWing : (car.damage || 0) > 0.05;                   // player's choice, otherwise any real damage
+  const wd = car.wingD ? Math.max(car.wingD[0], car.wingD[1]) : (car.damage || 0);
+  const wing = car.pitWing != null ? car.pitWing : wd > 0.05;                                  // player's choice, otherwise any real damage
   let work = t, wingT = 0;
-  if (wing) { wingT = 6 + 2.5 * (car.damage || 0) + Math.random(); work = Math.max(t, wingT); car.damage = 0; }   // nose change runs alongside the tyres
+  if (wing) { wingT = 6 + 2.5 * wd + Math.random(); work = Math.max(t, wingT); car.wingD = [0, 0]; }   // nose change runs alongside the tyres
+  updateDamage(car);                                                                           // floor damage stays: it can't be fixed in a stop
+  car.flat = null; car.boFlag = null;
+  if (car.ai && car.susp) { car.retired = true; car.wantPit = false; W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> retires in the garage — suspension damage`); }
   const pen = car.penalty > 0 ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
   if (pen) { car.penServed = (car.penServed || 0) + pen; car.penalty = 0; if (W.onMessage) W.onMessage(car, `Serving ${pen} s penalty in the pit box`); }
   car.pitTimer = pen + work; car.lastStopTime = work; car.stops++;
@@ -363,7 +370,7 @@ function aiPitDecision(car, W) {
   if (car.pitState || car.wantPit || W.session.type !== 'race' || W.flag) return;
   const rem = W.session.laps - car.lap;
   if (rem <= 1) return;
-  if ((car.damage || 0) > 0.25 && !W.vsc) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // box for a new front wing
+  if (car.wingD && Math.max(car.wingD[0], car.wingD[1]) >= 0.3 && !W.vsc) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // box for a new front wing
   if (W.sc && W.sc.state === 'out' && car.avgWear() > 0.28 && rem > 3) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // a cheap stop under the Safety Car
   {                                                       // weather calls (each driver reads the crossover a little differently)
     const bias = car.wxBias ?? (car.wxBias = rand(-0.05, 0.05)), wetNow = TRACK_WET + bias, want = bestTyreFor(wetNow), isWet = COMPOUNDS[car.compound].wet;
@@ -449,12 +456,15 @@ function playerCarCollisions(W) {
         if (o.local) { const ux = -j * nx / mA, uy = -j * ny / mA; o.vx += ux * ac + uy * as; o.vy += -ux * as + uy * ac; o.impact = Math.max(o.impact || 0, Math.min(1, -rel / 8)); }
         P.impact = Math.max(P.impact || 0, Math.min(1, -rel / 8));
         W.impact = Math.max(W.impact || 0, P.impact);
-        // damage for both cars: the one whose nose went in takes the full hit, the one struck takes ~60 %
-        const closing = -rel, amt = (closing - 5) * 0.03, pNose = hitA > 1 && hitB < 1, oNose = hitB > 1 && hitA < 1;
-        addDamage(W, P, amt * (pNose ? 1 : oNose ? 0.6 : 0.8), closing * 1.2);
-        const dvRel = Math.hypot(pvx - ovx, pvy - ovy);
+        // damage for both cars, by where each one was hit: a nose into a car breaks the front wing (on the side that
+        // touched), a hit on the rear tyre can cut it, side-by-side contact scrapes the floor and can cut a tyre or bend
+        // the suspension. A glancing hit at a big speed difference counts as much as a square one.
+        const closing = -rel, dvRel = Math.hypot(pvx - ovx, pvy - ovy), sev = Math.max(closing, dvRel * 0.6);
+        const latP = (cx - P.x) * -ps + (cy - P.y) * pc, latO = (cx - ox) * -as + (cy - oy) * ac;
+        const sideP = Math.abs(nx * -ps + ny * pc), sideO = Math.abs(nx * -as + ny * ac);
+        contactDamage(W, P, hitA, latP, sideP, sev, closing * 1.2);
         if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
-        if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
+        if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
         // a hard hit to the side or the rear corner of an AI car spins it
         if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
           // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round
@@ -520,17 +530,84 @@ function stewardDecide(W, now) {                               // now: decide ev
     givePenalty(W, p.at, sec, `causing a collision with ${p.vic.driver.code}`);
   }
 }
-// Damage (front wing / floor): costs downforce and front balance; repaired in the pits. A huge impact ends the race.
-function addDamage(W, P, amt, vn) {
-  if (!(amt > 0) || W.damageMode === 'off' || W.session.type !== 'race') return;
-  if (W.time - (P.dmgT ?? -9) < 0.6) return;                 // one crash = one damage event (contacts last several frames)
-  P.dmgT = W.time;
-  const before = P.damage || 0; P.damage = Math.min(1, before + amt);
-  if (W.onMessage && Math.floor(P.damage * 10) > Math.floor(before * 10)) W.onMessage(P, `FRONT WING DAMAGE — ${Math.round(P.damage * 100)}% · box to repair`);
-  if (vn > 38 && !P.retired && P.ai) { if (!P.failing) P.failing = { side: P.d > 0 ? 1 : -1, why: 'accident damage' }; }
-  else if (vn > 38 && !P.retired) { P.retired = true; P.vx = P.vy = P.r = 0; W.onMessage && W.onMessage(P, 'HEAVY IMPACT — car retired'); deploySC(W, 'Accident'); }
+// ---------------- damage ----------------
+// Each car carries: front wing left/right (0-1: 0.3+ = a piece hanging off, 0.7+ = that side of the wing gone),
+// floor damage (lost downforce), punctures per wheel and bent/broken suspension. car.damage is the resulting aero
+// loss (0-1) used by the physics, the AI and the stewards. Damage happens in every session, as in real F1; only the
+// race brings out the Safety Car / VSC or retires the car.
+const WHEEL_NAME = ['FRONT LEFT', 'FRONT RIGHT', 'REAR LEFT', 'REAR RIGHT'];
+function updateDamage(car) {
+  const w = car.wingD || [0, 0], hi = Math.max(w[0], w[1]), lo = Math.min(w[0], w[1]);
+  car.damage = Math.min(1, 0.6 * hi + 0.4 * lo + 0.5 * (car.floorDmg || 0));
+}
+function wingHit(W, car, side, k) {
+  if (!(k > 0)) return;
+  const w = car.wingD || (car.wingD = [0, 0]), before = w[side]; w[side] = Math.min(1, before + k);
+  const nm = side ? 'RIGHT' : 'LEFT', msg = t => W.onMessage && W.onMessage(car, t);
+  if (car.ai) { if (before < 0.3 && w[side] >= 0.3) msg(`${car.driver.code} — front wing damage`); return; }
+  if (before < 0.7 && w[side] >= 0.7) msg(`FRONT WING — ${nm} SIDE BROKEN OFF · downforce lost`);
+  else if (before < 0.3 && w[side] >= 0.3) msg(`FRONT WING — ${nm} ENDPLATE HANGING OFF · box for a new wing`);
+  else if (before < 0.1 && w[side] >= 0.1) msg(`FRONT WING DAMAGE — ${nm} SIDE (${Math.round(w[side] * 100)}%)`);
+}
+function puncture(W, car, wheel) {
+  const f = car.flat || (car.flat = [0, 0, 0, 0]); if (f[wheel]) return;
+  f[wheel] = 1; car.puncture = true; car.flatSince = W.time;
+  if (car.ai) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} PUNCTURE`); }
+  else W.onMessage && W.onMessage(car, `PUNCTURE — ${WHEEL_NAME[wheel]} · box this lap`);
+}
+function suspensionHit(W, car, wheel, broken) {
+  if (car.retired || (car.susp && (car.susp.broken || !broken))) return;
+  car.susp = { wheel, broken };
+  if (car.ai) {
+    if (broken) { if (!car.failing) car.failing = { side: car.d > 0 ? 1 : -1, why: 'suspension damage' }; }
+    else { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} — suspension damage`); }
+    return;
+  }
+  if (broken && W.session.type === 'race') { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, `SUSPENSION BROKEN — ${WHEEL_NAME[wheel]} · car retired`); deployVSC(W, 'Car stopped on track'); return; }
+  car.suspPull = (wheel % 2 === 0 ? 1 : -1) * 0.012;           // bent track rod: the car pulls toward the damaged corner
+  W.onMessage && W.onMessage(car, `SUSPENSION DAMAGE — ${WHEEL_NAME[wheel]} · the car is pulling ${wheel % 2 === 0 ? 'left' : 'right'}`);
+}
+// a contact with another car. part: which of the car's contact circles touched (CAR_CIRCLES: 1.8 nose, 0.1 side, -1.7 rear);
+// lat: where along the car's width (+ left); sideways: 1 = the contact pushed the car sideways; sev: impact speed (m/s)
+function contactDamage(W, car, part, lat, sideways, sev, vn) {
+  if (W.damageMode === 'off' || car.retired || !(sev > 2)) return;
+  if (W.time - (car.dmgT ?? -9) < 0.5) return;               // one crash = one damage event (contacts last several frames)
+  car.dmgT = W.time;
+  const side = lat >= 0 ? 0 : 1, wheelArea = part > 1 || part < -1;
+  if (part > 1) {                                             // nose: the front wing breaks on the side that touched
+    const k = (sev - 1.5) * 0.075, both = Math.abs(lat) < 0.3;
+    wingHit(W, car, side, k * (both ? 0.7 : 1)); if (both) wingHit(W, car, 1 - side, k * 0.7);
+    if (sideways > 0.6 && sev > 4 && Math.random() < clamp((sev - 4) * 0.05, 0, 0.4)) puncture(W, car, side);
+  } else if (part < -1) {                                     // struck at the rear: the other car's wing cuts the rear tyre
+    if (Math.abs(lat) > 0.45 && Math.random() < clamp((sev - 3) * 0.1, 0, 0.6)) puncture(W, car, 2 + side);   // a square hit lands on the gearbox / crash structure, not a tyre
+    car.floorDmg = Math.min(1, (car.floorDmg || 0) + Math.max(0, sev - 3) * 0.015);
+  } else {                                                    // side by side: sidepod and floor; wheel-to-wheel can cut a tyre
+    car.floorDmg = Math.min(1, (car.floorDmg || 0) + Math.max(0, sev - 2) * 0.022);
+    if (sideways > 0.6 && sev > 3.5 && Math.random() < clamp(0.08 + (sev - 3.5) * 0.05, 0, 0.45)) puncture(W, car, (Math.random() < 0.5 ? 0 : 2) + side);
+  }
+  if (wheelArea && sideways > 0.5 && sev > 8 && Math.random() < clamp(0.2 + (sev - 8) * 0.06, 0, 0.8)) suspensionHit(W, car, (part > 1 ? 0 : 2) + side, sev > 15);
+  updateDamage(car);
+  heavyImpact(W, car, vn);
+}
+// a wall hit: vn = speed into the wall, side 0 = wall on the car's left
+function wallDamage(W, car, vn, side) {
+  if (W.damageMode === 'off' || car.retired || vn < 3) return;
+  if (W.time - (car.dmgT ?? -9) < 0.5) return;
+  car.dmgT = W.time;
+  wingHit(W, car, side, (vn - 3) * 0.05);
+  if (vn > 7 && Math.random() < (vn - 7) * 0.06) puncture(W, car, side);
+  if (vn > 11 && Math.random() < (vn - 11) * 0.05) suspensionHit(W, car, side, vn > 20);
+  updateDamage(car);
+  heavyImpact(W, car, vn);
+}
+function heavyImpact(W, car, vn) {                            // a huge impact ends the race (race only: SC / VSC)
+  if (W.session.type !== 'race' || car.retired) return;
+  if (vn > 38 && car.ai) { if (!car.failing) car.failing = { side: car.d > 0 ? 1 : -1, why: 'accident damage' }; if (vn > 52) redFlagCheck(W, `${car.driver.code} heavy accident`); }
+  else if (vn > 38) { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, 'HEAVY IMPACT — car retired'); if (vn > 52 && redFlagCheck(W, 'Heavy accident')) return; deploySC(W, 'Accident'); }
   else if (vn > 24) deployVSC(W, 'Accident');
 }
+// kept for older callers: a generic hit on the nose
+function addDamage(W, P, amt, vn) { if (amt > 0) { wingHit(W, P, Math.random() < 0.5 ? 0 : 1, amt); updateDamage(P); } heavyImpact(W, P, vn); }
 function playerWalls(W, P) {
   const T = W.T, i = P.ti, half = 1.0;
   const out = P.d > 0 ? P.d - (T.barL[i] - half) : -P.d - (T.barR[i] - half);
@@ -546,7 +623,7 @@ function playerWalls(W, P) {
     P.vx = wx * c + wy * s; P.vy = -wx * s + wy * c; P.r *= 0.6; P.r += -sg * vn * 0.02;
     P.impact = Math.max(P.impact || 0, Math.min(1, vn / 10)); W.impact = Math.max(W.impact || 0, P.impact); P.wallHit = vn;
     if (vn > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: P.x + nx * 0.9, y: P.y + ny * 0.9, h: P.pose.h, vx: P.vx * c, vy: P.vx * s, mag: vn });
-    addDamage(W, P, (vn - 10) * 0.03, vn);
+    wallDamage(W, P, vn, sg > 0 ? 0 : 1);
     for (let k = 0; k < 3; k++) P.w[k] = P.vx / P.spec.R;
   }
 }
