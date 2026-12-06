@@ -1,0 +1,655 @@
+// =====================================================================================
+//  6. AI — point-mass "track-space" model sharing the player's powertrain, aero, tyre and
+//     ERS numbers. Lateral position is a commanded offset from the centre-line (no spins).
+// =====================================================================================
+let AI_MU_CAL = 0.90;                 // maps the 4-wheel tyre model to an effective point-mass friction
+const AI_DIFF = [0.935, 0.962, 0.982, 0.997];
+const AI_WEAR_PER_M = 0.034 / 5000;   // soft-tyre wear per metre at severity 1 (calibrated against the player model)
+
+function pmCornerSpeed(k, mu, m, ClA) {
+  k = Math.abs(k); if (k < 1e-5) return 120;
+  const a = 0.5 * RHO * ClA / m; let v2 = 2500;
+  for (let it = 0; it < 4; it++) {
+    const muE = mu * loadSensMu(m * (GRAV + a * v2) / 4), den = k - muE * a;
+    v2 = den <= 1e-6 ? 14400 : Math.min(14400, muE * GRAV / den);
+  }
+  return Math.sqrt(v2);
+}
+function pmDecel(v, mu, m, ClA, CdA) {
+  const q = 0.5 * RHO * v * v, DF = q * ClA;
+  return (mu * loadSensMu((m * GRAV + DF) / 4) * (m * GRAV + DF) + q * CdA) / m;
+}
+function pmBrakeDist(v1, v2, mu, m, ClA, CdA) {
+  if (v1 <= v2) return 0;
+  let d = 0; const n = 6, dv = (v1 - v2) / n;
+  for (let i = 0; i < n; i++) { const v = v2 + (i + 0.5) * dv; d += v / pmDecel(v, mu, m, ClA, CdA) * dv; }
+  return d;
+}
+const _plan = { brake: false, vHere: 0 };
+function aiSpeedPlan(T, s, v, mu, sp, m, late, cache, apexScale) {
+  const i = trackIdx(T, s), N = T.N;
+  if (cache && (Math.abs(cache.mu - mu) > 0.002 || Math.abs(cache.m - m) > 2 || !cache.v)) { cache.mu = mu; cache.m = m; cache.v = new Float32Array(T.apex.length).fill(-1); cache.vh = new Float32Array(N).fill(-1); }
+  let vh = cache ? cache.vh[i] : -1;
+  if (vh < 0) {
+    let kmax = 0; for (let o = 0; o < 7; o++) kmax = Math.max(kmax, Math.abs(T.lk[(i + o) % N]));
+    vh = pmCornerSpeed(kmax, mu, m, sp.ClA_c); if (cache) cache.vh[i] = vh;
+  }
+  if (apexScale && T.apex.length) { const k = T.nextApex[i]; if (((T.apex[k] - i + N) % N) * T.ds < 70) vh *= apexScale[k]; }
+  _plan.vHere = vh; _plan.brake = false;
+  if (T.apex.length) {
+    const k0 = T.nextApex[i];
+    for (let n = 0; n < 4; n++) {
+      const ai = T.apex[(k0 + n) % T.apex.length], dist = ((ai - i + N) % N) * T.ds;
+      if (dist > 1000) break;
+      const ak = (k0 + n) % T.apex.length;
+      let vA = cache ? cache.v[ak] : -1;
+      if (vA < 0) { vA = pmCornerSpeed(T.lk[ai], mu, m, sp.ClA_c); if (cache) cache.v[ak] = vA; }
+      if (apexScale) vA *= apexScale[ak];
+      if (v > vA && pmBrakeDist(v, vA, mu * 0.985, m, sp.ClA_c, sp.CdA_c) >= dist - 1 + (late || 0)) { _plan.brake = true; break; }
+    }
+  }
+  return _plan;
+}
+// Racing-line speed profile (for the on-track line display and lap-time estimate)
+function speedProfile(T, sp, mu, m) {
+  const N = T.N, v = new Float32Array(N);
+  for (let i = 0; i < N; i++) v[i] = pmCornerSpeed(T.lk[i], mu, m, sp.ClA_c);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < N; i++) {                  // acceleration (forward)
+      const j = (i + 1) % N, vi = Math.max(v[i], 5), DF = 0.5 * RHO * vi * vi * sp.ClA_c;
+      const P = sp.iceW + kTaperKW(vi * 3.6, false) * 1000 * 0.45;
+      const F = Math.min(P * sp.eta / vi, mu * (m * GRAV * 0.55 + DF * (1 - sp.bal)));
+      const a = (F - 0.5 * RHO * vi * vi * (T.aero[i] ? sp.CdA_s : sp.CdA_c) - m * GRAV * T.slope[i]) / m;
+      v[j] = Math.min(v[j], Math.sqrt(Math.max(1, vi * vi + 2 * a * T.lds[i])));
+    }
+    for (let i = N - 1; i >= 0; i--) {             // braking (backward)
+      const j = (i + 1) % N, d = pmDecel(v[j], mu, m, sp.ClA_c, sp.CdA_c);
+      v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * d * T.lds[i]));
+    }
+  }
+  let t = 0; for (let i = 0; i < N; i++) t += T.lds[i] / Math.max(1, v[i]);
+  return { v, lapTime: t };
+}
+
+class AICar extends CarBase {
+  constructor(team, driver, idx) {
+    super(team, driver, idx);
+    this.isPlayer = false; this.skill = driver.skill; this.dTarget = 0; this.latV = 0; this.thr = 0; this.brk = 0;
+    this.passSide = 0; this.passTarget = null; this.passTimer = 0; this.launch = 1; this.react = 0; this.follow = false; this.followV = 0;
+    this.wakeMu = 1; this.startD = 0; this.startS = 0; this.yieldT = 0; this.pitThr = 0.68; this.boxRel = 0; this.pitD0 = 0; this.late = 0;
+    this.spin = 0; this.steerVis = 0; this.mistakeT = 0;
+  }
+  muEff() {
+    const c = COMPOUNDS[this.compound];
+    return TYRE.mu0 * AI_MU_CAL * this.skill * cmpMu(c) * tyreTempGrip(this.avgTemp(), c) * tyreWearGrip(this.avgWear()) * this.wakeMu;
+  }
+}
+
+function aiTraffic(car, W, dt) {
+  const T = W.T, L = T.L, i = trackIdx(T, car.s);
+  let want = T.lineD[i];
+  if (W.session.type === 'race' && car.prog < 650) want = lerp(car.startD, want, smooth01(car.prog / 650));   // hold grid lane at the start
+  let blocker = null, bGap = 1e9; const cands = []; car.follow = false; let yieldNow = false;
+  if (car.tuckT > 0) car.tuckT -= dt;
+  for (const o of W.cars) {
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s), back = L - ds, dd = o.d - car.d;
+    // a car ahead is an obstacle if it overlaps us now, or sits where we are steering to (racing line converging into its lane)
+    const closingO = car.v - o.v, tReach = closingO > 0.5 ? Math.min(2, ds / closingO) : 0;   // where will it be (sideways) when we get there?
+    const ddPred = dd + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
+    const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(dd) && Math.abs(dd) < 9;      // our lines cross before we reach it
+    const intoIt = ds < 70 && ((Math.abs(o.d - (car.dTarget ?? car.d)) < 2.2 || Math.abs(ddPred) < 2.2) && Math.abs(dd) < 4.5 || crossing);
+    const tucked = car.tuckT > 0 && o === car.tuckOn && ds < 70;              // gave up a pass: slot in behind that car
+    const latB = o.ai ? 2.15 : 2.8;                                                      // a human-driven car gets more room
+    if (ds < 80 && (Math.abs(dd) < latB || intoIt || tucked || (W.sc && ds < 60)) && (o !== car.passTarget || Math.abs(dd) < 1.9)) { cands.push([o, ds]); if (ds < bGap) { blocker = o; bGap = ds; } }   // under the SC: queue behind anyone ahead   // the car being passed is still an obstacle until we are alongside
+    if (back < 120 && o.prog - car.prog > L * 0.5 && W.session.type === 'race') yieldNow = true;  // being lapped
+  }
+  if (W.scCar && !W.scCar.gone) { const ds = fwdDist(T, car.s, W.scCar.s); if (ds < 150 && ds < bGap) { blocker = W.scCar; bGap = ds; } }
+  if (W.sc) { car.passSide = 0; car.passTarget = null; }
+  if (blocker) {
+    const gap = bGap - 5.4, closing = car.v - blocker.v;
+    if (!car.passSide && !car.yellow && !W.sc && !blocker.isSC && gap < 28 && (closing > 0.3 || gap < 6)) {
+      const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, pref = T.lk[ap] > 0 ? 1 : -1;
+      const roomL = T.wl[i] - 1.2 - (blocker.d + 2.4), roomR = (blocker.d - 2.4) + T.wr[i] - 1.2;
+      let side = 0;
+      if (pref > 0 && roomL > 0) side = 1; else if (pref < 0 && roomR > 0) side = -1;
+      else if (roomL > roomR && roomL > 0) side = 1; else if (roomR > 0) side = -1;
+      // only commit if we can get alongside before we reach it (lateral move ~3 m/s), otherwise follow and wait
+      if (side && Math.abs(blocker.d + side * 2.55 - car.d) / 3.0 > gap / Math.max(0.5, closing) + 0.3) side = 0;
+      if (side) { car.passSide = side; car.passTarget = blocker; car.passTimer = 5 + Math.random() * 2; }
+    }
+    const safe = 2.5 + car.v * 0.16;
+    if (gap < safe) { car.follow = true; car.followV = Math.max(0, blocker.v + (gap - safe) * 1.2); }
+    // never be closer than our own braking distance to the car ahead's speed (it may brake earlier / harder, e.g. a
+    // cautious human in the wet): v_allowed^2 = v_ahead^2 + 2 * decel * usable gap
+    // brake lights: the car ahead is braking -> brake with it instead of trusting our own braking point
+    const aheadBraking = (blocker.ctl ? blocker.ctl.brk > 0.35 : blocker.brk > 0.5) || (blocker.brkLight && !blocker.ai);
+    if (aheadBraking && gap < 8 + car.v * 0.75) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, blocker.v + (gap - 6) * 0.25)); }   // brake with it; slower only if too close (no accordion down a queue)
+    if (closing > 0 && gap < 90 && (!car.passSide || Math.abs(blocker.d - car.d) < 2.0)) {   // still overlapping the car we are passing -> keep braking distance
+      const dec = 0.8 * pmDecel(car.v, car.muEff() * (W.aiMul || 1), car.mass, car.spec.ClA_c, car.spec.CdA_c);
+      // assume the car ahead can brake harder than we will (a human, an AI-driven player or anyone already on the brakes)
+      // the car ahead's stopping distance at the deceleration it is actually pulling now (or harder for humans/braking cars)
+      const aB = Math.max(dec * (blocker.ai && !aheadBraking ? 1 : 1.28), -(blocker.accEst || 0));
+      const vAllowed = Math.sqrt(Math.max(0, blocker.v * blocker.v * (dec / aB) + 2 * dec * Math.max(0, gap - 2)));
+      if (vAllowed < car.v + 0.5) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, vAllowed); }
+    }
+  }
+  for (const [o, ds] of cands) {                  // the other cars ahead in our lane limit our speed too (the nearest may be one beside us)
+    if (o === blocker) continue;
+    const gap = ds - 5.4, closing = car.v - o.v;
+    const oBraking = (o.ctl ? o.ctl.brk > 0.35 : o.brk > 0.5) || (o.brkLight && !o.ai);
+    if (oBraking && gap < 8 + car.v * 0.75) { car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, o.v + (gap - 6) * 0.25)); car.follow = true; }
+    if (closing > 0 && gap < 90 && (!car.passSide || Math.abs(o.d - car.d) < 2.0)) {
+      const dec = 0.8 * pmDecel(car.v, car.muEff() * (W.aiMul || 1), car.mass, car.spec.ClA_c, car.spec.CdA_c);
+      const aB = Math.max(dec * (o.ai && !oBraking ? 1 : 1.28), -(o.accEst || 0));
+      const vAllowed = Math.sqrt(Math.max(0, o.v * o.v * (dec / aB) + 2 * dec * Math.max(0, gap - 2)));
+      if (vAllowed < car.v + 0.5) { car.follow = true; car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, vAllowed); }
+    }
+  }
+  if (car.yellow && car.passSide) { car.passSide = 0; car.passTarget = null; }
+  if (car.passSide) {
+    const t = car.passTarget, rel = fwdDist(T, t.s, car.s), ahead = rel < L / 2 ? rel : rel - L;
+    car.passTimer -= dt;
+    // no dive-bombs: not ahead by the braking point of the next corner -> abort and tuck in behind
+    const apx = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((apx - i + T.N) % T.N) * T.ds;
+    const late = ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
+    if (late) { car.tuckOn = t; car.tuckT = 2.5; }
+    if (late || ahead > 8 || ahead < -45 || car.passTimer <= 0 || t.pitState || t.retired) { car.passSide = 0; car.passTarget = null; }
+    else want = t.d + car.passSide * (t.ai ? 2.55 : 3.3);
+  }
+  // defending: with a quicker car close behind on the approach to a braking zone, cover the inside (one move)
+  car.defending = false;
+  if (W.session.type === 'race' && !car.passSide && !yieldNow && T.apex.length && Math.abs(T.lk[i]) < 1 / 400) {
+    const ap = T.apex[T.nextApex[i]], toApex = ((ap - i + T.N) % T.N) * T.ds;
+    if (toApex > 70 && toApex < 320) for (const o of W.cars) {
+      if (o === car || o.retired || o.pitState || o.hidden) continue;
+      const back = fwdDist(T, o.s, car.s);
+      if (back > 5 && back < 22 && o.v > car.v + 0.5 && o.prog <= car.prog + 1) { want = T.lk[ap] > 0 ? T.wl[i] - 1.6 : -(T.wr[i] - 1.6); car.defending = true; break; }
+    }
+  }
+  if (car.wideT > 0) { car.wideT -= dt; want = T.lk[i] > 0 ? -(T.wr[i] - 1.3) : T.wl[i] - 1.3; }   // ran wide after a mistake
+  if (yieldNow) want = T.lineD[i] + (T.lineD[i] > 0 ? -3.5 : 3.5);
+  car.yieldT = yieldNow ? 1 : 0;
+  for (const o of W.cars) {                       // keep a car-width apart when side by side
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s), sd = ds < L / 2 ? ds : ds - L;
+    const sbs = 2.75 + Math.min(0.7, Math.abs(T.kappa[i]) * 110) + (o.ai ? 0 : 0.5);         // side by side: more room in corners / next to a human
+    const closeLat = Math.max(0, Math.sign(o.d - car.d) * ((car.dRate || 0) - (o.dRate || 0)));   // converging sideways: act early
+    if (Math.abs(sd) < 7.5 && Math.abs(car.d - o.d) < sbs + closeLat * 0.8) want = o.d + (car.d >= o.d ? 1 : -1) * sbs;
+  }
+  // heading for the pit entry
+  if (car.wantPit) { const toEntry = fwdDist(T, car.s, T.pit.sEntry); if (toEntry < 300) want = T.pit.sign * ((T.pit.sign > 0 ? T.wl[i] : T.wr[i]) - 1.6); }
+  car.dTarget = clamp(want, -T.wr[i] + 1.05, T.wl[i] - 1.05);
+  for (const o of W.cars) {                       // squeezed against the edge with a car alongside -> lift and tuck in behind
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s), sd = ds < L / 2 ? ds : ds - L;
+    if (Math.abs(sd) < 6.5 && sd > -2.5 && Math.abs(car.dTarget - o.d) < (o.ai ? 2.3 : 3.0) && Math.abs(car.d - o.d) < (o.ai ? 3.2 : 3.8)) { car.followV = Math.min(car.follow && car.followV ? car.followV : 1e9, Math.max(0, o.v - 1.5)); car.follow = true; }
+  }
+}
+
+function aiStep(car, dt, W) {
+  const T = W.T, sp = car.spec, m = car.mass, i = trackIdx(T, car.s);
+  if (car.pitState) { pitStep(car, dt, W); return; }
+  if (car.react > 0) { car.react -= dt; return; }
+  if (car.spinOut) { aiSpinStep(car, dt, W, i); return; }
+  if (car.failing) {                                             // mechanical failure: no drive, light braking, steer off the racing line
+    const F = car.failing, side = F.side, tgt = side > 0 ? T.wl[i] + 2.2 : -(T.wr[i] + 2.2);
+    car.v = Math.max(0, car.v - (3.5 + 0.0005 * car.v * car.v) * dt); car.thr = 0; car.brk = 0.3; car.brkLight = 1;
+    car.latV = clamp((tgt - car.d) * 1.2, -2.5, 2.5); car.d += car.latV * dt; car.s = (car.s + car.v * dt) % T.L;
+    if (car.v < 0.5) {
+      car.v = 0; car.failing = null; car.retired = true; car.brokenDown = true;
+      W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> stops — ${F.why}`);
+      if (Math.random() < 0.35) deploySC(W, `${car.driver.code} stopped on track`); else deployVSC(W, `${car.driver.code} stopped`);
+    }
+    return;
+  }
+  const offLine = Math.abs(car.d - T.lineD[i]);
+  let mu = car.muEff() * (T.grip || 1) * (1 - 0.06 * Math.min(1, offLine / 3.5)) * (W.aiMul || 1);
+  if (car.mistakeT > 0) { car.mistakeT -= dt; mu *= 0.93; }
+  if (!car.puncture && car.avgWear() > 0.95 && Math.random() < dt * 0.02) { car.puncture = true; car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} PUNCTURE`); }
+  if (car.puncture) mu *= 0.55;
+  if (car.damage) mu *= 1 - 0.1 * car.damage;                        // a damaged front wing costs grip in the corners
+  const plan = aiSpeedPlan(T, car.s, car.v, mu, sp, m, car.late, car.pcache || (car.pcache = {}));
+  // driver error: occasionally brakes late, locks up and runs wide (more often for lower-rated drivers)
+  if (plan.brake && !car.wasBraking && W.session.type === 'race' && car.v > 35 && Math.random() < 0.006 + (1 - car.skill) * 0.6) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.5) trackLimitOffence(W, car); }
+  car.wasBraking = plan.brake;
+  if (car.lateT > 0) { car.lateT -= dt; plan.brake = false; }
+  if (car.lockup > 0) car.lockup -= dt;
+  let vCap = plan.vHere * (car.yieldT ? 0.97 : 1);
+  if (W.vsc) { vCap = Math.min(vCap, vscSpeed(W, i)); car.passSide = 0; }
+  else if (car.yellow) vCap *= 0.97;
+  if (W.sc && W.sc.state !== 'gone') vCap = Math.min(vCap, plan.vHere * (car.follow ? 0.78 : 0.93));   // close up to the queue quickly, then hold station
+  if (car.follow) vCap = Math.min(vCap, car.followV);
+  // active aero
+  const zone = T.aero[i] === 1 && !plan.brake && Math.abs(T.lk[i]) < 1 / 450;
+  car.aeroBlend = clamp(car.aeroBlend + (zone ? 1 : -1.6) * dt / REGS.aero.moveTime, 0, 1);
+  const ClA = lerp(sp.ClA_c, sp.ClA_s, car.aeroBlend) * car.wakeDF * (1 - 0.16 * (car.damage || 0)), CdA = lerp(sp.CdA_c, sp.CdA_s, car.aeroBlend) * car.towDrag;
+  const v = car.v, vk = v * 3.6, q = 0.5 * RHO * v * v, DF = q * ClA;
+  const harvRoom = (REGS.harvestPerLapMJ + (car.otUsedLap ? REGS.overtakeExtraMJ : 0)) * 1e6 - car.harvLap;
+  const canHarv = harvRoom > 0 && car.soc < REGS.esCapacityMJ * 1e6;
+  let a, Pdep = 0, Ph = 0, Pice = 0;
+  if (plan.brake || v > vCap + 0.4) {
+    const dec = pmDecel(v, mu, m, sp.ClA_c, sp.CdA_c) * 0.98;
+    a = plan.brake ? -dec : Math.max(-dec, (vCap - v) * 4);
+    car.thr = 0; car.brk = plan.brake ? 1 : 0.35;
+    if (canHarv) Ph = Math.min(350e3, -a * m * v * 0.45);
+  } else {
+    car.thr = 1; car.brk = 0;
+        const em = W.session.type === 'quali' ? 2 : 1;
+    if (car.soc > 1000 || car.otPool > 0) Pdep = kTaperKW(vk, car.otActive) * 1000 * (car.otActive ? 1 : deployFrac(ERS_MODES[em], vk) * ersSocScale(em, car.soc));
+    if (canHarv && em === 1 && vk > ersClipAbove(1, car.soc) && !car.otActive) Ph = ersClipKW(1, car.soc) * 1000;
+    Pice = sp.iceW * (0.80 + 0.20 * Math.min(1, v / 45));
+    const latUse = Math.min(0.98, v * v * Math.abs(T.lk[i]) / (mu * (GRAV + DF / m)));
+    // traction incl. rearward load transfer under acceleration: F = mu*(Wr + F*h/L)
+    const muT = mu / AI_MU_CAL * 0.95 * loadSensMu((m * GRAV + DF) / 4);
+    const Ftr = muT * (m * GRAV * 0.55 + DF * (1 - sp.bal)) / (1 - muT * sp.h / sp.L) * Math.sqrt(1 - latUse * latUse);
+    const F = Math.min((Pice + Pdep - Ph) * sp.eta / Math.max(v, 3), Ftr) * car.launch;
+    a = (F - q * CdA - sp.crr * (m * GRAV + DF) - m * GRAV * T.slope[i]) / m;
+    if (v + a * dt > vCap) a = (vCap - v) / dt;
+    if (car.fuel <= 0) a = Math.min(a, -0.5);
+  }
+  car._grd = null;
+  // last-moment guard: whatever the plan said, never close on a car ahead in our lane faster than we can still stop for it
+  for (const o of W.cars) {
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s);
+    if (ds > 45 || Math.abs(o.d - car.d) > 2.45) continue;
+    const closing = v - o.v; if (closing <= 0) continue;
+    const aReq = closing * closing / (2 * Math.max(0.3, ds - 6.0)) + Math.max(0, -(o.accEst || 0));
+    if (-a < aReq) { a = -Math.min(aReq * 1.1, pmDecel(v, mu, m, sp.ClA_c, sp.CdA_c) * 1.4 + 6); car.thr = 0; if (aReq > 6) car.brk = 1; car._grd = o; }
+  }
+  car.launch = Math.min(1, car.launch + dt * 0.08);
+  car.v = Math.max(0, v + a * dt);
+  car.gLong = a / GRAV;
+  // lateral
+  const maxLat = Math.min(1.0 + 0.032 * car.v, 0.12 + 0.4 * car.v), err = car.dTarget - car.d;   // a (nearly) stopped car can't move sideways
+  car.latV = clamp(err * 1.6, -maxLat, maxLat);
+  for (const o of W.cars) {                       // ...and never move sideways into a car alongside; if one is coming across at us, give way
+    if (o === car || o.retired || o.pitState || o.hidden) continue;
+    const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
+    if (Math.abs(sd) > 6.0 || Math.abs(dd) > 2.9) continue;
+    const toward = Math.sign(dd) * car.latV, comes = -Math.sign(dd) * ((o.dRate || 0) - car.latV);
+    if (toward > 0 && Math.abs(dd) < 2.6) car.latV = 0;
+    if (comes > 0.6 && Math.abs(dd) < 2.9) { const away = -Math.sign(dd), edge = away > 0 ? T.wl[i] - 1.05 - car.d : car.d + T.wr[i] - 1.05; if (edge > 0.2) car.latV = away * Math.min(maxLat, Math.max(Math.abs(car.latV), comes)); }
+  }
+  car.d += car.latV * dt;
+  const kc = T.kappa[i], fac = Math.hypot(1 - kc * car.d, car.latV / Math.max(car.v, 1));
+  car.s = (car.s + car.v * dt / Math.max(0.5, fac)) % T.L;
+  // energy, fuel, tyres
+  if (Pdep > 0) { let E = Pdep * dt / 0.95; if (car.otActive && car.otPool > 0) { const t = Math.min(car.otPool, E); car.otPool -= t; E -= t; } car.soc = Math.max(0, car.soc - E); }
+  if (Ph > 0 && canHarv) { car.soc = Math.min(REGS.esCapacityMJ * 1e6, car.soc + Ph * dt * 0.9); car.harvLap += Ph * dt; }
+  car.fuel = Math.max(0, car.fuel - dt * (Pice * car.thr / (ETA_ICE * LHV) + 0.00025));
+  const c = COMPOUNDS[car.compound], latU = Math.min(1, car.v * car.v * Math.abs(T.lk[i]) / (mu * (GRAV + DF / m)));
+  const dw = AI_WEAR_PER_M * c.wear * (c.wet ? 1 + 6 * Math.max(0, 0.3 - TRACK_WET) : 1) * (T.def.tyreSeverity ?? 1) * (W.wearScale || 1) * car.v * dt * (0.55 + 0.9 * latU + (plan.brake ? 0.4 : 0));
+  const Teq = c.opt - 4 + 14 * (latU - 0.35) * c.heat + (W.session.type === 'quali' ? 4 : 0) - (c.wet ? 6 * TRACK_WET : 32 * TRACK_WET) + (c.wet ? 40 * Math.max(0, 0.3 - TRACK_WET) : 0);
+  for (let k = 0; k < 4; k++) { car.tyreW[k] = Math.min(1, car.tyreW[k] + dw * (k >= 2 ? 1.05 : 0.95)); car.tyreT[k] += (Teq - car.tyreT[k]) * dt / 22; }
+  car.rpm = 9500 + 2800 * smooth01((car.v % 25) / 25) * car.thr; car.brkLight = car.brk > 0.5 ? 1 : 0;
+}
+
+// ---------------- pit lane (AI, and the player while the car is under pit-lane control) ----------------
+function pitStep(car, dt, W) {
+  const T = W.T, p = T.pit, rel = fwdDist(T, p.sEntry, car.s);
+  const lane = p.sign * p.laneOff, boxLane = p.sign * (p.laneOff + 3.4);
+  if (car.pitState === 2) {
+    car.v = 0; car.pitTimer -= dt;
+    if (car.pitTimer <= 0) { car.pitState = 3; }
+    return;
+  }
+  let vT, dT;
+  if (rel < p.ramp) { vT = Math.sqrt(p.limit * p.limit + 2 * 16 * (p.ramp - rel)); dT = lerp(car.pitD0, lane, smooth01(rel / p.ramp)); }
+  else if (rel > p.len - p.ramp) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
+    vT = 70; const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
+    dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.ramp)) / p.ramp));
+  }
+  else { vT = p.limit; dT = lane; }
+  if (car.pitState === 1) {
+    const toBox = car.boxRel - rel;
+    if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
+    vT = Math.min(vT, Math.sqrt(Math.max(0, 2 * 7 * toBox)) + 0.3);
+    if (toBox <= 0.25) { car.pitState = 2; car.v = 0; doPitService(car, W); return; }
+  } else if (car.pitState === 3 && rel < car.boxRel + 24) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 24));   // steer out of the box
+  {                                                              // a tight bend in the pit lane (entry/exit around a corner): slow for it
+    const ki = Math.abs(T.kappa[trackIdx(T, car.s)]), inside = Math.sign(T.kappa[trackIdx(T, car.s)]) === Math.sign(car.d) ? 1 : -1;
+    if (ki > 0.004) { const rEff = Math.max(4, (1 - inside * ki * Math.abs(car.d)) / ki); vT = Math.min(vT, Math.sqrt(11 * rEff)); }
+  }
+  const a = clamp((vT - car.v) * 3, -28, 9);
+  car.v = Math.max(0, car.v + a * dt);
+  if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
+    const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
+    const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
+    if (gap < 6) dT = p.sign * lerp((q + li - Math.sqrt(gap * gap + 4)) / 2, q, smooth01((gap - 3) / 3));
+  }
+  // real sideways speed along the (smooth) pit-lane path: the pose turns the car into the direction it travels
+  car.latV = (dT - car.d) / dt; car.d = dT;
+  car.s = (car.s + car.v * dt) % T.L;
+  if (car.pitState === 3 && rel > p.len - 0.5) { car.pitState = 0; car.wantPit = false; car.passSide = 0; if (car.onPitExit) car.onPitExit(); }
+}
+function enterPit(car, W) {
+  const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.ramp) return;   // only from the pit entry itself (not after a jump in position)
+  car.pitState = 1; car.pitD0 = car.d; car.wantPit = false;
+  car.boxRel = T.pit.boxStart + car.boxIndex * T.pit.boxSpacing;
+}
+function doPitService(car, W) {
+  const base = car.local ? 2.35 : 2.25;
+  let t = base + Math.min(1.5, -Math.log(Math.random() + 1e-9) * 0.25), slow = -1, slowT = 0;
+  if (car.ai && Math.random() < 0.04) { slowT = rand(1.5, 4); slow = Math.floor(Math.random() * 4); t += slowT; }   // a sticky wheel nut
+  const wing = car.pitWing != null ? car.pitWing : (car.damage || 0) > 0.05;                   // player's choice, otherwise any real damage
+  let work = t, wingT = 0;
+  if (wing) { wingT = 6 + 2.5 * (car.damage || 0) + Math.random(); work = Math.max(t, wingT); car.damage = 0; }   // nose change runs alongside the tyres
+  const pen = car.penalty > 0 ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
+  if (pen) { car.penServed = (car.penServed || 0) + pen; car.penalty = 0; if (W.onMessage) W.onMessage(car, `Serving ${pen} s penalty in the pit box`); }
+  car.pitTimer = pen + work; car.lastStopTime = work; car.stops++;
+  car.pitPlan = { t0: W.time, pen, total: pen + work, work, wing, wingT, slow, slowT, oldCmp: car.compound };
+  car.pitWing = null;
+  car.fitTyres(car.nextCompound || 'M'); car.wearAtLap = 0; car.puncture = false;
+  if (W.session.type !== 'race' && car.fuel0) { car.fuel = Math.max(car.fuel, car.fuel0); car.lowFuelCall = false; }   // no refuelling in races; practice/quali runs refuel in the garage
+  if (W.onMessage) W.onMessage(car, `${car.driver.code} pits — ${COMPOUNDS[car.compound].name}${wing ? ' + new front wing' : ''} (${work.toFixed(1)} s)`);
+}
+
+// ---------------- strategy ----------------
+function aiChooseStart(car, W) {
+  const wt = bestTyreFor(TRACK_WET); if (wt) return wt;
+  const r = Math.random(); return r < 0.5 ? 'M' : r < 0.8 ? 'S' : 'H';
+}
+function aiNextCompound(car, W) {
+  const T = W.T, rem = W.session.laps - car.lap, sev = T.def.tyreSeverity ?? 1, ws = W.wearScale || 1;
+  const life = c => 0.7 / (AI_WEAR_PER_M * COMPOUNDS[c].wear * sev * ws * T.L * 1.05);
+  const wt = bestTyreFor(TRACK_WET); if (wt) return wt;
+  let pick = life('M') >= rem * 1.02 ? (life('S') >= rem * 1.1 && rem < 8 ? 'S' : 'M') : 'H';
+  if (W.needTwo && car.used.size < 2 && car.used.has(pick)) pick = car.compound === 'H' ? 'M' : 'H';
+  return pick;
+}
+function aiPitDecision(car, W) {
+  if (car.pitState || car.wantPit || W.session.type !== 'race' || W.flag) return;
+  const rem = W.session.laps - car.lap;
+  if (rem <= 1) return;
+  if ((car.damage || 0) > 0.25 && !W.vsc) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // box for a new front wing
+  if (W.sc && W.sc.state === 'out' && car.avgWear() > 0.28 && rem > 3) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // a cheap stop under the Safety Car
+  {                                                       // weather calls (each driver reads the crossover a little differently)
+    const bias = car.wxBias ?? (car.wxBias = rand(-0.05, 0.05)), wetNow = TRACK_WET + bias, want = bestTyreFor(wetNow), isWet = COMPOUNDS[car.compound].wet;
+    if (want && !isWet) { car.wantPit = true; car.nextCompound = want; return; }
+    if (want === 'W' && car.compound === 'I' && wetNow > 0.74) { car.wantPit = true; car.nextCompound = 'W'; return; }
+    if (want === 'I' && car.compound === 'W' && wetNow < 0.55) { car.wantPit = true; car.nextCompound = 'I'; return; }
+    if (!want && isWet && wetNow < 0.13) { car.wantPit = true; car.nextCompound = rem > 14 ? 'M' : 'S'; return; }
+  }
+  const wear = car.avgWear();
+  const mustTwo = W.needTwo && car.used.size < 2 && rem <= 3;
+  const sev = W.T.def.tyreSeverity ?? 1, ws = W.wearScale || 1;
+  const model = AI_WEAR_PER_M * COMPOUNDS[car.compound].wear * sev * ws * W.T.L;
+  const perLap = Math.max(model * 0.5, wear - (car.wearAtLap ?? 0)); car.wearAtLap = wear;   // measured wear over the last lap
+  const lapsLeftOnSet = (0.86 - wear) / perLap;
+  if (mustTwo || ((wear > car.pitThr || wear + perLap > car.pitThr + 0.1) && lapsLeftOnSet < rem)) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); }
+}
+
+// ---------------- interactions ----------------
+function computeWake(W) {
+  const T = W.T, L = T.L, cars = W.cars;
+  for (const c of cars) {
+    let best = 1e9;
+    for (const o of cars) {
+      if (o === c || o.retired || o.pitState || c.pitState) continue;
+      const ds = fwdDist(T, c.s, o.s);
+      if (ds < 70 && ds > 3 && Math.abs(o.d - c.d) < 2.0 && ds < best) best = ds;
+    }
+    c.towDrag = best < 70 ? 1 - 0.27 * (1 - best / 70) * Math.min(1, best / 8) : 1;
+    c.wakeDF = best < 40 ? 1 - 0.10 * (1 - best / 40) : 1;
+    c.wakeMu = best < 40 ? 1 - 0.025 * (1 - best / 40) : 1;
+    c.towGap = best;
+  }
+}
+function resolveAICollisions(W) {
+  const T = W.T, L = T.L, cars = W.cars;
+  for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
+    const A = cars[a], B = cars[b];
+    if (!A.ai || !B.ai || A.retired || B.retired || (A.pitState > 0) !== (B.pitState > 0)) continue;
+    const ds = fwdDist(T, A.s, B.s), sd = ds < L / 2 ? ds : ds - L, dd = B.d - A.d;
+    if (Math.abs(sd) < 5.3 && Math.abs(dd) < 1.95) {
+      if (Math.abs(sd) > 2.2) {
+        const back = sd > 0 ? A : B, front = sd > 0 ? B : A;
+        back.s = (front.s - 5.3 + L) % L; back.v = Math.max(Math.min(back.v, front.v * 0.985), back.v - 30 / SIM_HZ);   // no instant stop: at most ~3 g
+      } else { const push = (1.95 - Math.abs(dd)) * 0.5 * (dd >= 0 ? 1 : -1); A.d -= push; B.d += push; }
+    }
+  }
+}
+const _cc = {};
+const CAR_CIRCLES = [1.8, 0.1, -1.7];
+// Local physics cars vs everything else. AI on the authoritative side gets pushed in track space;
+// another local car shares the impulse; network cars are treated as immovable from our side.
+function playerCarCollisions(W) {
+  const T = W.T;
+  for (const P of W.players) {
+    if (P.pitState || P.retired) continue;
+    for (const o of W.cars) {
+      if (o === P || o.retired || o.pitState || o.hidden) continue;
+      const ox = o.local ? o.x : o.pose.x, oy = o.local ? o.y : o.pose.y, oyaw = o.local ? o.psi : o.pose.yaw;
+      const dx0 = ox - P.x, dy0 = oy - P.y; if (dx0 * dx0 + dy0 * dy0 > 64) continue;
+      const pc = Math.cos(P.psi), ps = Math.sin(P.psi), ac = Math.cos(oyaw), as = Math.sin(oyaw), r = 0.98;
+      let best = 0, nx = 0, ny = 0, cx = 0, cy = 0, hitA = 0, hitB = 0;
+      for (const oa of CAR_CIRCLES) for (const ob of CAR_CIRCLES) {
+        const px = P.x + pc * oa, py = P.y + ps * oa, qx = ox + ac * ob, qy = oy + as * ob;
+        const dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy) || 1e-3, pen = 2 * r - d;
+        if (pen > best) { best = pen; nx = dx / d; ny = dy / d; cx = (px + qx) / 2; cy = (py + qy) / 2; hitA = oa; hitB = ob; }
+      }
+      if (best <= 0) continue;
+      const share = o.ai || o.local ? 0.55 : 1.0;
+      P.x += nx * best * share; P.y += ny * best * share;
+      sampleTrack(T, o.s, _cc);
+      let ovx, ovy;
+      if (o.local) { ovx = o.vx * ac - o.vy * as; ovy = o.vx * as + o.vy * ac; o.x -= nx * best * 0.45; o.y -= ny * best * 0.45; }
+      else { ovx = o.v * _cc.tx + (o.latV || 0) * _cc.nx; ovy = o.v * _cc.ty + (o.latV || 0) * _cc.ny; }
+      if (o.ai) { o.s = (o.s - (nx * _cc.tx + ny * _cc.ty) * best * 0.45 + T.L) % T.L; o.d -= (nx * _cc.nx + ny * _cc.ny) * best * 0.45; const oi = trackIdx(T, o.s); o.d = clamp(o.d, -(Math.min(T.barR[oi], T.inR[oi]) - 1.1), Math.min(T.barL[oi], T.inL[oi]) - 1.1); }   // shoved, but never through the barrier
+      const pvx = P.vx * pc - P.vy * ps, pvy = P.vx * ps + P.vy * pc;
+      const rel = (pvx - ovx) * nx + (pvy - ovy) * ny;
+      if (rel < 0) {
+        const mP = P.mass, mA = o.mass, j = -(1.25) * rel / (1 / mP + 1 / mA);
+        const dvx = j * nx / mP, dvy = j * ny / mP;
+        P.vx += dvx * pc + dvy * ps; P.vy += -dvx * ps + dvy * pc;
+        P.r += ((cx - P.x) * j * ny - (cy - P.y) * j * nx) / P.spec.Iz * 0.5;
+        if (o.ai) o.v = Math.max(0, o.v - j * (nx * _cc.tx + ny * _cc.ty) / mA);
+        if (o.local) { const ux = -j * nx / mA, uy = -j * ny / mA; o.vx += ux * ac + uy * as; o.vy += -ux * as + uy * ac; o.impact = Math.max(o.impact || 0, Math.min(1, -rel / 8)); }
+        P.impact = Math.max(P.impact || 0, Math.min(1, -rel / 8));
+        W.impact = Math.max(W.impact || 0, P.impact);
+        // damage for both cars: the one whose nose went in takes the full hit, the one struck takes ~60 %
+        const closing = -rel, amt = (closing - 5) * 0.03, pNose = hitA > 1 && hitB < 1, oNose = hitB > 1 && hitA < 1;
+        addDamage(W, P, amt * (pNose ? 1 : oNose ? 0.6 : 0.8), closing * 1.2);
+        const dvRel = Math.hypot(pvx - ovx, pvy - ovy);
+        if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
+        if (o.ai || o.local) { addDamage(W, o, amt * (oNose ? 1 : pNose ? 0.6 : 0.8), closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
+        // a hard hit to the side or the rear corner of an AI car spins it
+        if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
+          // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round
+          const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, t: W.time };
+          if (closing > 1 && (dv > 13 || (dv > 7 && (side > 0.45 || hitB < -1)))) {
+            const dir = Math.sign((nx * _cc.nx + ny * _cc.ny) * (hitB < 0 ? -1 : 1) || (Math.random() - 0.5));
+            o.spinOut = { t: 0, dir, rate: 2.6 + Math.random() * 1.4, said: false }; o.spunAt = W.time;
+            o.latV = (o.latV || 0) - (nx * _cc.nx + ny * _cc.ny) * Math.min(4, closing * 0.25);
+          }
+        }
+      }
+    }
+  }
+  stewardDecide(W);
+}
+// Spun AI car: slides on, rotating, braking hard with smoke; stops; turns round at walking pace; rejoins.
+function aiSpinStep(car, dt, W, i) {
+  const T = W.T, S = car.spinOut; S.t += dt;
+  const bl = Math.min(T.barL[i], T.inL[i]) - 1.2, br = Math.min(T.barR[i], T.inR[i]) - 1.2;
+  if (!S.said) { S.said = true; W.onMessage && W.onMessage(car, `${car.driver.code} SPINS`); }
+  car.thr = 0; car.brk = 1; car.brkLight = 1;
+  if (!S.stopped) {
+    car.v = Math.max(0, car.v - (8 + 0.0025 * car.v * car.v) * dt);
+    car.spinYaw = (car.spinYaw || 0) + S.dir * S.rate * Math.exp(-S.t * 0.75) * dt;   // the rotation dies away as it slides: about half a turn to one turn
+    car.latV = (car.latV || 0) * Math.exp(-dt * 1.2);
+    car.lockup = car.v > 3 ? 0.3 : 0;
+    if (car.v < 0.4 || S.t > 6) { S.stopped = true; S.tStop = S.t; car.v = 0; car.latV = 0; }
+  } else if (S.t - S.tStop > 1.2) {                                // gather it up: turn round at walking pace
+    const target = Math.round((car.spinYaw || 0) / (2 * Math.PI)) * 2 * Math.PI, e = target - car.spinYaw;
+    car.spinYaw += Math.sign(e) * Math.min(Math.abs(e), 1.1 * dt);
+    car.v = Math.min(5, car.v + 2 * dt);
+    if (Math.abs(e) < 0.03) { car.spinYaw = 0; car.spinOut = null; car.react = 0.4; car.v = 6; }
+  }
+  car.d = clamp(car.d + (car.latV || 0) * dt, -br, bl);
+  car.s = (car.s + car.v * dt) % T.L;
+}
+// Stewards. Each contact in a race is looked at: who closed the gap? Each car's speed toward the other along the
+// contact normal (n points from B to A) says who drove into whom - the car behind running into the one ahead, or the
+// car that moved across into the other. If one car supplied 65 % or more of it, that car caused the collision;
+// otherwise it is a racing incident. Decisions come ~7 s later, as from race control: 5 s, or 10 s for a big hit or
+// one that damaged or stopped the other car.
+function stewardContact(W, A, B, closing, nx, ny, avx, avy, bvx, bvy) {
+  if (W.session.type !== 'race' || W.session.state !== 'race' || W.role === 'guest' || closing < 3) return;
+  const inc = W.incidents || (W.incidents = { pend: [], last: {}, log: [] }), key = Math.min(A.idx, B.idx) + ':' + Math.max(A.idx, B.idx);
+  const open = inc.pend.find(q => q.key === key);
+  if (open || W.time - (inc.last[key] ?? -99) < 6) { if (open) open.closing = Math.max(open.closing, closing); return; }   // the same incident, still going on
+  inc.last[key] = W.time;
+  const aIn = Math.max(0, -(avx * nx + avy * ny)), bIn = Math.max(0, bvx * nx + bvy * ny), fa = aIn / (aIn + bIn + 1e-6);
+  const at = fa >= 0.65 ? A : fa <= 0.35 ? B : null, vic = at === A ? B : at === B ? A : null;
+  const rec = { key, t: W.time, closing, at, vic, share: at === A ? fa : 1 - fa, codes: `${A.driver.code} and ${B.driver.code}` };
+  inc.pend.push(rec); inc.log.push(rec);
+  W.onMessage && W.onMessage(null, `INCIDENT — ${rec.codes} · under investigation`);
+}
+function stewardDecide(W, now) {                               // now: decide everything still open (the race is being classified)
+  const inc = W.incidents; if (!inc || !inc.pend.length) return;
+  for (let k = inc.pend.length - 1; k >= 0; k--) {
+    const p = inc.pend[k]; if (!now && W.time - p.t < 7) continue;
+    inc.pend.splice(k, 1);
+    if (!p.at || p.closing < 4.5) { p.verdict = 'NFA'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action`); continue; }
+    if (p.at.retired && !p.at.failing) { p.verdict = 'NFA (retired)'; W.onMessage && W.onMessage(null, `INCIDENT — ${p.codes} · no further action (${p.at.driver.code} retired)`); continue; }
+    const severe = p.closing >= 9 || ((p.vic.damage || 0) >= 0.25) || p.vic.retired || !!p.vic.failing || (p.vic.spunAt ?? -99) >= p.t - 0.5, sec = severe ? 10 : 5;
+    p.verdict = sec + ' s ' + p.at.driver.code;
+    givePenalty(W, p.at, sec, `causing a collision with ${p.vic.driver.code}`);
+  }
+}
+// Damage (front wing / floor): costs downforce and front balance; repaired in the pits. A huge impact ends the race.
+function addDamage(W, P, amt, vn) {
+  if (!(amt > 0) || W.damageMode === 'off' || W.session.type !== 'race') return;
+  if (W.time - (P.dmgT ?? -9) < 0.6) return;                 // one crash = one damage event (contacts last several frames)
+  P.dmgT = W.time;
+  const before = P.damage || 0; P.damage = Math.min(1, before + amt);
+  if (W.onMessage && Math.floor(P.damage * 10) > Math.floor(before * 10)) W.onMessage(P, `FRONT WING DAMAGE — ${Math.round(P.damage * 100)}% · box to repair`);
+  if (vn > 38 && !P.retired && P.ai) { if (!P.failing) P.failing = { side: P.d > 0 ? 1 : -1, why: 'accident damage' }; }
+  else if (vn > 38 && !P.retired) { P.retired = true; P.vx = P.vy = P.r = 0; W.onMessage && W.onMessage(P, 'HEAVY IMPACT — car retired'); deploySC(W, 'Accident'); }
+  else if (vn > 24) deployVSC(W, 'Accident');
+}
+function playerWalls(W, P) {
+  const T = W.T, i = P.ti, half = 1.0;
+  const out = P.d > 0 ? P.d - (T.barL[i] - half) : -P.d - (T.barR[i] - half);
+  if (out <= 0) return;
+  const sg = P.d > 0 ? 1 : -1, nx = P.tp.nx * sg, ny = P.tp.ny * sg;      // outward normal
+  P.x -= nx * out; P.y -= ny * out;
+  const c = Math.cos(P.psi), s = Math.sin(P.psi);
+  let wx = P.vx * c - P.vy * s, wy = P.vx * s + P.vy * c;
+  const vn = wx * nx + wy * ny;
+  if (vn > 0) {
+    wx -= 1.3 * vn * nx; wy -= 1.3 * vn * ny;
+    const vt = wx * -ny + wy * nx, f = Math.min(1, 0.15 + vn * 0.02); wx -= f * vt * -ny * 0.5; wy -= f * vt * nx * 0.5;
+    P.vx = wx * c + wy * s; P.vy = -wx * s + wy * c; P.r *= 0.6; P.r += -sg * vn * 0.02;
+    P.impact = Math.max(P.impact || 0, Math.min(1, vn / 10)); W.impact = Math.max(W.impact || 0, P.impact); P.wallHit = vn;
+    if (vn > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: P.x + nx * 0.9, y: P.y + ny * 0.9, h: P.pose.h, vx: P.vx * c, vy: P.vx * s, mag: vn });
+    addDamage(W, P, (vn - 10) * 0.03, vn);
+    for (let k = 0; k < 3; k++) P.w[k] = P.vx / P.spec.R;
+  }
+}
+
+// ---------------- timing ----------------
+const MARK = 20;
+function setupMarkers(W) { const n = Math.ceil(W.T.L / MARK) * (W.session.laps + 4); for (const c of W.cars) { c.markT = new Float64Array(n); c.lastMark = -1; } }
+function updateTiming(W, car, prevS, dt) {
+  const T = W.T, L = T.L, moved = fwdDist(T, prevS, car.s);
+  if (moved <= 0 || moved > L / 2) return;
+  const t0 = W.time - dt, at = b => { const f = fwdDist(T, prevS, b); return f > 0 && f <= moved ? t0 + dt * f / moved : -1; };
+  for (let k = 0; k < 2; k++) {
+    const tc = at(T.sectors[k] * L);
+    if (tc >= 0 && car.cp === k) { if (car.timing) { car.secTimes[k] = tc - car.secStart; W.onSector && W.onSector(car, k, car.secTimes[k]); } car.secStart = tc; car.cp = k + 1; }
+  }
+  for (const f of T.detect) { const tc = at(f * L); if (tc >= 0) overtakeDetection(W, car); }
+  const tl = at(0.0001);
+  if (tl >= 0 && car.cp === 2) {
+    if (car.timing) {
+      const lt = tl - car.lapStart; car.secTimes[2] = tl - car.secStart;
+      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid });
+      if (car.lapValid && lt < car.bestLap) car.bestLap = lt;
+      for (let k = 0; k < 3; k++) if (car.lapValid && car.secTimes[k] < car.bestSec[k]) car.bestSec[k] = car.secTimes[k];
+      W.onLap && W.onLap(car, lt);
+    }
+    car.lap++; car.lapStart = tl; car.secStart = tl; car.cp = 0; car.timing = true; car.lapValid = true;
+    car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
+    if (W.session.type === 'race') {
+      if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
+      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; W.finishOrder.push(car); }
+      aiPitDecisionHook(W, car);
+    }
+  }
+  car.prog = car.lap * L + car.s;
+  if (car.markT) {
+    const mi = Math.floor((car.prog + L) / MARK);
+    if (mi > car.lastMark && mi < car.markT.length) { for (let k = Math.max(0, car.lastMark + 1); k <= mi; k++) car.markT[k] = W.time; car.lastMark = mi; }
+  }
+}
+function aiPitDecisionHook(W, car) { if (car.ai) aiPitDecision(car, W); }
+function gapBetween(a, b) {                        // time a is behind b (b ahead), via shared distance markers
+  const m = a.lastMark; if (m < 0 || !b.markT || m > b.lastMark) return NaN;
+  return a.markT[m] - b.markT[m];
+}
+function overtakeDetection(W, car) {
+  car.otActive = false; car.otPool = 0;
+  if (W.session.type !== 'race' || car.lap + 1 < REGS.overtakeFromLap) { car.otArmed = false; return; }
+  const ahead = W.order ? W.order[W.order.indexOf(car) - 1] : null;
+  const g = W.role === 'guest' ? car.interval : ahead ? gapBetween(car, ahead) : NaN;
+  const was = car.otArmed;
+  car.otArmed = isFinite(g) && g < REGS.overtakeGapS && g > 0;
+  if (car.local && car.otArmed && !was && W.onMessage) W.onMessage(car, 'OVERTAKE MODE ARMED');
+}
+function activateOvertake(car) {
+  if (!car.otArmed || car.otActive) return false;
+  car.otArmed = false; car.otActive = true; car.otPool = REGS.overtakeExtraMJ * 1e6; car.otUsedLap = true; return true;
+}
+function sessionBoardTimes(W) {
+  const out = [];
+  for (const e of W.entries) {
+    if (e.human) { const c = W.cars.find(x => x.entry === e); if (c && isFinite(c.qualiTime ?? c.bestLap)) out.push(c.qualiTime ?? c.bestLap); }
+    else if (W.session.type === 'quali' && W.aiQuali && isFinite(W.aiQuali[e.idx])) out.push(W.aiQuali[e.idx]);
+  }
+  return out;
+}
+function computeOrder(W) {
+  const cars = W.cars.slice();
+  if (W.session.type === 'race') {
+    cars.sort((a, b) => {
+      if (a.finished && b.finished) return W.finishOrder.indexOf(a) - W.finishOrder.indexOf(b);
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      if (a.retired !== b.retired) return a.retired ? 1 : -1;
+      return b.prog - a.prog;
+    });
+    const lead = cars[0];
+    for (let k = 0; k < cars.length; k++) {
+      const c = cars[k]; c.pos = k + 1;
+      if (k === 0) { c.gap = 0; c.interval = 0; continue; }
+      const lapsDown = Math.floor((lead.prog - c.prog) / W.T.L);
+      c.lapsDown = c.finished ? 0 : lapsDown;
+      c.gap = gapBetween(c, lead); c.interval = gapBetween(c, cars[k - 1]);
+    }
+  } else {
+    cars.sort((a, b) => (a.qualiTime ?? a.bestLap) - (b.qualiTime ?? b.bestLap));
+    // position on the full timing board (simulated AI flying laps + every human's best lap); no lap yet -> no position
+    const times = sessionBoardTimes(W);
+    for (const c of cars) { const t = c.qualiTime ?? c.bestLap; c.pos = isFinite(t) ? 1 + times.filter(x => x < t).length : 0; }
+  }
+  W.order = cars;
+}
+
+// ---------------- qualifying: AI flying laps simulated with the same model ----------------
+function simulateFlyingLap(W, car) {
+  const T = W.T, sim = new AICar(car.team, car.driver, -1);
+  sim.skill = car.skill; sim.fitTyres('S'); sim.tyreT = [COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt];
+  sim.fuel = 8; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 70; sim.dTarget = sim.d;
+  const fakeW = { T, cars: [sim], session: { type: 'quali' }, wearScale: 1, aiMul: W.aiMul, time: 0 };
+  const dt = 1 / 60; let t = 0, start = -1, prev = sim.s;
+  for (let n = 0; n < 60 * 400; n++) {
+    aiTraffic(sim, fakeW, dt); aiStep(sim, dt, fakeW); t += dt;
+    const moved = fwdDist(T, prev, sim.s), f = fwdDist(T, prev, 0.0001);
+    if (f > 0 && f <= moved) { const tc = t - dt + dt * f / moved; if (start < 0) { start = tc; sim.harvLap = 0; } else return tc - start; }
+    prev = sim.s;
+  }
+  return 999;
+}

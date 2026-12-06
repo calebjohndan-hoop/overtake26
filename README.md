@@ -227,6 +227,7 @@ A second local player drives with the arrow keys or a second gamepad.
 
 - **Online:** open <https://calebjohndan-hoop.github.io/overtake26/>. Chrome or Edge is recommended, and a gamepad or wheel is optional.
 - **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and car model. If those downloads fail, the game falls back to procedural textures and its built-in car.
+- **From source:** the game's code is in [`src/`](src/): the ten modules (`p0_style.html` to `p9_menu.js`), the team and circuit data and the build script. `python src/assemble2.py index.html` rebuilds the single-file game. The headless tests are in [`src/tests/`](src/tests/) and run with Node, for example `node src/tests/test_stewards.js`.
 
 ## Built with
 

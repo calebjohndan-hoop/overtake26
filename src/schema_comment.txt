@@ -1,0 +1,30 @@
+<!--
+  OVERTAKE 26 — single-file open-wheel Grand Prix simulator inspired by the 2026 technical regulations.
+  All teams, drivers, sponsors and branding are fictional. No real logos are used.
+
+  ADDING A CIRCUIT IS DATA-ONLY: append one object to <script id="data-calendar">. Schema:
+  {
+    "id": "monza", "round": 15, "event": "Italian Grand Prix", "venue": "Monza", "country": "Italy",
+    "layout": "reconstructed" | "approximated layout" | "survey",     // label shown in the menu
+    "lengthM": 5793,            // optional: geometry is scaled so the lap is exactly this long
+    "laps": 53,                 // full race distance
+    "dir": "cw" | "ccw",        // racing direction (used by the "path" shorthand and default pit side)
+    "width": 13,                // default track width (m)
+    "centreline": [[x,y], [x,y,width], [x,y,wRight,wLeft], ...]      // canonical form, metres, closed loop
+                  // ...or the authoring shorthand: {"path": [["S",len], ["L"|"R",radius,deg,{tags}], ...]}
+                  // path tags: n (corner name), k ("in"|"out"|"both" kerbs; "L"/"R"/"B" on straights),
+                  //            ro (run-off "grass"|"gravel"|"asphalt"), h (elevation at segment end, m),
+                  //            w (width from here on), aero (straight-mode zone)
+    "elevation": [[fraction, metres], ...],                  // optional periodic elevation profile
+    "kerbs": [[f0, f1, "L"|"R"|"B"], ...] | "auto",          // optional (default: auto from curvature)
+    "aeroZones": [[f0, f1], ...],                            // optional (default: auto, straights >= 300 m)
+    "sectors": [0.33, 0.66],                                 // sector split points (lap fractions)
+    "overtakeDetection": [0.97],                             // Overtake-mode detection points (fractions)
+    "pit": {"side":"R","entry":0.955,"exit":0.05,"limitKph":80},
+    "runoff": {"surface":"grass"|"gravel"|"asphalt","width":14},
+    "tyreSeverity": 1.0,                                     // tyre wear multiplier for this circuit
+    "env": {"theme":"park"|"desert"|"street"|"coast","trees":600,"night":false}
+  }
+  Figure-of-eight layouts self-cross: the compiler detects crossings and builds a bridge automatically.
+  The 4-number centreline form [x, y, w_right, w_left] matches common open race-track centre-line datasets.
+-->
