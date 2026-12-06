@@ -260,6 +260,7 @@ function compileTrack(def) {
   pit.len = (pit.sExit - pit.sEntry + L) % L;
   pit.limit = pit.limitKph / 3.6;
   pit.ramp = def.pit && def.pit.ramp ? Math.min(def.pit.ramp, pit.len * 0.3) : Math.min(150, pit.len * 0.22);   // a circuit can ask for a longer, gentler entry/exit
+  if (def.pit && def.pit.zoneM) pit.ramp = clamp((pit.len - def.pit.zoneM) / 2, 60, pit.len * 0.3);              // ...or give the real length of its 80 km/h zone (Pit IN to Pit OUT)
   const pw = i => pit.sign > 0 ? T.wl[i] : T.wr[i];
   const pitRel = i => ((i * ds - pit.sEntry) % L + L) % L;
   let pwMax = 0; for (let i = 0; i < N; i++) if (pitRel(i) < pit.len) pwMax = Math.max(pwMax, pw(i));
