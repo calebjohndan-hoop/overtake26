@@ -1632,8 +1632,10 @@ function aiStep(car, dt, W) {
   if (car.damage) mu *= 1 - 0.1 * car.damage;                        // a damaged front wing costs grip in the corners
   const plan = aiSpeedPlan(T, car.s, car.v, mu, sp, m, car.late, car.pcache || (car.pcache = {}));
   // driver error: occasionally brakes late, locks up and runs wide (more often for lower-rated drivers)
-  if (plan.brake && !car.wasBraking && W.session.type === 'race' && car.v > 35 && Math.random() < 0.006 + (1 - car.skill) * 0.6) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.5) trackLimitOffence(W, car); }
-  car.wasBraking = plan.brake;
+  // A real F1 driver makes one or two of these in a race (a lock-up, a run wide), a top driver often none; a braking
+  // zone only counts once the car has been off the brakes for a while, so brake modulation doesn't roll the dice again.
+  if (plan.brake && (car.offBrkT ?? 9) > 1.5 && W.session.type === 'race' && car.v > 35 && Math.random() < 0.0012 + (1 - car.skill) * 0.12) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.3) trackLimitOffence(W, car); }
+  car.offBrkT = plan.brake ? 0 : (car.offBrkT ?? 9) + dt;
   if (car.lateT > 0) { car.lateT -= dt; plan.brake = false; }
   if (car.lockup > 0) car.lockup -= dt;
   let vCap = plan.vHere * (car.yieldT ? 0.97 : 1);
