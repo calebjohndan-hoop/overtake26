@@ -9,7 +9,7 @@ eval(src + `
 ;(function(){
 TEAMS.push(...JSON.parse(fs.readFileSync(path.join(dir,'teams.json'),'utf8')));
 const cal = JSON.parse(fs.readFileSync(path.join(dir,'calendar.json'),'utf8'));
-class FakeHud { constructor() { const cls = new Set(['hidden']); this.e = { coach: { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) }, set className(v) { cls.clear(); v.split(' ').forEach(c => c && cls.add(c)); }, get className() { return [...cls].join(' '); } }, cw: { textContent: '' }, cs: { textContent: '' } }; }
+class FakeHud { constructor() { const cls = new Set(['hidden']); this.e = { coach: { classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) }, set className(v) { cls.clear(); v.split(' ').forEach(c => c && cls.add(c)); }, get className() { return [...cls].join(' '); } }, cw: { textContent: '' }, cs: { textContent: '' }, ck: { textContent: '' }, ctl: { textContent: '' } }; }
 ${body} }
 let tot = 0, totF = 0, totSec = 0;
 for (const id of (process.argv[2] || 'monza,monaco,silverstone,spa,suzuka,yasmarina').split(',')) {

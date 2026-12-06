@@ -217,7 +217,7 @@ function aiStep(car, dt, W) {
   if (car.lateT > 0) { car.lateT -= dt; plan.brake = false; }
   if (car.lockup > 0) car.lockup -= dt;
   let vCap = plan.vHere * (car.yieldT ? 0.97 : 1);
-  if (W.vsc) { vCap = Math.min(vCap, vscSpeed(W, i)); car.passSide = 0; }
+  if (W.vsc || W.redFlag) { vCap = Math.min(vCap, vscSpeed(W, i) * (W.redFlag ? 0.8 : 1)); car.passSide = 0; }
   else if (car.yellow) vCap *= 0.97;
   if (W.sc && W.sc.state !== 'gone') vCap = Math.min(vCap, plan.vHere * (car.follow ? 0.78 : 0.93));   // close up to the queue quickly, then hold station
   if (car.follow) vCap = Math.min(vCap, car.followV);
@@ -602,6 +602,11 @@ function wallDamage(W, car, vn, side) {
 }
 function heavyImpact(W, car, vn) {                            // a huge impact ends the race (race only: SC / VSC)
   if (W.session.type !== 'race' || car.retired) return;
+  if (vn > 24) {                                               // several big accidents at once (a multi-car pile-up) stop the race
+    const log = W.crashLog || (W.crashLog = []); if (!log.some(e => e.c === car && W.time - e.t < 20)) log.push({ c: car, t: W.time });
+    while (log.length && W.time - log[0].t > 20) log.shift();
+    if (log.length >= 3 && redFlagCheck(W, 'multiple accidents')) { if (vn > 38 && !car.ai) { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, 'HEAVY IMPACT — car retired'); } return; }
+  }
   if (vn > 38 && car.ai) { if (!car.failing) car.failing = { side: car.d > 0 ? 1 : -1, why: 'accident damage' }; if (vn > 52) redFlagCheck(W, `${car.driver.code} heavy accident`); }
   else if (vn > 38) { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, 'HEAVY IMPACT — car retired'); if (vn > 52 && redFlagCheck(W, 'Heavy accident')) return; deploySC(W, 'Accident'); }
   else if (vn > 24) deployVSC(W, 'Accident');

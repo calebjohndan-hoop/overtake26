@@ -210,6 +210,12 @@ function setupRace(W) {
   });
   setupMarkers(W);
   W.session.state = 'grid'; W.session.t = cfg.gridTime ?? 5.0; W.session.lights = 0;
+  W.formOrder = order;
+  for (const car of order) { car.formSlotS = car.ai ? car.s : car.s; car.form = null; }
+  if (cfg.formation && W.role === 'solo') {
+    W.session.state = 'preform'; W.session.t = cfg.gridTime ?? 4.0;
+    for (const car of order) if (car.local) car.fuel += W.fuelPerLap * 0.35;   // the formation lap is driven on race fuel
+  }
 }
 
 // Penalties: P.penalty = seconds still to serve. Served by waiting in the pit box at the next stop
@@ -254,14 +260,14 @@ function stepWeather(W, h) {
 // ---------------- flags: yellow (car stopped ahead), blue (being lapped) ----------------
 function stepFlags(W, h) {
   const T = W.T, L = T.L, S = W.session;
-  if (S.type !== 'race' || S.state !== 'race') { for (const P of W.players) P.flagState = ''; return; }
+  if (S.type !== 'race' || S.state !== 'race') { for (const P of W.players) P.flagState = S.state === 'formation' ? 'form' : S.state === 'red' && !P.retired ? 'red' : ''; for (const c of W.cars) c.yellow = false; return; }
   if (W.tick % 15 === 0) W.stopped = W.cars.filter(c => !c.pitState && !c.finished && (c.brokenDown || (!c.retired && c.v < 6 && W.time - W.raceStart > 8)));
   const st = W.stopped || [];
   const yellowAhead = c => st.some(o => { if (o === c) return false; const d = fwdDist(T, c.s, o.s); return d > 0.5 && d < 320; });
   if (W.tick % 30 === 0) for (const c of W.cars) if (c.ai && !c.retired) c.yellow = yellowAhead(c);
   for (const P of W.players) {
     if (P.retired || P.finished || P.pitState) { P.flagState = ''; continue; }
-    let f = W.sc && W.sc.state !== 'gone' ? 'sc' : W.vsc ? 'vsc' : yellowAhead(P) ? 'yellow' : '';
+    let f = W.sc && W.sc.state !== 'gone' ? 'sc' : W.vsc ? 'vsc' : P.boFlag ? 'bo' : yellowAhead(P) ? 'yellow' : '';
     if (!f) for (const o of W.cars) {
       if (o === P || o.retired || o.pitState || o.finished) continue;
       if (o.prog - P.prog > L * 0.5 && fwdDist(T, o.s, P.s) < Math.max(25, o.v * 1.0)) { f = 'blue'; break; }
@@ -295,7 +301,7 @@ function recordFlashback(W) {
   (W.fb || (W.fb = [])).push(snap); if (W.fb.length > 48) W.fb.shift();
 }
 function flashback(W, secs) {
-  if (W.role !== 'solo' || !W.fb || !W.fb.length || W.session.state === 'finished') return 0;
+  if (W.role !== 'solo' || !W.fb || !W.fb.length || W.session.state === 'finished' || W.session.state === 'red' || W.redFlag) return 0;
   let k = W.fb.length - 1; while (k > 0 && W.fb[k].time > W.time - secs) k--;
   const S = W.fb[k]; if (!S || W.time - S.time < 0.5) return 0;
   const back = W.time - S.time;
@@ -381,7 +387,7 @@ function deployVSC(W, why) {
   const S = W.session; if (W.role === 'guest' || S.type !== 'race' || S.state !== 'race' || W.flag) return;
   if (W.vsc) { W.vsc.t = Math.max(W.vsc.t, 18); return; }
   W.vsc = { t: rand(26, 38), ending: false }; W.vscCount = (W.vscCount || 0) + 1;
-  for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; }
+  for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; P.vscDelta = 1.0; P.vscNeg = 0; }
   W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> ${why}`);
 }
 function stepVSC(W, h) {
@@ -389,14 +395,16 @@ function stepVSC(W, h) {
   const V = W.vsc; V.t -= h;
   if (!V.ending && V.t < 6) { V.ending = true; W.onMessage && W.onMessage(null, '<b>VSC ENDING</b>'); }
   if (V.t <= 0) { W.vsc = null; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
+  // As on a real steering wheel: a delta time against the FIA reference. Positive = slower than the minimum time (fine);
+  // negative = too fast. Running negative for more than ~2 s in total brings a warning, then a 5 s penalty.
   for (const P of W.players) {
     if (P.pitState || P.retired || P.finished) continue;
     const ref = vscSpeed(W, trackIdx(W.T, P.s));
-    P.vscOver = P.v > ref * 1.1 + 2 ? (P.vscOver || 0) + h : Math.max(0, (P.vscOver || 0) - h * 0.5);
-    if (P.vscOver > 1.5) {
-      P.vscOver = 0; P.vscWarn = (P.vscWarn || 0) + 1;
-      if (P.vscWarn >= 2) { P.vscOver = -4; givePenalty(W, P, 5, 'exceeding the VSC delta'); }
-      else W.onMessage && W.onMessage(P, 'VSC — too fast! Slow to the delta (final warning)');
+    P.vscDelta = clamp((P.vscDelta ?? 1) + h * (1 - P.v / ref), -5, 6);
+    if (P.vscDelta < 0) {
+      P.vscNeg = (P.vscNeg || 0) + h;
+      if (P.vscNeg > 1.2 && !P.vscWarn) { P.vscWarn = 1; W.onMessage && W.onMessage(P, 'VSC DELTA NEGATIVE — slow down (warning)'); }
+      if (P.vscNeg > 3 && P.vscWarn === 1) { P.vscWarn = 2; givePenalty(W, P, 5, 'exceeding the VSC delta'); }
     }
   }
 }
@@ -418,11 +426,19 @@ function stepLocalPlayer(W, P, h, input, racing) {
     P.wrongT = he < -0.35 && P.v > 2 ? (P.wrongT || 0) + h : 0;
     if (P.wrongT > 0.8 && W.time - (P.wrongMsgT ?? -9) > 3) { P.wrongMsgT = W.time; W.onMessage(P, 'WRONG WAY — turn the car around'); }
   }
-  const T = W.T, prevS = P.s;
+  const T = W.T, prevS = P.s, SS = W.session, form = SS.state === 'formation', red = SS.state === 'red';
   if (P.retired) return;
   if (P.pitState) { pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); }
-  else if (!racing) {                                     // on the grid: brakes held, engine revs
+  else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
+  } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field
+    if (!P.form) P.form = { dist: P.formDist || 0, delay: P.formDist ? 0 : 0.8 + (P.gridPos - 1) * 0.42, parked: false, stuck: 0 };
+    aiFormationStep(P, h, W); P.formDist = P.form.dist; P.formParking = false;
+    if (P.form.parked) { P.placeAt(T, P.formSlotS, P.startD, 0); P.formParked = true; } else P.placeAt(T, P.s, P.d, P.v);
+    P.gear = P.v < 1 ? 1 : clamp(Math.ceil(P.v / 9), 1, 5);
+    for (let k = 0; k < 4; k++) P.tyreT[k] += (COMPOUNDS[P.compound].opt - 22 - P.tyreT[k]) * h / 70;   // weaving and bursts of throttle put heat in the tyres
+  } else if (form && P.formParking) {
+    formationPark(W, P, h);
   } else {
     const auto = W.autopilot && P === W.players[0] || P.autopilot;
     const raw = auto ? autopilot(P, T, W) : input;
@@ -432,6 +448,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     P.wearScale = W.wearScale;
     for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); playerWalls(W, P); }
     if (input.ot) activateOvertake(P);
+    if (form) formationPlayer(W, P, prevS);
     if (W.session.type === 'race' && W.session.state === 'race') {   // a car stopped on track for a while -> VSC
       P.stopT = P.v < 3 ? (P.stopT || 0) + h : 0;
       if (P.stopT > 4) { P.stopT = -30; deployVSC(W, 'Car stopped on track'); }
@@ -440,14 +457,14 @@ function stepLocalPlayer(W, P, h, input, racing) {
       P.stuckT = P.v < 2 ? (P.stuckT || 0) + h : 0;
       if (P.stuckT > 2.5) { P.stuckT = 0; P.placeAt(T, P.s, T.lineD[trackIdx(T, P.s)], 6); }
     }
-    {                                                          // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
+    if (!form && !red) {                                       // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
       const rel = T.pit.rel(trackIdx(T, P.s));
       if (!P.pitRequest && rel < T.pit.ramp && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
     }
     if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * 1.25) {   // practice/quali: called in to refuel
       P.lowFuelCall = true; if (!P.pitRequest) P.pitRequest = P.compound; W.onMessage && W.onMessage(P, 'BOX THIS LAP — fuel low, refuel in the garage');
     }
-    if (P.pitRequest) {
+    if (P.pitRequest && !form && !red) {
       const f = fwdDist(T, prevS, T.pit.sEntry);
       const rel = T.pit.rel(trackIdx(T, P.s));
       if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.ramp * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
@@ -456,7 +473,9 @@ function stepLocalPlayer(W, P, h, input, racing) {
       }
     }
     const pr = T.pit.rel(trackIdx(T, P.s)), pitCorridor = P.d * T.pit.sign > 0 && (pr < T.pit.ramp + 20 || (pr > T.pit.len - T.pit.ramp - 20 && pr < T.pit.len + 30) || (P.pitRequest && fwdDist(T, P.s, T.pit.sEntry) < 150));
-    if (P.offTrack && !P.wasOff && P.v > 12 && !pitCorridor) trackLimitOffence(W, P);   // crossing the line into/out of the pit lane is not a track-limits offence
+    if (W.session.type === 'race' && W.session.state === 'race' && !P.finished) blackOrangeFlag(W, P, prevS);
+    if (P.offTrack) P.lastOffT = W.time;
+    if (P.offTrack && !P.wasOff && P.v > 12 && !pitCorridor && !form && !red) trackLimitOffence(W, P);   // crossing the line into/out of the pit lane is not a track-limits offence
     P.wasOff = P.offTrack;
     if (P.fuel <= 0 && P.v < 1) { P.stall = (P.stall || 0) + h; if (P.stall > 4) { P.retired = true; W.onMessage && W.onMessage(P, 'OUT OF FUEL — retired'); } }
   }
@@ -477,23 +496,33 @@ function worldStep(W, h, inputs) {
   for (const c of W.cars) c.savePose();
   if (W.net) W.net.preStep(W, h);
   if (S.type === 'race' && !guest) {
-    if (S.state === 'grid') { S.t -= h; if (S.t <= 0) { S.state = 'lights'; S.lights = 0; S.t = 0.9; } }
+    if (S.state === 'preform') { S.t -= h; if (S.t <= 0) { S.state = 'formation'; S.formT = 0; W.onMessage && W.onMessage(null, '<b>FORMATION LAP</b> — follow the car ahead, no overtaking, then line up in your grid slot'); } }
+    else if (S.state === 'formation') { S.formT += h; stepFormationEnd(W, h); }
+    else if (S.state === 'red') stepRedFlag(W, h);
+    else if (S.state === 'grid') {
+      S.t -= h;
+      if (S.blue && !S.blueSaid && S.t < 5.5) { S.blueSaid = true; W.onMessage && W.onMessage(null, 'GRID PANELS FLASH BLUE — the start is 5 seconds away'); }
+      if (S.t <= 0) { S.state = 'lights'; S.lights = 0; S.t = 0.9; S.blue = false; S.blueSaid = false; }
+    }
     else if (S.state === 'lights') {
       S.t -= h;
       if (S.t <= 0) {
         if (S.lights < 5) { S.lights++; S.t = S.lights === 5 ? rand(0.5, 2.4) : 1.0; W.onLight && W.onLight(S.lights); }
         else {
-          S.state = 'race'; S.lights = 0; W.raceStart = W.time; W.onMessage && W.onMessage(null, 'LIGHTS OUT — GO!');
+          S.state = 'race'; S.lights = 0; if (!W.restart) W.raceStart = W.time; W.restart = false; W.onMessage && W.onMessage(null, W.redCount ? 'LIGHTS OUT — the race is back on!' : 'LIGHTS OUT — GO!');
           for (const c of W.cars) if (c.ai) { c.react = rand(0.15, 0.30); c.launch = rand(0.92, 1.0); }
         }
       }
     }
   }
   const racing = S.type !== 'race' || S.state === 'race' || S.state === 'finished';
+  const rolling = S.state === 'formation' || S.state === 'red';            // cars move, but no timing / racing rules
   W.players.forEach((P, k) => stepLocalPlayer(W, P, h, inputs[k] || inputs[0], racing));
   // ---------------- AI (authoritative side only) ----------------
   for (const c of W.cars) {
     if (!c.ai || c.retired) continue;
+    if (S.state === 'formation') { aiFormationStep(c, h, W); trackPose(c, T, h); continue; }
+    if (S.state === 'red') { aiStep(c, h, W); trackPose(c, T, h); continue; }
     if (!racing) { trackPose(c, T, 0); continue; }
     const prevS = c.s;
     if ((W.tick + c.idx) % 3 === 0) aiTraffic(c, W, h * 3);
@@ -504,10 +533,11 @@ function worldStep(W, h, inputs) {
     trackPose(c, T, h);
   }
   if (W.tick % 6 === 0) computeWake(W);
-  if (racing && S.type === 'race') { stepFailures(W, h); stepVSC(W, h); stepSC(W, h); stepFlags(W, h); }
+  if (racing && S.type === 'race') { stepFailures(W, h); stepVSC(W, h); stepSC(W, h); stepFlags(W, h); if (S.state === 'race') stepPassRules(W, h); }
+  else if (S.type === 'race' && rolling) stepFlags(W, h);
   if (W.sc) W.scCar = Object.assign(W.scCar || { ai: false, brk: 0, brkLight: 0, isSC: true }, { s: W.sc.s, d: W.sc.d, v: W.sc.v, gone: W.sc.state === 'gone' }); else W.scCar = null;
   if (racing) stepWeather(W, h);
-  if (racing && S.type === 'race') { if (!guest) resolveAICollisions(W); playerCarCollisions(W); }
+  if ((racing || rolling) && S.type === 'race') { if (!guest) resolveAICollisions(W); playerCarCollisions(W); }
   if (W.tick % 12 === 0) { if (guest) { W.order = W.cars.slice().sort((a, b) => (a.pos || 99) - (b.pos || 99)); } else computeOrder(W); }
   if (W.net) W.net.postStep(W, h);
   // ---------------- session end ----------------
@@ -561,5 +591,176 @@ function qualiClassification(W) {
   rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.time - best; });
   return rows;
 }
-// Red flags: decided by race control (filled in with the race procedures)
-function redFlagCheck(W, why) { return false; }
+
+// ---------------- Formation lap ----------------
+// The field leaves the grid in order behind the pole-sitter, at a steady pace (weaving on the straights to warm the
+// tyres), no overtaking, and each car stops in its own grid slot. When everyone is lined up the grid panels flash blue
+// (the 2026 pre-start warning) and the five red lights come on.
+function aiFormationStep(car, dt, W) {
+  const T = W.T, L = T.L, i = trackIdx(T, car.s);
+  const F = car.form || (car.form = { dist: 0, delay: 0.8 + (car.gridPos - 1) * 0.42, parked: false, stuck: 0 });
+  car.lockup = 0; car.spinOut = null; car.failing = null;
+  if (F.parked) { car.v = 0; car.thr = 0; car.brk = 1; car.brkLight = 1; car.rpm = 7000; return; }
+  if (F.delay > 0) { F.delay -= dt; car.v = 0; car.rpm = 6500; return; }
+  const toSlot = fwdDist(T, car.s, car.formSlotS), approach = F.dist > L * 0.55 && toSlot < 400;
+  const mu0 = car.muEff ? car.muEff() : TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[car.compound] || COMPOUNDS.M);
+  const plan = aiSpeedPlan(T, car.s, car.v, mu0 * (T.grip || 1) * 0.75, car.spec, car.mass, car.late || 0, car.pcache || (car.pcache = {}));
+  let vCap = Math.min(plan.vHere * 0.72, 50), passBy = null;
+  for (const o of W.cars) {                                       // keep station on the car ahead (no overtaking)
+    if (o === car || o.retired || o.pitState) continue;
+    const gap = fwdDist(T, car.s, o.s); if (gap > 90 || Math.abs(o.d - car.d) > 2.4) continue;
+    const oParked = o.ai ? o.form && o.form.parked : o.formParked;
+    if (approach && oParked && gap > toSlot) continue;            // a car already in a slot beyond ours is not in the way
+    // a car that started behind us, or one that is crawling / stalled, may be passed to get back into grid order
+    const onLap = F.dist > 60;                                   // queueing to pull away from the grid is not being held up
+    if (!oParked && !approach && onLap && ((o.gridPos > car.gridPos && o.v < car.v + 1) || (o.v < 2 && F.stuck > 4))) { if (gap < 45 && (!passBy || gap < passBy.gap)) passBy = { o, gap }; continue; }
+    const room = gap - (approach ? 7 : 22);                    // never faster than the speed it can still stop from behind the car ahead
+    vCap = Math.min(vCap, room >= 0 ? Math.sqrt(o.v * o.v + 2 * 8 * room) : Math.max(0, o.v + room * 0.5));
+  }
+  if (approach) vCap = Math.min(vCap, Math.sqrt(2 * 4.5 * Math.max(0, toSlot - 0.15)));
+  const a = car.v < vCap ? Math.min(4.5, (vCap - car.v) * 2) : Math.max(-14, (vCap - car.v) * 4);
+  car.v = Math.max(0, car.v + a * dt); car.thr = a > 0.2 ? 0.45 : 0; car.brk = a < -2 ? 0.7 : 0; car.brkLight = car.brk > 0.3 ? 1 : 0;
+  F.stuck = car.v < 0.4 && F.dist > 60 ? F.stuck + dt : approach && car.v < 0.4 ? F.stuck + dt : 0;
+  let want = T.lineD[i];
+  if (!approach && Math.abs(T.lk[i]) < 1 / 400 && car.v > 15) want += Math.sin(W.time * 1.7 + car.idx * 1.3) * 2.2;   // weaving: heat in the tyres
+  if (passBy) { const o = passBy.o, room = (T.wl[i] - o.d) > (o.d + T.wr[i]) ? 1 : -1; want = o.d + room * 3.4; if (Math.abs(car.d - o.d) < 2.6 && passBy.gap < 9) vCap = Math.min(vCap, Math.max(o.v, 4)); }
+  if (approach || F.dist < 40) want = car.startD;              // the field leaves the grid in its two columns
+  want = clamp(want, -T.wr[i] + 1.2, T.wl[i] - 1.2);
+  for (const o of W.cars) {                                       // never move across into a car alongside: fall into line when there is room
+    if (o === car || o.retired || o.pitState) continue;
+    const g = fwdDist(T, car.s, o.s), along = g > L / 2 ? g - L : g, side = Math.sign(want - car.d);
+    if (!side || Math.abs(along) > 7.5) continue;
+    const rel = (o.d - car.d) * side; if (rel > 0 && rel < Math.abs(want - car.d) + 2.4) want = car.d + side * Math.max(0, rel - 2.4);
+  }
+  const maxLat = Math.min(2.5, 0.2 + 0.15 * car.v);
+  car.latV = clamp((want - car.d) * 1.2, -maxLat, maxLat); car.d += car.latV * dt;
+  const ds = car.v * dt; car.s = (car.s + ds) % L; F.dist += ds;
+  if (approach && (toSlot < 0.35 || toSlot > L - 20 || (F.stuck > 3 && toSlot < 150))) {   // in the slot (or nudged into it if something blocks the way)
+    car.s = car.formSlotS; car.d = car.startD; car.dTarget = car.startD; car.v = 0; car.latV = 0; F.parked = true;
+  }
+  const c = COMPOUNDS[car.compound]; if (car.ai) for (let k = 0; k < 4; k++) car.tyreT[k] += (c.opt - 18 - car.tyreT[k]) * dt / 60;
+  car.rpm = 6500 + car.v * 70;
+}
+function formationPlayer(W, P, prevS) {
+  const T = W.T, L = T.L, mv = fwdDist(T, prevS, P.s);
+  if (mv < 60) P.formDist = (P.formDist || 0) + mv;
+  const toSlot = fwdDist(T, P.s, P.formSlotS);
+  if (!P.formParking && !P.formParked && P.formDist > L * 0.55 && toSlot < 140) { P.formParking = true; W.onMessage && W.onMessage(P, `Lining up on the grid — slot P${P.gridPos}`); }
+}
+function formationPark(W, P, h) {                              // the last 140 m: the car is guided into its grid slot
+  const T = W.T, toSlot = fwdDist(T, P.s, P.formSlotS), passed = toSlot > T.L - 40;
+  let vT = passed ? 0 : Math.min(Math.max(P.v, 7), Math.sqrt(2 * 5 * Math.max(0, toSlot - 0.2))), blocked = false;
+  for (const o of W.cars) {                                    // never drive into a car that is in the way
+    if (o === P || o.retired || o.pitState) continue;
+    const gap = fwdDist(T, P.s, o.s); if (gap > 70 || gap >= toSlot + 3 || Math.abs(o.d - P.d) > 2.4) continue;
+    vT = Math.min(vT, Math.sqrt(2 * 6 * Math.max(0, gap - 7))); if (gap < 9.5) blocked = true;
+  }
+  P.formBlock = blocked && P.v < 1 ? (P.formBlock || 0) + h : 0;
+  const v = Math.max(0, P.v + clamp(vT - P.v, -10 * h, 4 * h)), ds = passed ? 0 : Math.min(v * h, toSlot);
+  if (passed || toSlot < 0.35 || (v < 0.05 && toSlot < 2) || P.formBlock > 2) { P.placeAt(T, P.formSlotS, P.startD, 0); P.formParked = true; P.formParking = false; P.gear = 1; return; }
+  P.placeAt(T, P.s + ds, P.d + clamp(P.startD - P.d, -1.6 * h, 1.6 * h), v);
+  P.rpm = 6000 + v * 90;
+}
+function stepFormationEnd(W, h) {
+  const T = W.T, cars = W.cars.filter(c => !c.retired);
+  if (W.session.formT > T.L / 18 + 90) for (const c of cars) {   // never let a formation lap hang: anyone still out is put in their slot
+    if (c.ai && !(c.form && c.form.parked)) { c.s = c.formSlotS; c.d = c.startD; c.dTarget = c.startD; c.v = 0; c.latV = 0; c.form = Object.assign(c.form || {}, { parked: true }); trackPose(c, T, 0); }
+    if (c.local && !c.formParked) { c.pitState = 0; c.placeAt(T, c.formSlotS, c.startD, 0); c.formParked = true; c.formParking = false; }
+  }
+  const aiDone = cars.every(c => !c.ai || (c.form && c.form.parked)), done = aiDone && cars.every(c => !c.local || c.formParked);
+  if (!done) {
+    if (aiDone) {                                             // a driver still out on the lap long after the field lined up is put on the grid
+      W.formWait = (W.formWait || 0) + h;
+      if (W.formWait > 40) for (const P of W.players) if (!P.formParked && !P.retired) { P.pitState = 0; P.placeAt(T, P.formSlotS, P.startD, 0); P.formParked = true; P.formParking = false; W.onMessage && W.onMessage(P, 'Car placed on its grid slot'); }
+    }
+    return;
+  }
+  for (const c of cars) {                                     // everybody is on the grid: the race starts from here
+    c.lap = -1; c.cp = 2; c.timing = false; c.prog = c.s - T.L; c.lastMark = -1; if (c.markT) c.markT.fill(0);
+    c.v = 0; if (c.local) { c.vx = c.vy = c.r = 0; c.wrongT = 0; } c.form = null; c.formParked = false;
+  }
+  for (const P of W.players) P.flagState = '';
+  W.session.state = 'grid'; W.session.t = 6.5; W.session.blue = true; W.session.blueSaid = false;
+}
+
+// ---------------- Black and orange flag: a car with loose bodywork must pit for repairs ----------------
+function blackOrangeFlag(W, P, prevS) {
+  const T = W.T, w = P.wingD, hang = !!w && ((w[0] >= 0.3 && w[0] < 0.7) || (w[1] >= 0.3 && w[1] < 0.7));
+  if (P.pitState) return;
+  if (hang && !P.boFlag) { P.boFlag = { t: W.time, miss: 0 }; if (!P.pitRequest) P.pitRequest = P.compound; P.pitWing = true; W.onMessage && W.onMessage(P, 'BLACK & ORANGE FLAG — loose bodywork: box this lap for a new front wing'); }
+  if (!hang && P.boFlag) { P.boFlag = null; return; }          // the loose piece has gone: nothing left hanging off
+  if (!P.boFlag) return;
+  const f = fwdDist(T, prevS, T.pit.sEntry), mv = fwdDist(T, prevS, P.s);
+  if (f > 0 && f <= mv && mv < 60) {                          // drove past the pit entry
+    P.boFlag.miss++;
+    if (P.boFlag.miss === 1) { W.onMessage && W.onMessage(P, 'BLACK & ORANGE FLAG — pit NEXT lap or you will be disqualified'); if (!P.pitRequest) P.pitRequest = P.compound; }
+    else { P.retired = true; P.dsq = true; P.vx = P.vy = P.r = 0; W.onMessage && W.onMessage(P, 'BLACK FLAG — disqualified for ignoring the black & orange flag'); }
+  }
+}
+
+// ---------------- Overtaking rules: leaving the track to gain a place, passing under yellow ----------------
+// As in a real race the driver is told to hand the place back; if it isn't given back within 10 s, 5 s penalty.
+function stepPassRules(W, h) {
+  if (W.sc && W.sc.state !== 'gone') return;                  // the Safety Car has its own rule
+  for (const P of W.players) {
+    if (P.retired || P.finished || P.pitState) { P.passWatch = null; P.owed = null; continue; }
+    if (P.owed) {
+      const o = W.cars.find(c => c.idx === P.owed.idx);
+      if (!o || o.retired || o.pitState || o.finished) P.owed = null;
+      else if (o.prog > P.prog) { P.owed = null; W.onMessage && W.onMessage(P, 'Place given back — no further action'); }
+      else if (W.time - P.owed.t > 10) { givePenalty(W, P, 5, P.owed.why); P.owed = null; }
+    }
+    if (W.tick % 4) continue;
+    const near = new Set();
+    for (const o of W.cars) { if (o === P || o.retired || o.pitState || o.finished) continue; const dp = o.prog - P.prog; if (dp > 0 && dp < 120) near.add(o.idx); }
+    if (P.passWatch && !P.owed) for (const idx of P.passWatch) {
+      if (near.has(idx)) continue;
+      const o = W.cars.find(c => c.idx === idx); if (!o || o.retired || o.pitState || o.finished || o.prog > P.prog || P.prog - o.prog > 60) continue;
+      if (o.spinOut || o.failing || o.puncture || o.v < P.v * 0.55) continue;   // passing a stricken car is fair
+      const off = W.time - (P.lastOffT ?? -99) < 1.2, why = off ? 'leaving the track and gaining an advantage' : P.flagState === 'yellow' ? 'overtaking under yellow flags' : null;
+      if (!why) continue;
+      P.owed = { idx, t: W.time, why, code: o.driver.code };
+      W.onMessage && W.onMessage(P, `${off ? 'You gained a place off the track' : 'Overtake under YELLOW'} — give the place back to ${o.driver.code}`);
+      break;
+    }
+    P.passWatch = near;
+  }
+}
+
+// ---------------- Red flag ----------------
+// A big accident (or several at once) stops the race: everyone slows and returns to the pit lane, teams may change
+// tyres and repair damage, and the race resumes with a standing start from the grid in the running order.
+function redFlagCheck(W, why) {
+  const S = W.session;
+  if (W.role !== 'solo' || S.type !== 'race' || S.state !== 'race' || W.flag || (W.redCount || 0) >= 1) return false;
+  const lead = (W.order || W.cars).find(c => !c.retired); if (!lead || S.laps - lead.lap <= 2) return false;
+  W.redCount = (W.redCount || 0) + 1; W.vsc = null; W.sc = null; W.scCar = null;
+  W.redFlag = { t: 0, why };
+  S.state = 'red';
+  W.onMessage && W.onMessage(null, `<b>RED FLAG</b> — race suspended · ${why}`);
+  return true;
+}
+function stepRedFlag(W, h) {
+  const R = W.redFlag; if (!R) return; R.t += h;
+  if (R.t < 7) return;
+  const T = W.T, L = T.L, S = W.session;
+  for (const c of W.cars) if (c.failing) { c.failing = null; c.retired = true; c.brokenDown = false; }
+  const order = (W.order || W.cars).filter(c => !c.retired), n = Math.max(0, order.length ? order[0].lap : 0);
+  order.forEach((car, k) => {
+    const s = (L - 12 - k * 8) % L, i = trackIdx(T, s), side = k % 2 === 0 ? 1 : -1, d = clamp(T.lineD[i] * 0.3 + side * 2.3, -T.wr[i] + 1.3, T.wl[i] - 1.3);
+    car.pitState = 0; car.wantPit = false; car.onPitExit = null; car.spinOut = null; car.spinYaw = 0; car.react = 0; car.passSide = 0; car.passTarget = null; car.follow = false; car.yellow = false;
+    car.lap = n - 1; car.cp = 2; car.timing = false; car.prog = (n - 1) * L + s; car.lastMark = -1; if (car.markT) car.markT.fill(0);   // lapped cars rejoin the lead lap
+    car.wingD = [0, 0]; car.floorDmg = 0; car.flat = null; car.puncture = false; car.boFlag = null; car.owed = null; car.scOwed = null;
+    if (car.susp && !car.susp.broken) { car.susp = null; car.suspPull = 0; }
+    updateDamage(car);
+    car.fitTyres(car.ai ? aiNextCompound(car, W) : (car.pitRequest || car.compound)); car.pitRequest = null; car.nextCompound = null;
+    car.gridPos = k + 1; car.startD = d; car.formSlotS = s;
+    if (car.local) { car.placeAt(T, s, d, 0); car.gear = 1; } else { car.s = s; car.d = d; car.dTarget = d; car.v = 0; car.latV = 0; trackPose(car, T, 0); }
+    car.savePose && car.savePose();
+  });
+  W.redFlag = null; W.restart = true; W.fb && (W.fb.length = 0);
+  for (const P of W.players) P.flagState = '';
+  S.state = 'grid'; S.t = 7; S.blue = true; S.blueSaid = false; S.lights = 0;
+  W.camCut = true;
+  W.onMessage && W.onMessage(null, 'Cars in the pit lane — new tyres and repairs allowed · <b>STANDING RESTART</b> from the grid');
+}

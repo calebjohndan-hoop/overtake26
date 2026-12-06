@@ -32,7 +32,7 @@ function seasonApply(W, rows) {
     if (top.length < 3) top.push(r.car.local ? SETTINGS.name : r.car.driver.name);
   }
   const me = rows.find(r => r.car.local);
-  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.retired ? 'DNF' : me.pos) : '-', pts: me ? me.points || 0 : 0 });
+  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.retired ? (me.car.dsq ? 'DSQ' : 'DNF') : me.pos) : '-', pts: me ? me.points || 0 : 0 });
   s.round = Math.min(CALENDAR.length, s.round + 1); seasonSave(s);
   return s;
 }
@@ -140,7 +140,7 @@ function startSession(type, over, isNet) {
         await photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000); $('loading').textContent = 'Building circuit'; }
       const def = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track);
       const cfg = Object.assign({ trackDef: def, type, playerTeam: SETTINGS.team, playerName: SETTINGS.name, playerCode: SETTINGS.code, difficulty: SETTINGS.difficulty,
-        laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on' }, over || {});
+        laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on', formation: !isNet && type === 'race' && (SETTINGS.formation || 'on') === 'on' }, over || {});
       cfg.trackDef = def; cfg.compiled = getTrack(def);
       if (cfg.onlyHumans && cfg.grid) cfg.onlyGrid = true;
       const W = createWorld(cfg);
@@ -267,9 +267,9 @@ function showRaceResults() {
   const season = 'season' in W.res0 ? W.res0.season : (W.res0.season = STATE.season && !W.net && W.players.length === 1 ? seasonApply(W, rows) : null);   // points are added once, however often this screen opens
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
-  const fmtR = r => r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
+  const fmtR = r => r.car.retired ? (r.car.dsq ? 'DSQ' : 'DNF') : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
-      ${me ? `<div class="you">${me.car.retired ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
+      ${me ? `<div class="you">${me.car.retired ? (me.car.dsq ? 'DSQ' : 'DNF') : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
     <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
     ${W.needTwo && W.players[0].used.size < 2 && !W.players[0].retired ? '<p class="warn">You did not use two different dry compounds — a disqualification under the real rules.</p>' : ''}
@@ -352,7 +352,7 @@ function pageHTML(p) {
         <div><b class="num">${(def.lengthM / 1000).toFixed(3)}</b><span>km lap</span></div><div><b class="num">${def.laps}</b><span>race laps</span></div><div><b class="num">${pb ? fmtTime(pb) : '—'}</b><span>your best</span></div></div></div>
       <div class="sec"><label>Weather</label>${Object.entries(WEATHER).map(([k, w]) => chip('weather', k, w.label, SETTINGS.weather || 'clear')).join('')}${WEATHER[SETTINGS.weather] && WEATHER[SETTINGS.weather].wet ? '<span class="hint">Wet track: slicks are auto-swapped for the right wet tyre</span>' : ''}</div>
       ${MENU.raceMode !== 'tt' ? `<div class="sec"><label>Race length · ${laps} laps</label>${['3', '5', '10', '25%', '50%', '100%'].map(v => chip('length', v, v.endsWith('%') ? v : v + ' laps', SETTINGS.length)).join('')}</div>
-      <div class="sec row"><div><label>AI difficulty</label>${['Easy', 'Medium', 'Hard', 'Expert'].map((n, i) => chip('difficulty', i, n, SETTINGS.difficulty)).join('')}</div><div><label>Tyre wear</label>${chip('wear', 'scaled', 'Scaled', SETTINGS.wear)}${chip('wear', 'real', 'Realistic', SETTINGS.wear)}</div><div><label>Damage</label>${chip('damage', 'on', 'On', SETTINGS.damage || 'on')}${chip('damage', 'off', 'Off', SETTINGS.damage || 'on')}</div></div>
+      <div class="sec row"><div><label>AI difficulty</label>${['Easy', 'Medium', 'Hard', 'Expert'].map((n, i) => chip('difficulty', i, n, SETTINGS.difficulty)).join('')}</div><div><label>Tyre wear</label>${chip('wear', 'scaled', 'Scaled', SETTINGS.wear)}${chip('wear', 'real', 'Realistic', SETTINGS.wear)}</div><div><label>Damage</label>${chip('damage', 'on', 'On', SETTINGS.damage || 'on')}${chip('damage', 'off', 'Off', SETTINGS.damage || 'on')}</div><div><label>Formation lap</label>${chip('formation', 'on', 'On', SETTINGS.formation || 'on')}${chip('formation', 'off', 'Off', SETTINGS.formation || 'on')}</div></div>
       <div class="sec row"><div><label>Starting tyre</label>${['S', 'M', 'H', 'I', 'W'].map(c => chip('startCompound', c, `<i class="tdot" style="--tc:${COMPOUNDS[c].color}"></i>${COMPOUNDS[c].name}`, SETTINGS.startCompound)).join('')}</div><div><label>Fuel</label>${chip('fuel', 'lean', 'Lean', SETTINGS.fuel)}${chip('fuel', 'std', 'Standard', SETTINGS.fuel)}${chip('fuel', 'safe', 'Safe', SETTINGS.fuel)}</div></div>
       ${MENU.raceMode === 'quick' ? `<div class="sec"><label>Grid slot</label>${chip('startPos', 0, 'By pace', SETTINGS.startPos)}${[1, 5, 10, 15, 22].map(p => chip('startPos', p, 'P' + p, SETTINGS.startPos)).join('')}</div>` : ''}` :
       `<div class="sec"><label>Tyre</label>${['S', 'M', 'H', 'I', 'W'].map(c => chip('startCompound', c, `<i class="tdot" style="--tc:${COMPOUNDS[c].color}"></i>${COMPOUNDS[c].name}`, SETTINGS.startCompound)).join('')}</div>`}

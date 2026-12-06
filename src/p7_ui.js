@@ -578,7 +578,7 @@ class PlayerHUD {
       <div class="pitcall hidden"></div>
       <div class="pitboard hidden"><div class="pb-h">PIT STOP PLAN<small>P tyre · O wing</small></div><div class="pb-t"></div><div class="pb-w"></div><div class="pb-s"></div></div>
       <div class="flagp hidden"><i></i><b></b></div>
-      <div class="coach hidden"><small>RACING LINE</small><b class="cw">PUSH</b><span class="ct"><small>TARGET</small><b class="cs num">--</b></span></div>
+      <div class="coach hidden"><small class="ck">BRAKING GUIDE</small><b class="cw">FLAT OUT</b><span class="ct"><small class="ctl">NEXT CORNER</small><b class="cs num">--</b></span></div>
       <div class="cluster">
         <svg class="dial" viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="86"/><circle class="rpm" cx="100" cy="100" r="86"/><circle class="ers-trk" cx="100" cy="100" r="72"/><circle class="ers" cx="100" cy="100" r="72"/></svg>
         <div class="dial-in"><div class="gear num">N</div><div class="spd num">0</div><div class="u">KM/H</div></div>
@@ -588,7 +588,7 @@ class PlayerHUD {
       </div>
       <div class="status">
         <div class="car"><div class="ty ty0"></div><div class="ty ty1"></div><div class="ty ty2"></div><div class="ty ty3"></div><div class="cmp">M</div><div class="chassis"></div></div>
-        <div class="kv"><span>FUEL</span><b class="fuel num">--</b></div><div class="kv"><span class="fdl">TARGET</span><b class="fdelta num">--</b></div>
+        <div class="kv"><span>FUEL</span><b class="fuel num">--</b></div><div class="kv"><span class="fdl">TO FINISH</span><b class="fdelta num">--</b></div>
         <div class="kv"><span>BRAKES</span><b class="brk num">--</b></div><div class="kv"><span>BIAS</span><b class="bbv num">--</b></div><div class="kv"><span>AIDS</span><b class="aids">--</b></div>
       </div>`;
     $('hud').appendChild(r);
@@ -596,7 +596,7 @@ class PlayerHUD {
     this.e = { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), laps: q('.laps'), sess: q('.sess'), valid: q('.valid'), cur: q('.cur'), delta: q('.delta'), last: q('.last'), best: q('.best'), secs: [...r.querySelectorAll('.secs i')],
       pen: q('.tc-head .pen'), ahead: q('.ahead b'), behind: q('.behind b'), acode: q('.acode'), bcode: q('.bcode'), battle: q('.battle'), msgs: q('.msgs'), pit: q('.pitcall'), pb: q('.pitboard'), pbt: q('.pb-t'), pbw: q('.pb-w'), pbs: q('.pb-s'),
       gear: q('.gear'), spd: q('.spd'), rpm: q('.rpm'), ers: q('.ers'), leds: [...r.querySelectorAll('.leds i')], aero: q('.aero'), ot: q('.ot'), ersmode: q('.ersmode'), erstxt: q('.erstxt'), flow: q('.flow'),
-      coach: q('.coach'), cw: q('.cw'), cs: q('.cs'), chassis: q('.chassis'), flagp: q('.flagp'), flagt: q('.flagp b'), bbv: q('.bbv'),
+      coach: q('.coach'), cw: q('.cw'), cs: q('.cs'), ck: q('.ck'), ctl: q('.ctl'), chassis: q('.chassis'), flagp: q('.flagp'), flagt: q('.flagp b'), bbv: q('.bbv'),
       ty: [0, 1, 2, 3].map(i => q('.ty' + i)), cmp: q('.cmp'), fuel: q('.fuel'), fdelta: q('.fdelta'), fdl: q('.fdl'), brk: q('.brk'), aids: q('.aids') };
     for (const v of Object.values(this.e)) (Array.isArray(v) ? v : [v]).forEach(lazyDom);
     this.pbT = 0;
@@ -613,16 +613,29 @@ class PlayerHUD {
   destroy() { this.root.remove(); }
   // Braking coach: next corner's target speed from the racing-line profile, and whether to brake / lift / push now.
   updateCoach(W, P, A) {
-    const e = this.e, prof = W.profile && W.profile.v, T = W.T;
-    if (W.sc && W.sc.state !== 'gone' && !P.pitState && !P.retired) {   // Safety Car: hold position, keep the queue tight
+    const e = this.e, prof = W.profile && W.profile.v, T = W.T, S = W.session;
+    const show = (cls, k, w, l, v) => { e.coach.className = 'coach ' + cls; e.ck.textContent = k; e.cw.textContent = w; e.ctl.textContent = l; e.cs.textContent = v; };
+    if (P.retired || P.finished) { e.coach.classList.add('hidden'); this.coachSt = undefined; return; }
+    if (S.type === 'race' && S.state === 'formation' && !P.pitState) {   // formation lap: where the grid slot is
+      const toSlot = fwdDist(T, P.s, P.formSlotS), near = (P.formDist || 0) > T.L * 0.55;
+      show('vsc form', 'FORMATION LAP', P.formParked ? 'ON GRID' : 'NO OVERTAKING', near ? 'GRID SLOT P' + P.gridPos : 'YOUR SLOT', near && !P.formParked ? Math.round(toSlot) + ' m' : 'P' + P.gridPos); return;
+    }
+    if (S.type === 'race' && S.state === 'red' && !P.pitState) {      // red flag: slow down, back to the pits
+      const ref = vscSpeed(W, trackIdx(T, P.s)) * 0.8, over = P.v > ref * 1.1 + 2;
+      show('red' + (over ? ' brake' : ''), 'RED FLAG', over ? 'SLOW DOWN' : 'RED FLAG', 'MAX SPEED', Math.round(ref * 3.6)); return;
+    }
+    if (W.sc && W.sc.state !== 'gone' && !P.pitState) {   // Safety Car: hold position, keep the queue tight
       const i = trackIdx(T, P.s), ref = (prof ? prof[i] : P.v) * 0.78;
-      e.coach.classList.remove('hidden'); e.coach.className = 'coach vsc'; e.cw.textContent = P.scOwed ? 'GIVE BACK' : 'SC'; e.cs.textContent = Math.round(ref * 3.6); return;
+      show('vsc', 'SAFETY CAR', P.scOwed ? 'GIVE BACK' : 'NO OVERTAKING', 'MAX SPEED', Math.round(ref * 3.6)); return;
     }
-    if (W.vsc && !P.pitState && !P.retired) {                  // VSC: show the delta speed instead
-      const ref = vscSpeed(W, trackIdx(T, P.s)), over = P.v > ref * 1.1 + 2;
-      e.coach.classList.remove('hidden'); e.coach.className = 'coach vsc' + (over ? ' brake' : ''); e.cw.textContent = over ? 'SLOW' : 'VSC'; e.cs.textContent = Math.round(ref * 3.6); return;
+    if (W.vsc && !P.pitState) {                  // VSC: stay above the minimum time (positive delta), as on a real steering wheel
+      const ref = vscSpeed(W, trackIdx(T, P.s)), dl = P.vscDelta ?? 1, over = dl < 0;
+      show('vsc' + (over ? ' brake' : ''), 'VIRTUAL SC', over ? 'SLOW DOWN' : 'VSC', 'DELTA · ' + Math.round(ref * 3.6) + ' km/h', (dl >= 0 ? '+' : '') + dl.toFixed(1)); return;
     }
-    if (!A.line || !prof || P.pitState || W.session.state === 'grid' || W.session.state === 'lights') { e.coach.classList.add('hidden'); this.coachSt = undefined; return; }
+    if (P.owed && !P.pitState) {                                        // told to give a place back
+      show('lift', 'STEWARDS', 'GIVE BACK', 'LET BY ' + P.owed.code, Math.max(0, 10 - (W.time - P.owed.t)).toFixed(0) + ' s'); return;
+    }
+    if (!A.line || !prof || P.pitState || S.state === 'grid' || S.state === 'lights' || S.state === 'preform') { e.coach.classList.add('hidden'); this.coachSt = undefined; return; }
     const i0 = trackIdx(T, P.s), v = P.v, look = Math.max(160, v * v / 50 + 90), n = Math.ceil(look / T.ds);
     let vmin = 1e9, dmin = 0, best = 'PUSH', urgency = -1e9;
     for (let k = 1; k <= n; k += 2) {
@@ -640,10 +653,8 @@ class PlayerHUD {
     if (rank[best] < rank[this.coachSt]) { if (this.coachDown == null) this.coachDown = now; if (now - this.coachDown >= 0.35) { this.coachSt = best; this.coachDown = null; } } else this.coachDown = null;
     best = this.coachSt;
     const tgt = best === 'PUSH' && vmin > v - 2 ? null : vmin;
-    e.coach.classList.remove('hidden');
-    e.coach.className = 'coach ' + best.toLowerCase();
-    e.cw.textContent = best;
-    e.cs.textContent = tgt ? Math.round(tgt * 3.6) : Math.round(Math.max(v, vmin) * 3.6);
+    const corner = vmin < v * 0.9 || vmin < 70;                         // a real corner in range (not just the end of the look-ahead on a straight)
+    show(best.toLowerCase(), 'BRAKING GUIDE', { PUSH: 'FLAT OUT', LIFT: 'LIFT', BRAKE: 'BRAKE' }[best], best !== 'PUSH' ? 'CORNER km/h' : corner || tgt ? 'NEXT CORNER' : 'STRAIGHT', best === 'PUSH' && !corner && !tgt ? '—' : Math.round((tgt || vmin) * 3.6));
   }
   updatePitBoard(W, P) {
     const e = this.e, S = W.session, T = W.T;
@@ -699,11 +710,12 @@ class PlayerHUD {
     e.chassis.style.background = P.damage > 0.05 ? `linear-gradient(180deg, rgba(255,${Math.round(200 - 160 * P.damage)},40,.85) 0 22%, rgba(255,255,255,.1) 22%)` : '';
     e.cmp.textContent = cmp.id; e.cmp.style.borderColor = cmp.color; e.cmp.style.color = cmp.color;
     e.fuel.textContent = P.fuel.toFixed(1) + ' kg';
-    if (S.type === 'race') { const need = (S.laps - Math.max(0, P.lap) - P.s / T.L) * W.fuelPerLap, d = (P.fuel - need) / W.fuelPerLap; e.fdelta.textContent = (d >= 0 ? '+' : '') + d.toFixed(2) + ' laps'; e.fdelta.className = 'fdelta num ' + (d < 0 ? 'neg' : 'posv'); e.fdl.textContent = 'TARGET'; }
+    if (S.type === 'race') { const need = (S.laps - Math.max(0, P.lap) - P.s / T.L) * W.fuelPerLap, d = (P.fuel - need) / W.fuelPerLap; e.fdelta.textContent = (d >= 0 ? '+' : '') + d.toFixed(2) + ' laps'; e.fdelta.className = 'fdelta num ' + (d < 0 ? 'neg' : 'posv'); e.fdl.textContent = 'TO FINISH'; }
     else { e.fdelta.textContent = (P.fuel / W.fuelPerLap).toFixed(1) + ' laps'; e.fdl.textContent = 'RANGE'; }
     e.bbv.textContent = ((P.bb ?? P.spec.brakeBias) * 100).toFixed(1) + '%';
     {
-      const f = P.flagState || '', txt = { yellow: 'YELLOW FLAG · no overtaking', blue: 'BLUE FLAG · let the leader by', vsc: 'VIRTUAL SAFETY CAR', sc: W.sc && W.sc.state === 'in' ? 'SAFETY CAR IN THIS LAP' : 'SAFETY CAR · no overtaking' }[f];
+      const f = P.flagState || '', txt = { yellow: 'YELLOW FLAG · no overtaking', blue: 'BLUE FLAG · let the leader by', vsc: 'VIRTUAL SAFETY CAR · keep a positive delta', sc: W.sc && W.sc.state === 'in' ? 'SAFETY CAR IN THIS LAP' : 'SAFETY CAR · no overtaking',
+        bo: 'BLACK & ORANGE · box for repairs', red: 'RED FLAG · race suspended', form: 'FORMATION LAP · no overtaking' }[f];
       e.flagp.className = 'flagp ' + (txt ? (f === 'sc' ? 'vsc' : f) : 'hidden'); if (txt) e.flagt.textContent = txt;
     }
     e.brk.textContent = Math.round((P.brakeT[0] + P.brakeT[1]) / 2) + ' / ' + Math.round((P.brakeT[2] + P.brakeT[3]) / 2) + '°';
@@ -713,7 +725,7 @@ class PlayerHUD {
     e.pn.textContent = P.pos ? P.pos : '--'; e.pt.textContent = '/' + tot;
     e.lap.textContent = S.type === 'race' ? clamp(P.lap + 1, 1, S.laps) : Math.max(0, P.lap); e.laps.textContent = S.type === 'race' ? '/' + S.laps : S.type === 'quali' ? '/' + S.maxLaps : '';
     e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : S.type === 'quali' ? 'QUALIFYING' : 'PRACTICE';
-    e.cur.textContent = P.pitState ? (P.pitState === 2 ? `STOP ${Math.max(0, P.pitTimer).toFixed(1)}` : 'PIT LANE') : P.timing ? fmtTime(W.time - P.lapStart) : (S.type === 'race' && S.state !== 'race' ? 'GRID' : 'OUT LAP');
+    e.cur.textContent = P.pitState ? (P.pitState === 2 ? `STOP ${Math.max(0, P.pitTimer).toFixed(1)}` : 'PIT LANE') : S.type === 'race' && S.state === 'red' ? 'RED FLAG' : P.timing ? fmtTime(W.time - P.lapStart) : (S.type === 'race' && S.state !== 'race' ? ({ formation: 'FORMATION LAP', preform: 'GRID', red: 'RED FLAG' }[S.state] || 'GRID') : 'OUT LAP');
     e.valid.textContent = P.lapValid ? '' : 'INVALID'; e.cur.classList.toggle('inv', !P.lapValid);
     if (S.type === 'race' && P.penalty > 0) { e.pen.textContent = `+${P.penalty}s PEN`; e.pen.className = 'pen on'; }
     else if (S.type === 'race' && P.tlWarn > 0) { e.pen.textContent = `TRACK LIMITS ${Math.min(P.tlWarn, REGS.trackLimitWarnings)}/${REGS.trackLimitWarnings}`; e.pen.className = 'pen warnc'; }
@@ -831,7 +843,7 @@ function commUpdate(W, dt) {
   if (!COMM.st || COMM.st.W !== W) COMM.st = { W, intro: false, prev: new Map(), pit: new Map(), lastCheck: 0, lastPass: -99, leadLap: 0, finalCalled: false, finishSaid: false, gapLap: 0, best: undefined };
   const st = COMM.st;
   if (SETTINGS.commentary !== false) {
-    if (!st.intro && (S.state === 'grid' || S.state === 'lights' || S.state === 'running' || S.type !== 'race')) {
+    if (!st.intro && (S.state === 'grid' || S.state === 'preform' || S.state === 'formation' || S.state === 'lights' || S.state === 'running' || S.type !== 'race')) {
       st.intro = true;
       if (S.type === 'race') commSay(`Welcome to the ${W.T.def.event} at ${W.T.def.venue}. ${S.laps} laps ahead${P && P.gridPos ? `, and you line up ${_ord(P.gridPos)} on the grid` : ''}.`, 2);
       else if (S.type === 'quali') commSay(`Qualifying is underway at ${W.T.def.venue}. Every tenth counts now.`, 2);
@@ -983,6 +995,7 @@ function updateHud(W, dt) {
   HUD.tt += dt; if (HUD.tt > 0.25) { HUD.tt = 0; renderTower(W); }
   const S = W.session, lh = $('lights');
   lh.classList.toggle('hidden', !(S.type === 'race' && (S.state === 'lights' || S.state === 'grid')));
+  lh.classList.toggle('blue', S.type === 'race' && S.state === 'grid' && !!S.blue && S.t < 5.2);   // 2026: the grid panels flash blue before the start
   [...lh.children].forEach((e, k) => e.classList.toggle('on', k < S.lights));
   lazyDom($('topinfo')).innerHTML = `<b>${W.T.def.venue.toUpperCase()}</b><span>${W.T.def.event}</span>${W.net ? `<span class="net">${W.role === 'host' ? 'HOSTING' : 'ONLINE'} · ${W.net.peerCount()} ${W.net.peerCount() === 1 ? 'PEER' : 'PEERS'}${W.net.ping != null ? ' · ' + W.net.ping + ' ms' : ''}</span>` : ''}${W.autopilot ? '<span class="ai">AI DRIVING</span>' : ''}`;
 }

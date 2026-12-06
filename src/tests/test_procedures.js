@@ -1,0 +1,103 @@
+// Race procedures, as in a real Grand Prix: formation lap (the field lines up in its grid slots, then the start),
+// red flag (race suspended, cars lined up in race order, standing restart), black & orange flag (loose bodywork
+// must be repaired) and the "give the place back" rule for passing off the track.
+const __SRCDIR = require('fs').existsSync(require('path').join(__dirname, 'p1_core.js')) ? __dirname : require('path').join(__dirname, '..');   // sources live one folder up
+const fs = require('fs'), path = require('path');
+let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(__SRCDIR, f), 'utf8')).join('\n');
+eval(src + `
+;(function(){
+TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR,'teams.json'),'utf8')));
+const cal = JSON.parse(fs.readFileSync(path.join(__SRCDIR,'calendar.json'),'utf8'));
+const mk = (id, extra) => { seed = 7; const W = createWorld(Object.assign({ trackDef: cal.find(t => t.id === id), type:'race', laps: 5, difficulty: 1, playerTeam:'vireo', playerName:'T', startCompound:'M', startPos: 12 }, extra || {}));
+  W.autopilot = true; W.assists = { tc:1, abs:true, steer:true, autoGear:true, autoAero:true }; const msgs = []; W.onMessage = (c, t) => msgs.push((c ? c.driver.code + ': ' : '') + t); W.msgs = msgs; return W; };
+const run = (W, secs, each, inp) => { for (let n = 0; n < SIM_HZ * secs; n++) { worldStep(W, 1/SIM_HZ, inp || {thr:0,brk:0,steer:0}); if (each && each(W) === false) break; if (W.session.state === 'finished' && W.time - W.session.endT > 3) break; } };
+const nanIn = W => W.cars.some(c => !isFinite(c.s) || !isFinite(c.d) || !isFinite(c.v));
+let fails = 0; const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) fails++; };
+const ONLY = process.argv[2];
+
+// 1. Formation lap: the field drives a lap in grid order, parks in its slots, then the lights
+for (const [id, sp] of (ONLY && ONLY !== 'form' ? [] : [['monza', 12], ['monaco', 12], ['silverstone', 12], ['monza', 10], ['spa', 9], ['baku', 15]])) {
+  const W = mk(id, { formation: true, startPos: sp, laps: sp === 12 ? 5 : 10 }), P = W.player;
+  check(W.session.state === 'preform', id + ': race opens with the field on the grid before the formation lap');
+  let hurt = null, tForm = null, tGrid = null, nan = false, minGap = 99, offSlot = 0, order = null;
+  run(W, 400, W => {
+    if (nanIn(W)) nan = true;
+    if (W.session.state === 'formation' && tForm == null) tForm = W.time;
+    if (W.session.state === 'formation') for (const a of W.cars) for (const b of W.cars) { if (a === b || a.idx > b.idx) continue; const g = Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y); if (g < minGap && (a.v > 3 || b.v > 3)) minGap = g; }
+    if (W.session.state === 'grid' && tGrid == null) {
+      tGrid = W.time;
+      for (const c of W.cars) if (!c.retired && (Math.abs(fwdDist(W.T, c.s, c.formSlotS)) > 1.2 && fwdDist(W.T, c.s, c.formSlotS) < W.T.L - 1.2 || Math.abs(c.d - c.startD) > 0.6)) offSlot++;
+      order = W.cars.filter(c => !c.retired).sort((a, b) => b.prog - a.prog).map(c => c.gridPos);
+    }
+    if (W.session.state === 'race') return false;
+    if (!hurt) { const c = W.cars.find(c => c.damage > 0 || c.retired || c.puncture); if (c) hurt = c.driver.code + ' (' + W.session.state + ')'; }
+  });
+  check(!hurt, id + ' P' + sp + ': nobody damaged or retired on the formation lap' + (hurt ? ' — ' + hurt : ''));
+  const lapT = W.T.L / 50;
+  check(tForm != null && tGrid != null, id + ': formation lap ran and the field lined up (' + (tGrid && tForm ? (tGrid - tForm).toFixed(0) + ' s, a racing lap is ~' + lapT.toFixed(0) + ' s' : 'never') + ')');
+  check(offSlot === 0, id + ': every car stopped in its own grid slot (' + offSlot + ' out of place)');
+  check(order && order.every((g, k) => k === 0 || g > order[k - 1]), id + ': running order on the grid is the qualifying order');
+  check(W.session.state === 'race', id + ': lights went out after the formation lap');
+  check(!nan, id + ': no NaN during the formation lap');
+  check(minGap > 1.2, id + ': no cars driving through each other on the formation lap (closest ' + minGap.toFixed(1) + ' m)');
+  check(!(P.penTotal > 0) && !(P.tlWarn > 0), id + ': no penalties or track-limit warnings on the formation lap');
+  check(W.msgs.some(m => /BLUE/.test(m)), id + ': grid panels flash blue before the start');
+  let lapsOk = true; run(W, 40, W => { if (nanIn(W)) lapsOk = false; });
+  check(lapsOk && W.cars.filter(c => !c.retired).every(c => c.lap >= 0), id + ': race under way after the start, every car timed from the line');
+}
+
+// 2. A player who never moves on the formation lap: the field gets round them, they are put in their slot
+if (!ONLY || ONLY === 'stall') {
+  const W = mk('spielberg', { formation: true }); W.autopilot = false;
+  let tGrid = null; run(W, 400, W => { if (W.session.state === 'grid' && tGrid == null) tGrid = W.time; if (W.session.state === 'race') return false; });
+  check(tGrid != null && W.player.formParked === false, 'stalled player: the field went round, the player was placed on the grid and the start went ahead');
+}
+
+// 3. Red flag: the race is stopped, the cars line up in race order and the race restarts from the grid
+if (!ONLY || ONLY === 'red') {
+  const W = mk('barcelona', { laps: 8 }); run(W, 120);
+  const before = W.cars.filter(c => !c.retired).sort((a, b) => b.prog - a.prog), lead = before[0], raceStart = W.raceStart, leadLap = lead.lap;
+  const fired = redFlagCheck(W, 'test accident');
+  check(fired && W.session.state === 'red', 'red flag stops the race');
+  let sawRed = false; run(W, 9, W => { if (W.player.flagState === 'red') sawRed = true; });
+  check(sawRed, 'player sees the red flag');
+  check(W.session.state === 'grid', 'after the suspension the field is on the grid for a standing restart (' + W.session.state + ')');
+  const now = W.cars.filter(c => !c.retired).sort((a, b) => b.prog - a.prog);
+  check(now.map(c => c.idx).join() === before.filter(c => !c.retired).map(c => c.idx).join(), 'restart grid is the running order at the red flag');
+  check(now.every(c => !c.wingD || Math.max(c.wingD[0], c.wingD[1]) === 0), 'damage repaired during the suspension');
+  let tRace = null; run(W, 30, W => { if (W.session.state === 'race' && tRace == null) { tRace = W.time; return false; } });
+  check(tRace != null && W.raceStart === raceStart, 'standing restart, race clock keeps counting from the original start');
+  check(redFlagCheck(W, 'again') === false, 'no second red flag in a short race');
+  let nan = false; run(W, 900, W => { if (nanIn(W)) nan = true; });
+  check(!nan && W.session.state === 'finished', 'race after the restart runs to the flag without NaN (' + W.session.state + ', leader on lap ' + (lead.lap + 1) + ' of ' + W.session.laps + ')');
+  check(lead.lap >= leadLap, 'lap count carried over');
+}
+
+// 4. Black & orange flag: loose front wing -> the car must pit; ignoring it twice means a black flag
+if (!ONLY || ONLY === 'bo') {
+  const W = mk('spielberg', { laps: 10 }); run(W, 40); const P = W.player;
+  P.wingD = [0.45, 0]; updateDamage(P);
+  let pitted = false; run(W, 200, W => { if (P.pitState) pitted = true; if (pitted && !P.pitState) return false; });
+  check(W.msgs.some(m => /BLACK & ORANGE/.test(m)), 'black & orange flag shown for a hanging front wing');
+  check(pitted && Math.max(P.wingD[0], P.wingD[1]) === 0 && !P.boFlag && !P.retired, 'car pitted, new wing fitted, flag withdrawn');
+  const W2 = mk('spielberg', { laps: 10 }); run(W2, 40); const Q = W2.player;
+  Q.wingD = [0.45, 0]; updateDamage(Q);
+  run(W2, 260, W => { Q.pitRequest = null; if (Q.retired) return false; });
+  check(Q.retired && Q.dsq, 'driver who ignores it is disqualified (black flag)');
+}
+
+// 5. Passing off the track: told to give the place back, else a 5 s penalty
+if (!ONLY || ONLY === 'pass') {
+  const W = mk('barcelona', { laps: 8 }); run(W, 60); const P = W.player, T = W.T;
+  const A = W.cars.filter(c => c.ai && !c.pitState && c.prog > P.prog).sort((a, b) => a.prog - b.prog)[0];
+  P.placeAt(T, A.s - 30, A.d, A.v); run(W, 0.3);
+  P.lastOffT = W.time; P.placeAt(T, A.s + 30, A.d, A.v + 1); run(W, 0.5);
+  check(P.owed && P.owed.idx === A.idx, 'gaining a place off the track: told to give it back to ' + A.driver.code);
+  const pen0 = P.penTotal || 0; run(W, 12, W => { if (!P.owed) return false; });
+  const gaveBack = W.msgs.some(m => /given back/.test(m)), pen = (P.penTotal || 0) > pen0;
+  check(gaveBack || pen, 'either the place is handed back or a 5 s penalty follows (' + (gaveBack ? 'given back' : pen ? 'penalty' : 'nothing') + ')');
+}
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+})();
+`);
