@@ -152,7 +152,8 @@ function aiTraffic(car, W, dt) {
     car.passTimer -= dt;
     // no dive-bombs: not ahead by the braking point of the next corner -> abort and tuck in behind
     const apx = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((apx - i + T.N) % T.N) * T.ds;
-    const late = ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
+    const lapping = car.prog - t.prog > L * 0.5;                    // a car we are lapping must give way: no need to back out of the move
+    const late = !lapping && ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
     if (late) { car.tuckOn = t; car.tuckT = 2.5; }
     if (late || ahead > 8 || ahead < -45 || car.passTimer <= 0 || t.pitState || t.retired) { car.passSide = 0; car.passTarget = null; }
     else want = t.d + car.passSide * (t.ai ? 2.55 : 3.3);

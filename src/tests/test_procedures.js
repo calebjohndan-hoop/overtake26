@@ -9,7 +9,7 @@ eval(src + `
 ;(function(){
 TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR,'teams.json'),'utf8')));
 const cal = JSON.parse(fs.readFileSync(path.join(__SRCDIR,'calendar.json'),'utf8'));
-const mk = (id, extra) => { seed = 7; const W = createWorld(Object.assign({ trackDef: cal.find(t => t.id === id), type:'race', laps: 5, difficulty: 1, playerTeam:'vireo', playerName:'T', startCompound:'M', startPos: 12 }, extra || {}));
+const mk = (id, extra) => { seed = 7; _seed = 12345; const W = createWorld(Object.assign({ trackDef: cal.find(t => t.id === id), type:'race', laps: 5, difficulty: 1, playerTeam:'vireo', playerName:'T', startCompound:'M', startPos: 12 }, extra || {}));
   W.autopilot = true; W.assists = { tc:1, abs:true, steer:true, autoGear:true, autoAero:true }; const msgs = []; W.onMessage = (c, t) => msgs.push((c ? c.driver.code + ': ' : '') + t); W.msgs = msgs; return W; };
 const run = (W, secs, each, inp) => { for (let n = 0; n < SIM_HZ * secs; n++) { worldStep(W, 1/SIM_HZ, inp || {thr:0,brk:0,steer:0}); if (each && each(W) === false) break; if (W.session.state === 'finished' && W.time - W.session.endT > 3) break; } };
 const nanIn = W => W.cars.some(c => !isFinite(c.s) || !isFinite(c.d) || !isFinite(c.v));
@@ -97,6 +97,41 @@ if (!ONLY || ONLY === 'pass') {
   const pen0 = P.penTotal || 0; run(W, 12, W => { if (!P.owed) return false; });
   const gaveBack = W.msgs.some(m => /given back/.test(m)), pen = (P.penTotal || 0) > pen0;
   check(gaveBack || pen, 'either the place is handed back or a 5 s penalty follows (' + (gaveBack ? 'given back' : pen ? 'penalty' : 'nothing') + ')');
+}
+// 7. Blue flags with the AI driving the player's car: it moves off the line, the leader gets by, no penalty
+if (!ONLY || ONLY === 'blue') {
+  const W = mk('monza', { laps: 10 }); run(W, 40); const P = W.player, T = W.T;
+  const L = W.cars.filter(c => c.ai && !c.pitState && !c.retired).sort((a, b) => b.prog - a.prog)[0];
+  let s0 = 0; for (let i = 0, run0 = 0; i < T.N * 2; i++) { const k = i % T.N; run0 = Math.abs(T.lk[k]) < 1 / 1500 ? run0 + 1 : 0; if (run0 * T.ds > 600) { s0 = (k * T.ds - 560 + T.L) % T.L; break; } }   // the start of a long straight
+  P.placeAt(T, s0 + 60, T.lineD[trackIdx(T, s0 + 60)], 75);
+  L.lap = P.lap + 1; L.s = s0; L.d = T.lineD[trackIdx(T, s0)]; L.v = 82; L.prog = L.lap * T.L + L.s; trackPose(L, T, 0);
+  const pen0 = P.penTotal || 0; let moved = 0, by = false;
+  run(W, 30, W => { if (P.apBlue > 0.5) moved = Math.max(moved, Math.abs(P.d - T.lineD[trackIdx(T, P.s)])); if (L.prog - T.L > P.prog + 10) { by = true; return false; } });
+  check(moved > 1.5, 'AI-driven player moves off the racing line for the car lapping it (' + moved.toFixed(1) + ' m)');
+  check(by && (P.penTotal || 0) === pen0, "the leader gets by with no blue-flag penalty (" + (by ? "by" : "still behind") + ", pen " + ((P.penTotal || 0) - pen0) + ")");
+  // the rule is about holding up one car: letting a train of leaders through one by one is fine, blocking one is not
+  const [A, B] = W.cars.filter(c => c.ai && c !== L && !c.pitState && !c.retired);
+  const behind = c => { c.lap = P.lap + 1; c.s = (P.s - 15 + T.L) % T.L; c.d = P.d; c.v = P.v; c.prog = c.lap * T.L + c.s; };
+  const away = c => { c.lap = P.lap - 2; c.prog = c.lap * T.L + c.s; };
+  const flags = secs => { for (let n = 0; n < SIM_HZ * secs; n++) stepFlags(W, 1 / SIM_HZ); };
+  const pen1 = P.penTotal || 0; P.blueT = 0;
+  for (const c of W.cars) if (c !== P && c !== A && c !== B) away(c);
+  away(B); behind(A); flags(15); away(A); behind(B); flags(15);
+  check((P.penTotal || 0) === pen1, 'two leaders let through one after the other (15 s each under blue): no penalty');
+  flags(6);
+  check((P.penTotal || 0) === pen1 + 5, 'holding the same car up for over 20 s: 5 s penalty for ignoring blue flags');
+  // a leader coming up to lap the AI-driven player from 8 points round the lap: it gets by quickly every time
+  const times = [];
+  for (let k = 0; k < 8; k++) {
+    const W = mk('monza', { laps: 10, startPos: 0 }), P = W.player, T = W.T; run(W, 25);
+    const ais = W.cars.filter(c => c.ai && !c.pitState && !c.retired).sort((a, b) => b.prog - a.prog), L = ais[0];
+    for (const c of ais) if (c !== L) { c.retired = true; c.hidden = true; }
+    const s0 = T.L * k / 8; P.placeAt(T, s0 + 45, T.lineD[trackIdx(T, s0 + 45)], 60);
+    L.lap = P.lap + 1; L.s = s0; L.d = T.lineD[trackIdx(T, s0)]; L.v = 62; L.prog = L.lap * T.L + L.s; trackPose(L, T, 0);
+    const pen0 = P.penTotal || 0; let t = 0; run(W, 60, W => { t += 1 / SIM_HZ; if (L.prog - T.L > P.prog + 6) return false; });
+    times.push((L.prog - T.L > P.prog + 6) && (P.penTotal || 0) === pen0 ? t : Infinity);
+  }
+  check(times.every(t => t < 20), 'lapped from 8 points round Monza: the leader gets by within 20 s every time, no penalty (' + times.map(t => isFinite(t) ? t.toFixed(0) : 'X').join(' ') + ' s)');
 }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
 })();

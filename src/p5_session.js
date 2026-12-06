@@ -268,15 +268,20 @@ function stepFlags(W, h) {
   for (const P of W.players) {
     if (P.retired || P.finished || P.pitState) { P.flagState = ''; continue; }
     let f = W.sc && W.sc.state !== 'gone' ? 'sc' : W.vsc ? 'vsc' : P.boFlag ? 'bo' : yellowAhead(P) ? 'yellow' : '';
+    let blueBy = null, bd = 1e9;
     if (!f) for (const o of W.cars) {
       if (o === P || o.retired || o.pitState || o.finished) continue;
-      if (o.prog - P.prog > L * 0.5 && fwdDist(T, o.s, P.s) < Math.max(25, o.v * 1.0)) { f = 'blue'; break; }
+      const d = fwdDist(T, o.s, P.s);
+      if (o.prog - P.prog > L * 0.5 && d < Math.max(25, o.v * 1.0) && d < bd) { f = 'blue'; blueBy = o; bd = d; }
     }
     P.flagState = f;
+    // Blue flags are about one car: the penalty is for holding up the same faster car past several flag panels.
+    // Once it is by, the count starts again for the next one, so a driver who lets a whole train through is fine.
     if (f === 'blue') {
+      if (P.blueBy !== blueBy.idx) { P.blueBy = blueBy.idx; P.blueT = 0; P.blueWarned = false; }
       P.blueT = (P.blueT || 0) + h;
-      if (P.blueT > 12 && !P.blueWarned) { P.blueWarned = true; W.onMessage && W.onMessage(P, 'BLUE FLAGS — let the faster car through (warning)'); }
-      if (P.blueT > 24) { P.blueT = 0; P.blueWarned = false; givePenalty(W, P, 5, 'ignoring blue flags'); }
+      if (P.blueT > 8 && !P.blueWarned) { P.blueWarned = true; W.onMessage && W.onMessage(P, 'BLUE FLAGS — let the faster car through (warning)'); }
+      if (P.blueT > 20) { P.blueT = 0; P.blueWarned = false; givePenalty(W, P, 5, 'ignoring blue flags'); }
     } else P.blueT = Math.max(0, (P.blueT || 0) - h * 0.5);
   }
 }

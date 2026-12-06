@@ -1342,9 +1342,18 @@ function autopilot(car, T, world) {
     } else car.apOffset = (car.apOffset || 0) * 0.98;
     car.apSideT = (car.apSideT || 0) - 1 / SIM_HZ;
   }
+  // blue flags: a car about to lap us is close behind -> move off the racing line and ease off so it can go by
+  let blue = false;
+  if (world && world.cars && world.session && world.session.type === 'race' && world.session.state === 'race' && !car.pitState) {
+    for (const o of world.cars) {
+      if (o === car || o.retired || o.pitState || o.finished || o.hidden) continue;
+      if (o.prog - car.prog > T.L * 0.5 && fwdDist(T, o.s, car.s) < Math.max(40, o.v * 1.5)) { blue = true; break; }
+    }
+  }
+  car.apBlue = clamp((car.apBlue || 0) + (blue ? 1 : -1) / SIM_HZ, 0, 1);   // ~1 s to move across, ~1 s back
   const look = 8 + v * 0.40;
   sampleTrack(T, car.s + look, _ap);
-  const off = car.apOffset || 0, ai = _ap.i;
+  const ai = _ap.i, off = lerp(car.apOffset || 0, _ap.lineD > 0 ? -3.5 : 3.5, car.apBlue);
   let dT = clamp(_ap.lineD + off, -T.wr[ai] + 1.15, T.wl[ai] - 1.15);   // never aim past the white lines
   if (car.pitRequest && !car.pitState && T.pit) {                     // called in: ease across to the pit-entry side, inside the white line
     const toE = fwdDist(T, car.s, T.pit.sEntry);
@@ -1397,10 +1406,11 @@ function autopilot(car, T, world) {
   }
   const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || 0.95 - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
   let thr = 0, brk = 0;
-  const vHere = Math.min(tgt.vHere * liftK, follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
+  const vHere = Math.min(tgt.vHere * liftK * (1 - 0.03 * (car.apBlue || 0)), follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
   if (tgt.brake) brk = 1;
   else if (car.v > vHere + 0.5) { brk = clamp((car.v - vHere) * 0.25, 0, car.v - vHere > 4 ? 1 : 0.6); }   // well over the safe speed: full braking
   else thr = clamp((vHere - car.v) * 0.5 + 0.5 - Math.max(0, Math.abs(u) - 0.85) * 2, 0, 1);
+  if (car.apBlue > 0 && !tgt.brake && tgt.vHere > car.v * 1.03) thr = Math.min(thr, 1 - 0.65 * car.apBlue);   // blue flag on a flat-out stretch (straight or fast curve): ease right off so the leader can go by
   {                                                          // running out of road on the exit: ease off instead of hitting the wall
     const ii = trackIdx(T, car.s), room = (car.d > 0 ? T.wl[ii] : T.wr[ii]) - Math.abs(car.d), drift = Math.sign(car.d) * (car.d - (car.apPrevD ?? car.d));
     car.apPrevD = car.d;
@@ -1572,7 +1582,8 @@ function aiTraffic(car, W, dt) {
     car.passTimer -= dt;
     // no dive-bombs: not ahead by the braking point of the next corner -> abort and tuck in behind
     const apx = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((apx - i + T.N) % T.N) * T.ds;
-    const late = ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
+    const lapping = car.prog - t.prog > L * 0.5;                    // a car we are lapping must give way: no need to back out of the move
+    const late = !lapping && ahead < 2.5 && toApex < 70 + car.v * car.v / 38 && Math.abs(T.lk[apx]) > 1 / 250;
     if (late) { car.tuckOn = t; car.tuckT = 2.5; }
     if (late || ahead > 8 || ahead < -45 || car.passTimer <= 0 || t.pitState || t.retired) { car.passSide = 0; car.passTarget = null; }
     else want = t.d + car.passSide * (t.ai ? 2.55 : 3.3);
@@ -2428,15 +2439,20 @@ function stepFlags(W, h) {
   for (const P of W.players) {
     if (P.retired || P.finished || P.pitState) { P.flagState = ''; continue; }
     let f = W.sc && W.sc.state !== 'gone' ? 'sc' : W.vsc ? 'vsc' : P.boFlag ? 'bo' : yellowAhead(P) ? 'yellow' : '';
+    let blueBy = null, bd = 1e9;
     if (!f) for (const o of W.cars) {
       if (o === P || o.retired || o.pitState || o.finished) continue;
-      if (o.prog - P.prog > L * 0.5 && fwdDist(T, o.s, P.s) < Math.max(25, o.v * 1.0)) { f = 'blue'; break; }
+      const d = fwdDist(T, o.s, P.s);
+      if (o.prog - P.prog > L * 0.5 && d < Math.max(25, o.v * 1.0) && d < bd) { f = 'blue'; blueBy = o; bd = d; }
     }
     P.flagState = f;
+    // Blue flags are about one car: the penalty is for holding up the same faster car past several flag panels.
+    // Once it is by, the count starts again for the next one, so a driver who lets a whole train through is fine.
     if (f === 'blue') {
+      if (P.blueBy !== blueBy.idx) { P.blueBy = blueBy.idx; P.blueT = 0; P.blueWarned = false; }
       P.blueT = (P.blueT || 0) + h;
-      if (P.blueT > 12 && !P.blueWarned) { P.blueWarned = true; W.onMessage && W.onMessage(P, 'BLUE FLAGS — let the faster car through (warning)'); }
-      if (P.blueT > 24) { P.blueT = 0; P.blueWarned = false; givePenalty(W, P, 5, 'ignoring blue flags'); }
+      if (P.blueT > 8 && !P.blueWarned) { P.blueWarned = true; W.onMessage && W.onMessage(P, 'BLUE FLAGS — let the faster car through (warning)'); }
+      if (P.blueT > 20) { P.blueT = 0; P.blueWarned = false; givePenalty(W, P, 5, 'ignoring blue flags'); }
     } else P.blueT = Math.max(0, (P.blueT || 0) - h * 0.5);
   }
 }

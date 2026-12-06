@@ -361,9 +361,18 @@ function autopilot(car, T, world) {
     } else car.apOffset = (car.apOffset || 0) * 0.98;
     car.apSideT = (car.apSideT || 0) - 1 / SIM_HZ;
   }
+  // blue flags: a car about to lap us is close behind -> move off the racing line and ease off so it can go by
+  let blue = false;
+  if (world && world.cars && world.session && world.session.type === 'race' && world.session.state === 'race' && !car.pitState) {
+    for (const o of world.cars) {
+      if (o === car || o.retired || o.pitState || o.finished || o.hidden) continue;
+      if (o.prog - car.prog > T.L * 0.5 && fwdDist(T, o.s, car.s) < Math.max(40, o.v * 1.5)) { blue = true; break; }
+    }
+  }
+  car.apBlue = clamp((car.apBlue || 0) + (blue ? 1 : -1) / SIM_HZ, 0, 1);   // ~1 s to move across, ~1 s back
   const look = 8 + v * 0.40;
   sampleTrack(T, car.s + look, _ap);
-  const off = car.apOffset || 0, ai = _ap.i;
+  const ai = _ap.i, off = lerp(car.apOffset || 0, _ap.lineD > 0 ? -3.5 : 3.5, car.apBlue);
   let dT = clamp(_ap.lineD + off, -T.wr[ai] + 1.15, T.wl[ai] - 1.15);   // never aim past the white lines
   if (car.pitRequest && !car.pitState && T.pit) {                     // called in: ease across to the pit-entry side, inside the white line
     const toE = fwdDist(T, car.s, T.pit.sEntry);
@@ -416,10 +425,11 @@ function autopilot(car, T, world) {
   }
   const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || 0.95 - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
   let thr = 0, brk = 0;
-  const vHere = Math.min(tgt.vHere * liftK, follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
+  const vHere = Math.min(tgt.vHere * liftK * (1 - 0.03 * (car.apBlue || 0)), follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
   if (tgt.brake) brk = 1;
   else if (car.v > vHere + 0.5) { brk = clamp((car.v - vHere) * 0.25, 0, car.v - vHere > 4 ? 1 : 0.6); }   // well over the safe speed: full braking
   else thr = clamp((vHere - car.v) * 0.5 + 0.5 - Math.max(0, Math.abs(u) - 0.85) * 2, 0, 1);
+  if (car.apBlue > 0 && !tgt.brake && tgt.vHere > car.v * 1.03) thr = Math.min(thr, 1 - 0.65 * car.apBlue);   // blue flag on a flat-out stretch (straight or fast curve): ease right off so the leader can go by
   {                                                          // running out of road on the exit: ease off instead of hitting the wall
     const ii = trackIdx(T, car.s), room = (car.d > 0 ? T.wl[ii] : T.wr[ii]) - Math.abs(car.d), drift = Math.sign(car.d) * (car.d - (car.apPrevD ?? car.d));
     car.apPrevD = car.d;
