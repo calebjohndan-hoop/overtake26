@@ -323,7 +323,7 @@ function recordFlashback(W) {
   if (W.role !== 'solo' || W.session.state === 'finished') return;
   if (W.time - (W.fbLast ?? -9) < 0.25) return;
   W.fbLast = W.time;
-  const snap = { time: W.time, tick: W.tick, flag: W.flag, finishOrder: W.finishOrder.slice(), vsc: fbClone(W.vsc, 0), vscCount: W.vscCount, failAt: W.failAt,
+  const snap = { time: W.time, tick: W.tick, flag: W.flag, finishOrder: W.finishOrder.slice(), vsc: fbClone(W.vsc, 0), vscCount: W.vscCount, failAt: Array.isArray(W.failAt) ? W.failAt.slice() : W.failAt,
     raceStart: W.raceStart, session: fbClone(W.session, 0), wet: TRACK_WET, wx: fbClone(W.wx, 0), sc: fbClone(W.sc, 0), scCount: W.scCount, cars: W.cars.map(fbSnapCar) };
   (W.fb || (W.fb = [])).push(snap); if (W.fb.length > 48) W.fb.shift();
 }
@@ -333,7 +333,7 @@ function flashback(W, secs) {
   const S = W.fb[k]; if (!S || W.time - S.time < 0.5) return 0;
   const back = W.time - S.time;
   W.cars.forEach((c, i) => { const cs = S.cars[i]; for (const key of Object.keys(cs)) c[key] = FB_REF.has(key) ? cs[key] : fbClone(cs[key], 0); });
-  Object.assign(W, { time: S.time, tick: S.tick, flag: S.flag, finishOrder: S.finishOrder.slice(), vsc: fbClone(S.vsc, 0), vscCount: S.vscCount, failAt: S.failAt, raceStart: S.raceStart,
+  Object.assign(W, { time: S.time, tick: S.tick, flag: S.flag, finishOrder: S.finishOrder.slice(), vsc: fbClone(S.vsc, 0), vscCount: S.vscCount, failAt: Array.isArray(S.failAt) ? S.failAt.slice() : S.failAt, raceStart: S.raceStart,
     session: fbClone(S.session, 0), wx: fbClone(S.wx, 0), sc: fbClone(S.sc, 0), scCount: S.scCount, fbLast: S.time });
   TRACK_WET = S.wet;
   W.fb.length = k + 1; W.fbUsed = (W.fbUsed || 0) + 1;
@@ -438,9 +438,16 @@ function stepVSC(W, h) {
 // occasional mechanical failure for an AI car (stops at the roadside, brings out the VSC)
 function stepFailures(W, h) {
   const S = W.session; if (W.role === 'guest' || S.type !== 'race' || S.state !== 'race') return;
-  if (W.failAt === undefined) W.failAt = S.laps >= 4 && Math.random() < 0.3 ? W.time + rand(40, Math.max(60, S.laps * W.T.L / 60 * 0.8)) : -1;
-  if (W.failAt < 0 || W.time < W.failAt) return;
-  W.failAt = -1;
+  if (W.failAt === undefined) {               // real F1: about one mechanical retirement per Grand Prix (0, 1 or 2 is typical)
+    W.failAt = [];
+    const lam = S.laps >= 4 ? 0.9 * Math.min(1, S.laps / (W.T.def.laps || S.laps)) : 0, dur = S.laps * W.T.L / 60;
+    let k = 0, p = Math.exp(-lam), cum = p; const u = Math.random();
+    while (u > cum && k < 4) { k++; p *= lam / k; cum += p; }                       // Poisson draw of how many cars break down
+    for (let j = 0; j < k; j++) W.failAt.push(W.time + rand(40, Math.max(60, dur * 0.9)));
+    W.failAt.sort((a, b) => a - b);
+  }
+  if (!W.failAt.length || W.time < W.failAt[0]) return;
+  W.failAt.shift();
   const pool = W.cars.filter(c => c.ai && !c.retired && !c.pitState && !c.finished); if (!pool.length) return;
   const c = pool[Math.floor(Math.random() * pool.length)], i = trackIdx(W.T, c.s), side = c.d > 0 ? 1 : -1;
   const why = ['power unit failure', 'hydraulics', 'gearbox failure', 'electrical problem'][Math.floor(Math.random() * 4)];
