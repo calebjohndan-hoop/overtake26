@@ -1364,6 +1364,7 @@ function autopilot(car, T, world) {
     for (const o of world.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
+      if (sd > -10 && sd < 16 && Math.abs(dd) < 6) car.apNearT = 1.5;                          // racing wheel to wheel or right behind: leave a margin
       const latClose = Math.max(0, Math.sign(dd) * ((car.dRate || 0) - (o.dRate || 0)));   // closing on it sideways: look ~0.9 s ahead
       const mirror = sd < -9 && sd > -35 && o.v > car.v + 2 && Math.abs(dd) < 4.5 + latClose * 0.9;   // mirrors: a faster car closing from behind owns its lane
       const closingO = car.v - o.v, soon = sd > 9 && closingO > 1 && sd < 9 + closingO * 1.3 && Math.abs(dd) > 1.4 && Math.abs(dd) < 6.5;   // we'll be alongside it within ~1.3 s: keep our side, don't let the line sweep across it
@@ -1396,7 +1397,7 @@ function autopilot(car, T, world) {
   let vcMin = 0; { const i0 = trackIdx(T, car.s); for (let k = 0; k < 90; k += 3) vcMin = Math.min(vcMin, T.vcurv[(i0 + k) % T.N]); }
   const crest = clamp(1 + car.v * car.v * vcMin / GRAV * 0.9, 0.72, 1);         // crests unload the car: brake earlier
   // corner-by-corner learning: where the car ran wide or touched a wall, take that corner a little slower next time
-  if (!car.apLearn || car.apLearn.length !== T.apex.length) car.apLearn = Float32Array.from(T.apex, ai => Math.abs(T.lk[ai]) > 1 / 50 ? 0.9 : Math.abs(T.lk[ai]) > 1 / 90 ? 0.96 : 1);   // start a touch cautious in tight corners
+  if (!car.apLearn || car.apLearn.length !== T.apex.length) car.apLearn = Float32Array.from(T.apex, ai => Math.abs(T.lk[ai]) > 1 / 50 ? 0.96 : Math.abs(T.lk[ai]) > 1 / 90 ? 0.99 : 1);   // start a touch cautious in tight corners (tested clean on all 24 circuits)
   if (T.apex.length) {
     const i = trackIdx(T, car.s), k = T.nextApex[i], prevK = (k - 1 + T.apex.length) % T.apex.length;
     const sincePrev = ((i - T.apex[prevK] + T.N) % T.N) * T.ds;
@@ -1404,7 +1405,8 @@ function autopilot(car, T, world) {
     if (ranWide) { const ak = sincePrev < 120 ? prevK : k; car.apLearn[ak] = Math.max(0.78, car.apLearn[ak] * 0.95); }
     car.apWall = car.wallHit; car.apWasOff = car.offTrack;
   }
-  const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || 0.95 - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
+  car.apNearT = Math.max(0, (car.apNearT || 0) - 1 / SIM_HZ);                    // clear air: use 98% of the grip; in traffic 95%
+  const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || ((car.apNearT || 0) > 0 ? 0.95 : 0.98) - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
   let thr = 0, brk = 0;
   const vHere = Math.min(tgt.vHere * liftK * (1 - 0.03 * (car.apBlue || 0)), follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
   if (tgt.brake) brk = 1;
