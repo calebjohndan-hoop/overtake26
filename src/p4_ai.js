@@ -302,7 +302,7 @@ function pitStep(car, dt, W) {
     if (car.pitTimer <= 0) { car.pitState = 3; }
     return;
   }
-  let vT, dT, stopA = 0, stopV = 0.8;
+  let vT, dT, stopA = 0, stopV = 0.8, exitRoad = false;
   if (rel < p.ramp) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
     const toLine = p.ramp - 3 - rel, mu = pitMu(car, T), sp = car.spec;
     vT = Math.max(car.v, Math.sqrt(p.limit * p.limit + 2 * 16 * Math.max(0, toLine)));
@@ -311,8 +311,11 @@ function pitStep(car, dt, W) {
     dT = lerp(car.pitD0, lane, smooth01(rel / p.ramp));
   }
   else if (rel > p.len - p.ramp) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
-    vT = 70; const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
+    const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
     dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.ramp)) / p.ramp));
+    // past the limit line it is full throttle, but never faster than the car could still brake from for the corner ahead
+    const pl = aiSpeedPlan(T, car.s, car.v, pitMu(car, T), car.spec, car.mass, 0, car.pitPlan || (car.pitPlan = {}));
+    vT = Math.min(70, pl.vHere, pl.brake ? car.v - 4 : 70); exitRoad = true;
   }
   else { vT = p.limit; dT = lane; }
   if (car.pitState === 1) {
@@ -326,7 +329,8 @@ function pitStep(car, dt, W) {
     const ki = Math.abs(T.kappa[trackIdx(T, car.s)]), inside = Math.sign(T.kappa[trackIdx(T, car.s)]) === Math.sign(car.d) ? 1 : -1;
     if (ki > 0.004) { const rEff = Math.max(4, (1 - inside * ki * Math.abs(car.d)) / ki); vT = Math.min(vT, Math.sqrt(11 * rEff)); }
   }
-  const vNext = car.v + clamp((vT - car.v) * 3, -28, 9) * dt;
+  // out of the box: a steady launch up to the limiter (~2.5 s); past the exit line it is full power, ~1.3 g
+  const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : clamp((vT - car.v) * 3, -28, 9)) * dt;
   car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vNext, car.v - stopA * dt)) : Math.max(0, vNext);
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
