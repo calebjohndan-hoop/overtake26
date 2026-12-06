@@ -383,7 +383,12 @@ function aiPitDecision(car, W) {
     if (!want && isWet && wetNow < 0.13) { car.wantPit = true; car.nextCompound = rem > 14 ? 'M' : 'S'; return; }
   }
   const wear = car.avgWear();
-  const mustTwo = W.needTwo && car.used.size < 2 && rem <= 3;
+  // The two-compound rule: a lapped car takes the flag when the leader does, so count the laps the leader has left.
+  // Teams plan the stop well before that: a window that depends on the starting tyre (softs come in earliest).
+  const owe = W.needTwo && car.used.size < 2 && ![...car.used].some(c => COMPOUNDS[c].wet);
+  const remLead = Math.min(rem, W.session.laps - W.cars.reduce((m, c) => c.retired ? m : Math.max(m, c.lap), 0));
+  if (owe && car.planLap == null) car.planLap = Math.round(W.session.laps * (car.compound === 'S' ? rand(0.3, 0.48) : car.compound === 'M' ? rand(0.4, 0.66) : rand(0.5, 0.82)));
+  const mustTwo = owe && (remLead <= 3 || car.lap + 1 >= car.planLap);
   const sev = W.T.def.tyreSeverity ?? 1, ws = W.wearScale || 1;
   const model = AI_WEAR_PER_M * COMPOUNDS[car.compound].wear * sev * ws * W.T.L;
   const perLap = Math.max(model * 0.5, wear - (car.wearAtLap ?? 0)); car.wearAtLap = wear;   // measured wear over the last lap
@@ -661,7 +666,7 @@ function updateTiming(W, car, prevS, dt) {
     car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
     if (W.session.type === 'race') {
       if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
-      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; W.finishOrder.push(car); }
+      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; W.finishOrder.push(car); twoCompoundCheck(W, car); }
       aiPitDecisionHook(W, car);
     }
   }
@@ -671,7 +676,7 @@ function updateTiming(W, car, prevS, dt) {
     if (mi > car.lastMark && mi < car.markT.length) { for (let k = Math.max(0, car.lastMark + 1); k <= mi; k++) car.markT[k] = W.time; car.lastMark = mi; }
   }
 }
-function aiPitDecisionHook(W, car) { if (car.ai) aiPitDecision(car, W); }
+function aiPitDecisionHook(W, car) { if (car.ai) aiPitDecision(car, W); else if (W.players && W.players.includes(car)) playerPitWall(W, car); }
 function gapBetween(a, b) {                        // time a is behind b (b ahead), via shared distance markers
   const m = a.lastMark; if (m < 0 || !b.markT || m > b.lastMark) return NaN;
   return a.markT[m] - b.markT[m];

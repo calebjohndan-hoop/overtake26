@@ -224,6 +224,28 @@ function givePenalty(W, P, sec, why) {
   P.penalty = (P.penalty || 0) + sec; P.penTotal = (P.penTotal || 0) + sec;
   W.onMessage && W.onMessage(P, `${sec} SECOND TIME PENALTY — ${why}`);
 }
+// The pit wall for a player's car, called as it crosses the line. With the AI driving, the engineer runs the strategy
+// with the same calls as the AI teams; driving yourself, the radio reminds you of the two-compound rule in time.
+function playerPitWall(W, P) {
+  if (W.role === 'guest' || W.session.type !== 'race' || W.session.state !== 'race' || P.retired || P.finished || P.pitState || W.flag) return;
+  const msg = t => W.onMessage && W.onMessage(P, t);
+  if (W.autopilot && P === W.players[0] || P.autopilot) {
+    if (P.pitRequest) return;
+    if (P.pitThr == null) P.pitThr = 0.7;
+    P.wantPit = false; aiPitDecision(P, W);
+    if (P.wantPit) { P.wantPit = false; P.pitRequest = P.nextCompound; msg(`BOX THIS LAP — ${COMPOUNDS[P.pitRequest].name.toUpperCase()}`); }
+    return;
+  }
+  if (!W.needTwo || P.used.size >= 2 || [...P.used].some(c => COMPOUNDS[c].wet)) return;
+  const lead = W.cars.reduce((m, c) => c.retired ? m : Math.max(m, c.lap), 0), rem = Math.min(W.session.laps - P.lap, W.session.laps - lead);
+  if (rem <= 10 && !P.twoSaid) { P.twoSaid = true; msg('You still have to run a second dry compound — box before the flag or you will be disqualified'); }
+  else if (rem <= 3 && !P.twoSaid2) { P.twoSaid2 = true; msg(`BOX NOW — second compound still to run, ${rem} laps left`); }
+}
+// At the flag: a dry race run on one compound only is a disqualification (unless wet tyres were used at some point).
+function twoCompoundCheck(W, c) {
+  if (!W.needTwo || W.role === 'guest' || c.used.size >= 2 || [...c.used].some(k => COMPOUNDS[k].wet)) return;
+  c.dsq = true; W.onMessage && W.onMessage(c, 'DISQUALIFIED — only one dry tyre compound used in the race');
+}
 function trackLimitOffence(W, P) {
   const msg = t => W.onMessage && W.onMessage(P, t);
   if (W.session.type === 'race') {
@@ -565,11 +587,11 @@ function raceClassification(W) {
   const rows = W.cars.map(c => {
     let t = c.finished ? c.finishTime : NaN, est = false;
     if (!c.finished && !c.retired) { const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (laps * L - c.prog) / avg; est = true; }
-    return { car: c, idx: c.idx, total: (c.retired ? Infinity : t + c.penalty), est, laps: c.retired ? Math.max(0, c.lap) : laps };
+    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: c.retired ? Math.max(0, c.lap) : laps };
   });
-  rows.sort((a, b) => a.total - b.total);
+  rows.sort((a, b) => (a.car.dsq ? 1 : 0) - (b.car.dsq ? 1 : 0) || a.total - b.total);   // disqualified cars are listed last
   const lead = rows[0].total;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.points = r.car.retired ? 0 : (POINTS[k] || 0); });
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;
@@ -758,7 +780,8 @@ function stepRedFlag(W, h) {
     car.wingD = [0, 0]; car.floorDmg = 0; car.flat = null; car.puncture = false; car.boFlag = null; car.owed = null; car.scOwed = null;
     if (car.susp && !car.susp.broken) { car.susp = null; car.suspPull = 0; }
     updateDamage(car);
-    car.fitTyres(car.ai ? aiNextCompound(car, W) : (car.pitRequest || car.compound)); car.pitRequest = null; car.nextCompound = null;
+    const owes = W.needTwo && car.used.size < 2;                    // teams use the free tyre change to tick off the second compound
+    car.fitTyres(car.ai ? aiNextCompound(car, W) : (car.pitRequest || (owes ? aiNextCompound(car, W) : car.compound))); car.pitRequest = null; car.nextCompound = null;
     car.gridPos = k + 1; car.startD = d; car.formSlotS = s;
     if (car.local) { car.placeAt(T, s, d, 0); car.gear = 1; } else { car.s = s; car.d = d; car.dTarget = d; car.v = 0; car.latV = 0; trackPose(car, T, 0); }
     car.savePose && car.savePose();

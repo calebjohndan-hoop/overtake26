@@ -32,7 +32,7 @@ function seasonApply(W, rows) {
     if (top.length < 3) top.push(r.car.local ? SETTINGS.name : r.car.driver.name);
   }
   const me = rows.find(r => r.car.local);
-  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.retired ? (me.car.dsq ? 'DSQ' : 'DNF') : me.pos) : '-', pts: me ? me.points || 0 : 0 });
+  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.dsq ? 'DSQ' : me.car.retired ? 'DNF' : me.pos) : '-', pts: me ? me.points || 0 : 0 });
   s.round = Math.min(CALENDAR.length, s.round + 1); seasonSave(s);
   return s;
 }
@@ -267,12 +267,12 @@ function showRaceResults() {
   const season = 'season' in W.res0 ? W.res0.season : (W.res0.season = STATE.season && !W.net && W.players.length === 1 ? seasonApply(W, rows) : null);   // points are added once, however often this screen opens
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
-  const fmtR = r => r.car.retired ? (r.car.dsq ? 'DSQ' : 'DNF') : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
+  const fmtR = r => r.car.dsq ? 'DSQ' : r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
-      ${me ? `<div class="you">${me.car.retired ? (me.car.dsq ? 'DSQ' : 'DNF') : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
+      ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.car.retired ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
     <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
-    ${W.needTwo && W.players[0].used.size < 2 && !W.players[0].retired ? '<p class="warn">You did not use two different dry compounds — a disqualification under the real rules.</p>' : ''}
+    ${W.players[0].dsq && !W.players[0].retired ? '<p class="warn">Disqualified: you did not use two different dry tyre compounds (the rule for a dry race).</p>' : ''}
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonField(season.team || SETTINGS.team).map(f => ({ ...f, p: season.pts[f.key] || 0 })).sort((a, b) => b.p - a.p).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}

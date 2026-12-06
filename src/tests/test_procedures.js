@@ -98,6 +98,31 @@ if (!ONLY || ONLY === 'pass') {
   const gaveBack = W.msgs.some(m => /given back/.test(m)), pen = (P.penTotal || 0) > pen0;
   check(gaveBack || pen, 'either the place is handed back or a 5 s penalty follows (' + (gaveBack ? 'given back' : pen ? 'penalty' : 'nothing') + ')');
 }
+// 6. Two dry compounds in a dry race: the AI plans its stop, a lapped car still stops in time, the AI-driven player
+//    gets the pit call, a human gets the radio reminder, and a car that takes the flag on one compound is disqualified
+if (!ONLY || ONLY === 'two') {
+  const W = mk('barcelona', { laps: 20 }); run(W, 40); const P = W.player, S = W.session;
+  check(W.needTwo, 'two-compound rule in force for a dry race');
+  const ai = W.cars.filter(c => c.ai && !c.pitState && !c.retired), A = ai[0], B = ai[1], C = ai[2];
+  A.lap = 8; A.used = new Set([A.compound]); A.planLap = 9; A.wantPit = false; aiPitDecision(A, W);
+  check(A.wantPit && A.nextCompound !== A.compound, 'AI boxes in its planned window for a different compound (' + A.compound + ' > ' + A.nextCompound + ')');
+  for (const c of W.cars) if (c !== B) c.lap = Math.max(c.lap, S.laps - 3);
+  B.lap = S.laps - 6; B.used = new Set([B.compound]); B.planLap = 99; B.wantPit = false; aiPitDecision(B, W);
+  check(B.wantPit, 'a lapped AI car stops for its second compound while the leader has 3 laps left');
+  for (const c of W.cars) c.lap = 1;
+  C.lap = 5; C.used = new Set([C.compound]); C.planLap = 99; C.wantPit = false; aiPitDecision(C, W);
+  check(!C.wantPit, 'no stop before the window on fresh tyres');
+  P.lap = 9; P.used = new Set(['M']); P.planLap = 10; P.pitRequest = null; playerPitWall(W, P);
+  check(P.pitRequest && P.pitRequest !== 'M', 'AI driving the player car: the pit wall calls it in for a different compound (' + P.pitRequest + ')');
+  W.autopilot = false; P.pitRequest = null; P.lap = S.laps - 9; W.msgs.length = 0; playerPitWall(W, P);
+  check(W.msgs.some(m => /second dry compound/.test(m)), 'driving yourself: the radio warns that a second compound is still to run');
+  W.autopilot = true; P.used = new Set(['M']); twoCompoundCheck(W, P); A.used = new Set(['M', 'H']); twoCompoundCheck(W, A);
+  const R = raceClassification(W), rp = R.find(r => r.car === P);
+  check(P.dsq && !A.dsq && rp.pos === R.length && rp.points === 0, 'one dry compound at the flag: disqualified, classified last, no points');
+  const W2 = mk('barcelona', { laps: 20 }), Q = W2.player; Q.used = new Set(['M', 'I']); twoCompoundCheck(W2, Q);
+  check(!Q.dsq, 'no disqualification once wet-weather tyres were used');
+}
+
 // 7. Blue flags with the AI driving the player's car: it moves off the line, the leader gets by, no penalty
 if (!ONLY || ONLY === 'blue') {
   const W = mk('monza', { laps: 10 }); run(W, 40); const P = W.player, T = W.T;
