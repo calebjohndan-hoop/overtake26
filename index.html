@@ -773,7 +773,7 @@ function compileTrack(def) {
   pit.outerOff = pit.laneOff + 7.0;                      // outer edge of the entry/exit corridors (garages start here)
   pit.boxStart = pit.ramp + 40; pit.boxSpacing = (pit.len - 2 * pit.ramp - 80) / 22;
   // inner-corner limits: anything beyond this lateral offset would fold over itself (tight hairpins)
-  T.inL = new Float32Array(N); T.inR = new Float32Array(N);
+  T.inL = new Float32Array(N); T.inR = new Float32Array(N); T.foldL = new Uint8Array(N); T.foldR = new Uint8Array(N);
   {
     const ks = Array.from(T.kappa); _smoothLoop(ks, 6, 2);
     const rawL = ks.map(k => k > 1e-4 ? 0.9 / k : 1e4), rawR = ks.map(k => k < -1e-4 ? -0.9 / k : 1e4), W = 15;
@@ -781,6 +781,7 @@ function compileTrack(def) {
       let mL = 1e4, mR = 1e4;
       for (let o = -W; o <= W; o++) { const j = (i + o + N) % N; mL = Math.min(mL, rawL[j]); mR = Math.min(mR, rawR[j]); }
       T.inL[i] = Math.max(T.wl[i] + 1.6, mL); T.inR[i] = Math.max(T.wr[i] + 1.6, mR);
+      T.foldL[i] = mL < T.wl[i] + 1.6 ? 1 : 0; T.foldR[i] = mR < T.wr[i] + 1.6 ? 1 : 0;   // inside of a hairpin tighter than the road is wide
       T.barL[i] = Math.min(T.barL[i], T.inL[i]); T.barR[i] = Math.min(T.barR[i], T.inR[i]);
     }
   }
@@ -3419,8 +3420,10 @@ function buildWorld(T, profileV) {
   // raised kerbs
   const kmat = std({ map: TEX.kerb, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
   const kp = (i, t) => t < 0.15 ? 0.01 : t < 0.7 ? 0.065 : 0.03;
-  add(strip(T, { mask: i => T.kerbL[i], a: i => T.wl[i] - 0.15, b: i => T.wl[i] + 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
-  add(strip(T, { mask: i => T.kerbR[i], a: i => -T.wr[i] + 0.15, b: i => -T.wr[i] - 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
+  const kerbOk = (i, d) => !onOtherRoad(T, T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, i, 4);
+  const edgeOk = (i, d) => kerbOk(i, d) && kerbOk((i + N - 1) % N, d);   // run-off and grass strips: not where they fold onto the road   // a kerb never lies on another part of the lap
+  add(strip(T, { mask: i => T.kerbL[i] && kerbOk(i, T.wl[i] + 1.35) && kerbOk((i + N - 1) % N, T.wl[(i + N - 1) % N] + 1.35), a: i => T.wl[i] - 0.15, b: i => T.wl[i] + 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
+  add(strip(T, { mask: i => T.kerbR[i] && kerbOk(i, -T.wr[i] - 1.35) && kerbOk((i + N - 1) % N, -T.wr[(i + N - 1) % N] - 1.35), a: i => -T.wr[i] + 0.15, b: i => -T.wr[i] - 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
   // run-off surfaces
   const mats = {
     [SURF.GRASS]: std({ map: rep(TEX.grass, 1, 1), roughness: 1 }),
@@ -3433,17 +3436,21 @@ function buildWorld(T, profileV) {
   photoSlot(mats[SURF.GRAVEL], { map: 'gravel', normalMap: 'gravelN' }, [9 / 3, 9 / 3]);
   for (const sf of [SURF.GRASS, SURF.GRAVEL, SURF.RUNOFF]) {
     const um = sf === SURF.RUNOFF ? 30 : 9, vl = sf === SURF.RUNOFF ? 12 : 9;
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf, a: i => T.wl[i], b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf, a: i => -T.wr[i], b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => T.wl[i], b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -T.wr[i], b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
   }
   const terr = std({ map: rep(groundTex, 1, 1), roughness: 1 });
   photoSlot(terr, { map: photoGround }, [12 / 14, 12 / 14], photoGround === 'grass' ? 0x92b672 : 0xbdbdbd);
   // grass beyond the barriers: slopes down to the ground plane, or to the mean height with a neighbouring section
   const tHL = i => (isNaN(T.terrHL[i]) ? groundY : T.terrHL[i]) - T.h[i], tHR = i => (isNaN(T.terrHR[i]) ? groundY : T.terrHR[i]) - T.h[i];
-  add(strip(T, { mask: i => !T.bridge[i], a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
-  add(strip(T, { mask: i => !T.bridge[i], a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
+  add(strip(T, { mask: i => !T.bridge[i] && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
+  add(strip(T, { mask: i => !T.bridge[i] && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
   // barriers: tecpro at gravel corners, armco on open track, painted concrete on street circuits, catch fence above
-  const okL = i => Math.abs(T.barL[i] - T.barL[(i + N - 1) % N]) < 1.2, okR = i => Math.abs(T.barR[i] - T.barR[(i + N - 1) % N]) < 1.2;
+  const offRoadAt = (i, d) => !onOtherRoad(T, T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, i, 4);
+  const barClearL = Uint8Array.from({ length: N }, (_, i) => offRoadAt(i, Math.min(T.barL[i], inL[i])) && offRoadAt((i + N - 1) % N, Math.min(T.barL[(i + N - 1) % N], inL[(i + N - 1) % N])) ? 1 : 0);
+  const barClearR = Uint8Array.from({ length: N }, (_, i) => offRoadAt(i, -Math.min(T.barR[i], inR[i])) && offRoadAt((i + N - 1) % N, -Math.min(T.barR[(i + N - 1) % N], inR[(i + N - 1) % N])) ? 1 : 0);
+  // no barrier where the inside of a hairpin is tighter than the track is wide: it would fold across the road
+  const okL = i => Math.abs(T.barL[i] - T.barL[(i + N - 1) % N]) < 1.2 && !(T.foldL && T.foldL[i]) && barClearL[i], okR = i => Math.abs(T.barR[i] - T.barR[(i + N - 1) % N]) < 1.2 && !(T.foldR && T.foldR[i]) && barClearR[i];
   const street = env.theme === 'street';
   const wallTex = street ? TEX.wall : TEX.armco;
   const barrier = (mask, off, side, tex, hgt) => add(strip(T, { mask, a: off, b: off, ha: () => -0.1, hb: () => hgt, vLen: tex === TEX.tecpro ? 8 : 4, uB: 1 }), std({ map: tex, roughness: 0.6, metalness: tex === TEX.armco ? 0.6 : 0 }), true, true);
@@ -3460,7 +3467,8 @@ function buildWorld(T, profileV) {
   if (T.bridge.some(v => v)) {
     add(strip(T, { mask: i => T.bridge[i], a: i => T.wl[i] + 0.7, b: i => -T.wr[i] - 0.7, ha: () => -1.2, hb: () => -1.2 }), std({ color: 0x7c8087, roughness: 0.8 }));
     const pk = new Kit();
-    for (let i = 0; i < N; i += 10) if (T.bridge[i]) for (const s of [-1, 1]) { const d = s > 0 ? T.wl[i] : -T.wr[i], hgt = T.h[i] - groundY - 1.2; if (hgt > 1) pk.add(new THREE.BoxGeometry(1, hgt, 1), '#8d9199', [0.8, 0, 0], new THREE.Matrix4().makeTranslation(T.x[i] + T.nx[i] * d, groundY + hgt / 2, -(T.y[i] + T.ny[i] * d))); }
+    const rkB = roadKeepOut(T);
+    for (let i = 0; i < N; i += 10) if (T.bridge[i]) for (const s of [-1, 1]) { const d = s > 0 ? T.wl[i] : -T.wr[i], hgt = T.h[i] - groundY - 1.2; if (hgt > 1 && rkB.free(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, 0.7, i, 30)) pk.add(new THREE.BoxGeometry(1, hgt, 1), '#8d9199', [0.8, 0, 0], new THREE.Matrix4().makeTranslation(T.x[i] + T.nx[i] * d, groundY + hgt / 2, -(T.y[i] + T.ny[i] * d))); }
     if (pk.P.length) add(pk.build(), new THREE.MeshStandardMaterial({ vertexColors: true }), true, true);
   }
   buildPitComplex(T, G, std, add, night);
@@ -3570,15 +3578,18 @@ function buildPitComplex(T, G, std, add, night) {
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const garage = P.laneOff + 7.5, depth = 13.5, roomH = 5.4, W = P.boxSpacing;
   // frame at arc length s: a = metres along the track, q = metres from the centre line toward the pit side, h = height
-  const frame = s => { const f = sampleTrack(T, s, {}); f.yaw = Math.atan2(f.ty, f.tx); f.at = (a, q, h) => new THREE.Vector3(f.x + f.tx * a + f.nx * sgn * q, f.h + h, -(f.y + f.ty * a + f.ny * sgn * q)); f.pt = (a, q) => [f.x + f.tx * a + f.nx * sgn * q, f.y + f.ty * a + f.ny * sgn * q]; return f; };   // exact (interpolated) frame: bays tile without gaps
+  const frame = s => { const f = sampleTrack(T, s, {}); f.s0 = s; f.yaw = Math.atan2(f.ty, f.tx); f.at = (a, q, h) => new THREE.Vector3(f.x + f.tx * a + f.nx * sgn * q, f.h + h, -(f.y + f.ty * a + f.ny * sgn * q)); f.pt = (a, q) => [f.x + f.tx * a + f.nx * sgn * q, f.y + f.ty * a + f.ny * sgn * q]; return f; };   // exact (interpolated) frame: bays tile without gaps
   const boxM = (F, a, q, h) => new THREE.Matrix4().makeRotationY(F.yaw).setPosition(F.at(a, q, h));
   const facing = (F, dirSign) => Math.atan2(F.ny * sgn * dirSign, F.nx * sgn * dirSign);   // +1: toward the garages, -1: toward the track
   const figM = (F, a, q, h, dirSign) => new THREE.Matrix4().makeRotationY(facing(F, dirSign)).setPosition(F.at(a, q, h));
   const look = (team, k, extra) => Object.assign({ suit: crewSuit(team), legs: '#1c1f25', skin: SKIN[k % SKIN.length], cap: team.c1 }, extra || {});
   const B = (kit, F, a, q, h, sx, sy, sz, col, pbr) => kit.add(new THREE.BoxGeometry(sx, sy, sz), col, pbr || [0.7, 0, 0], boxM(F, a, q, h));
+  const rko = roadKeepOut(T);
+  const onRoad = (F, a0, a1, q0, q1) => { const ni = trackIdx(T, F.s0); for (let a = a0; a <= a1 + 1e-6; a += Math.max(0.5, (a1 - a0) / 3)) for (let q = q0; q <= q1 + 1e-6; q += Math.max(0.5, (q1 - q0) / 4)) { const [x, y] = F.pt(a, q); if (!rko.free(x, y, 0.6, ni, 30)) return true; } return false; };   // its own section (the pit straight) excluded
   for (let k = -3; k < 25; k++) {
     const s = (P.sEntry + P.boxStart + k * P.boxSpacing) % T.L, F = frame(s);
     const team = k >= 0 && k < 22 ? TEAMS[Math.floor(k / 2)] : null;
+    if (onRoad(F, -W / 2, W / 2, garage, garage + depth + 1)) continue;                         // a part of the lap runs here: no building on it
     B(K, F, 0, garage + depth / 2, 9.5, W * 1.002, 0.5, depth + 2, '#b9bec6', [0.5, 0.5, 0]);                       // roof
     glass.add(new THREE.BoxGeometry(W * 0.96, 3, depth - 0.4), '#ffffff', [0.05, 0.9, 1], boxM(F, 0, garage + depth / 2, 7.6));   // hospitality level
     B(K, F, 0, garage + depth / 2, roomH + 0.35, W * 1.002, 0.7, depth, '#2c3038', [0.8, 0.1, 0]);                   // floor slab between levels
@@ -3624,6 +3635,8 @@ function buildPitComplex(T, G, std, add, night) {
       signs.push({ team, x: gx, y: gy, h: F.h + roomH + 0.05, yaw: F.yaw, len: W * 1.8, sz: 0.5 });
       // team stand on the pit wall, opposite the garages: engineers in a row on headsets, facing the track
       const Fw = frame(s + W / 2), L = Math.min(7.5, W * 1.6), q0 = P.wallOff + 0.25, nSeat = Math.max(3, Math.floor(L / 1.05));
+      const wallStand = !onRoad(Fw, -L / 2, L / 2, q0, q0 + 2.6);
+      if (wallStand) {
       B(K, Fw, 0, q0 + 1.3, 0.5, L, 1.0, 2.6, '#30343b', [0.8, 0.1, 0]);                                           // raised platform
       B(K, Fw, 0, q0 + 0.45, 1.36, L, 0.06, 0.85, '#202329');                                                      // desk
       for (let n = 0; n < nSeat; n++) {
@@ -3635,6 +3648,7 @@ function buildPitComplex(T, G, std, add, night) {
       B(K, Fw, 0, q0 + 1.25, 3.6, L + 0.4, 0.14, 3.0, c1, PAINT);                                                  // canopy in team colour
       B(K, Fw, 0, q0 + 2.6, 1.55, L, 1.1, 0.08, c1, PAINT);                                                       // back panel (pit-lane side)
       { const [sx, sy] = Fw.pt(0, q0 + 2.65); signs.push({ team, x: sx, y: sy, h: Fw.h + 1.6, yaw: Fw.yaw, len: L * 0.9, sz: 0.55, flip: true }); }
+      }
       { const [bx, by] = F.pt(W / 2, garage + depth - 0.22); signs.push({ team, x: bx, y: by, h: F.h + 4.25, yaw: F.yaw, len: W * 1.5, sz: 0.75 }); }   // team name on the back wall
     }
   }
@@ -3914,6 +3928,51 @@ function pitKeepOut(T) {
   };
   return (T._pitKO = { free, pts });
 }
+// Road keep-out: the racing surface of the whole lap (kerbs and a metre of margin included) as a hash of sample points.
+// Grandstands, garages, boards, gantries, posts and bridge piers built beside one section test against it, so nothing
+// ever stands on another section that runs past (hairpins, parallel straights, the pit straight after the last corner,
+// crossovers). `near`/`win` skip the section an object belongs to (its own road edge is right next to it).
+function roadKeepOut(T) {
+  if (T._roadKO) return T._roadKO;
+  const N = T.N, cell = 8, grid = new Map(), key = (a, b) => a * 100003 + b, step = 1.8;
+  for (let i = 0; i < N; i++) {
+    const d0 = -(T.wr[i] + 1.4), d1 = T.wl[i] + 1.4;
+    for (let d = d0; ; d += step) {
+      const dd = Math.min(d, d1), x = T.x[i] + T.nx[i] * dd, y = T.y[i] + T.ny[i] * dd, k = key(Math.floor(x / cell), Math.floor(y / cell));
+      let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(x, y, i);
+      if (dd >= d1) break;
+    }
+  }
+  const pad = Math.max(step / 2, T.ds * 0.6) + 0.2;
+  const free = (x, y, r = 0, near = -1, win = 0) => {
+    const R = r + pad, cx = Math.floor(x / cell), cy = Math.floor(y / cell), n = Math.ceil(R / cell), wn = win / T.ds;
+    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
+      const l = grid.get(key(cx + a, cy + b)); if (!l) continue;
+      for (let j = 0; j < l.length; j += 3) {
+        const dx = l[j] - x, dy = l[j + 1] - y; if (dx * dx + dy * dy >= R * R) continue;
+        if (near >= 0) { const di = Math.abs(l[j + 2] - near), cd = Math.min(di, N - di); if (cd < wn) continue; }
+        return false;
+      }
+    }
+    return true;
+  };
+  return (T._roadKO = { free });
+}
+// Exact test: is (x, y) on the tarmac (between the white lines) of a section more than `win` metres along the lap from i?
+// Used to drop the bits of barrier, fence and kerb that fold across the road on the inside of very tight hairpins.
+function onOtherRoad(T, x, y, i, win) {
+  if (!T._clGrid) { const g = new Map(), c = 16; for (let j = 0; j < T.N; j++) { const k = Math.floor(T.x[j] / c) * 100003 + Math.floor(T.y[j] / c); let l = g.get(k); if (!l) g.set(k, l = []); l.push(j); } T._clGrid = g; }
+  const c = 16, cx = Math.floor(x / c), cy = Math.floor(y / c), wn = win / T.ds, N = T.N;
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+    const l = T._clGrid.get((cx + a) * 100003 + cy + b); if (!l) continue;
+    for (const j of l) {
+      const di = Math.abs(j - i), cd = Math.min(di, N - di); if (cd < wn) continue;
+      const dx = x - T.x[j], dy = y - T.y[j], along = dx * T.tx[j] + dy * T.ty[j]; if (Math.abs(along) > T.ds * 0.55) continue;
+      const d = dx * T.nx[j] + dy * T.ny[j]; if (d < T.wl[j] - 0.1 && d > -T.wr[j] + 0.1 && Math.abs(T.h[j] - T.h[i]) < 4) return true;
+    }
+  }
+  return false;
+}
 // where each landmark sits: outside the circuit, clear of every part of the track (shared with the scenery pass so buildings and trees keep out of its footprint and sight line)
 const LM_NEED = { banking: 60, skypark: 120, sphere: 70, gridhotel: 60, tower: 40, yachts: 45, flames: 60, stadium: 110, lake: 110, leafstand: 70, fountain: 150,
   saddletower: 30, stadium2: 140, biosphere: 95, terraces: 70, bull: 30, wingbuilding: 90, forest: 150, dunes: 120, expo: 120, hillhouses: 120, floodtowers: 105 };
@@ -4085,7 +4144,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) { const l = grid.get(key(cx + ox, cy + oy)); if (!l) continue; for (const i of l) { if (Math.hypot(x - T.x[i], y - T.y[i]) < Math.max(T.barL[i], T.barR[i], T.pit.laneOff + 24) + extra) return false; } }
     return true;
   };
-  const ko = pitKeepOut(T), pitFree = ko.free;
+  const ko = pitKeepOut(T), pitFree = ko.free, rko = roadKeepOut(T);
   const lmS = landmarkSpots(T), lmFree = (x, y) => { for (const sp of lmS) { const ax = T.x[sp.i], ay = T.y[sp.i], vx = sp.px - ax, vy = sp.py - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1), dx = x - ax - vx * t, dy = y - ay - vy * t, r = sp.need * (0.6 + 0.4 * t) + 10; if (dx * dx + dy * dy < r * r) return false; } return true; };
   // grandstands: main straight + outside of the three biggest braking zones
   const stands = [[-300, 240, -T.pit.sign]];
@@ -4099,6 +4158,12 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   for (const [s0, s1, side] of stands) for (let s = s0; s < s1; s += 18) {
     const i = trackIdx(T, s), bar = side > 0 ? Math.min(T.barL[i], T.inL[i]) : Math.min(T.barR[i], T.inR[i]), yaw = Math.atan2(T.ty[i], T.tx[i]);
     let blocked = false; for (let r = 0; r <= 8 && !blocked; r += 2) { const p = at(s, side * (bar + 6 + r * 1.5)); if (!pitFree(p.x, p.y, 9.2)) blocked = true; }
+    {                                                                // and off every other part of the lap: test the actual boxes (rows and roof)
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), nX = T.nx[i] * side, nY = T.ny[i] * side;
+      for (let r = 0; r < 8 && !blocked; r++) { const p = at(s, side * (bar + 6 + r * 1.5)); for (let a = -8.9; a <= 8.95 && !blocked; a += 2.2) if (!rko.free(p.x + cy * a, p.y + sy * a, 0.75, i, 12)) blocked = true; }
+      const pr = at(s, side * (bar + 12));
+      for (let a = -9; a <= 9 && !blocked; a += 2.25) for (let q = -7.5; q <= 7.5 && !blocked; q += 2.5) if (!rko.free(pr.x + cy * a + nX * q, pr.y + sy * a + nY * q, 0.6, i, 12)) blocked = true;
+    }
     if (blocked) continue;
     for (let r = 0; r < 8; r++) {
       const p = at(s, side * (bar + 6 + r * 1.5)), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, p.h + 0.5 + r * 0.8, -p.y);
@@ -4138,12 +4203,13 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     const i = trackIdx(T, s); if (!T.aero[i]) continue;
     const inPit = fwdDist(T, T.pit.sEntry, s) < T.pit.len, side = inPit ? -T.pit.sign : (bn % 2 ? 1 : -1);
     let sd = side, off = sd > 0 ? Math.min(T.barL[i], T.inL[i]) + 0.5 : -(Math.min(T.barR[i], T.inR[i]) + 0.5), p = at(s, off);
-    if (!pitFree(p.x, p.y, 10)) { sd = -sd; off = sd > 0 ? Math.min(T.barL[i], T.inL[i]) + 0.5 : -(Math.min(T.barR[i], T.inR[i]) + 0.5); p = at(s, off); if (!pitFree(p.x, p.y, 10)) continue; }
+    const boardOk = (o2) => { const q = at(s, o2); if (!pitFree(q.x, q.y, 10)) return false; for (const a of [-10, 0, 10]) { const r = at(s + a, o2); if (!rko.free(r.x, r.y, 0.5, i, 30)) return false; } return true; };
+    if (!boardOk(off)) { sd = -sd; off = sd > 0 ? Math.min(T.barL[i], T.inL[i]) + 0.5 : -(Math.min(T.barR[i], T.inR[i]) + 0.5); p = at(s, off); if (!boardOk(off)) continue; }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 2.5), bmats[bn % bmats.length]); m.position.set(p.x, p.h + 2.4, -p.y); m.rotation.y = p.yaw + (sd > 0 ? 0 : Math.PI); G.add(m); bn++;
   }
   {
     const zones = []; let run = 0; for (let i = 0; i < N; i++) { if (T.aero[i]) run++; else { if (run > 100) zones.push(i - run + Math.floor(run * 0.35)); run = 0; } }
-    for (const i of zones.filter(i => [T.wl[i] + 5, -(T.wr[i] + 5)].every(d => pitFree(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, 2))).slice(0, 3)) {
+    for (const i of zones.filter(i => [T.wl[i] + 5, -(T.wr[i] + 5)].every(d => pitFree(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, 2) && rko.free(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, 1.2, i, 30))).slice(0, 3)) {
       const yaw = Math.atan2(T.ty[i], T.tx[i]), span = T.wl[i] + T.wr[i] + 10, cx = T.x[i] + T.nx[i] * (T.wl[i] - T.wr[i]) / 2, cy = T.y[i] + T.ny[i] * (T.wl[i] - T.wr[i]) / 2;
       const base = new THREE.Matrix4().makeRotationY(yaw).setPosition(cx, T.h[i], -cy), K = new Kit();
       for (const zz of [-span / 2, span / 2]) K.add(new THREE.BoxGeometry(1.2, 9, 1.2), '#c7ccd2', METAL, new THREE.Matrix4().makeTranslation(0, 4.5, zz).premultiply(base));
@@ -4160,18 +4226,18 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       let k = 0; while (k < 400 && profileV[(a - k - 1 + N) % N] > profileV[(a - k + N) % N] + 0.02) k++;
       const bs = (a - k + N) % N, dv = profileV[bs] - profileV[a]; if (dv < 20 || done.has(bs)) continue; done.add(bs);
       const side = T.lk[a] > 0 ? -1 : 1, cornerS = (bs * T.ds + 90) % T.L;
-      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), off = side > 0 ? T.wl[i] + 3 : -(T.wr[i] + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + 1.5, -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars
+      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), off = side > 0 ? T.wl[i] + 3 : -(T.wr[i] + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1) || !rko.free(p.x, p.y, 0.8, i, 30)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + 1.5, -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars
     }
   }
   // marshal posts + night lighting towers
   {
     const K = new Kit(), heads = new Kit();
     const inPitZone = s => fwdDist(T, (T.pit.sEntry - 150 + T.L) % T.L, s) < T.pit.len + 300;
-    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); }
+    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); }
     if (night) for (let s = 0; s < T.L; s += 48) for (const side of [-1, 1]) {
       if (inPitZone(s) && side === T.pit.sign) continue;
       const i = trackIdx(T, s), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 4 : -(Math.min(T.barR[i], T.inR[i]) + 4), p = at(s, off);
-      if (!pitFree(p.x, p.y, 1.5)) continue;
+      if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue;
       K.add(new THREE.CylinderGeometry(0.18, 0.25, 22, 6), '#4c525a', METAL, new THREE.Matrix4().makeTranslation(p.x, p.h + 11, -p.y));
       heads.add(new THREE.BoxGeometry(2.6, 1.2, 0.6), '#ffffff', [0.5, 0, 0], new THREE.Matrix4().makeRotationY(p.yaw + Math.PI / 2).setPosition(p.x - T.nx[i] * side * 0.6, p.h + 22, -(p.y - T.ny[i] * side * 0.6)));
     }

@@ -268,7 +268,7 @@ function compileTrack(def) {
   pit.outerOff = pit.laneOff + 7.0;                      // outer edge of the entry/exit corridors (garages start here)
   pit.boxStart = pit.ramp + 40; pit.boxSpacing = (pit.len - 2 * pit.ramp - 80) / 22;
   // inner-corner limits: anything beyond this lateral offset would fold over itself (tight hairpins)
-  T.inL = new Float32Array(N); T.inR = new Float32Array(N);
+  T.inL = new Float32Array(N); T.inR = new Float32Array(N); T.foldL = new Uint8Array(N); T.foldR = new Uint8Array(N);
   {
     const ks = Array.from(T.kappa); _smoothLoop(ks, 6, 2);
     const rawL = ks.map(k => k > 1e-4 ? 0.9 / k : 1e4), rawR = ks.map(k => k < -1e-4 ? -0.9 / k : 1e4), W = 15;
@@ -276,6 +276,7 @@ function compileTrack(def) {
       let mL = 1e4, mR = 1e4;
       for (let o = -W; o <= W; o++) { const j = (i + o + N) % N; mL = Math.min(mL, rawL[j]); mR = Math.min(mR, rawR[j]); }
       T.inL[i] = Math.max(T.wl[i] + 1.6, mL); T.inR[i] = Math.max(T.wr[i] + 1.6, mR);
+      T.foldL[i] = mL < T.wl[i] + 1.6 ? 1 : 0; T.foldR[i] = mR < T.wr[i] + 1.6 ? 1 : 0;   // inside of a hairpin tighter than the road is wide
       T.barL[i] = Math.min(T.barL[i], T.inL[i]); T.barR[i] = Math.min(T.barR[i], T.inR[i]);
     }
   }
