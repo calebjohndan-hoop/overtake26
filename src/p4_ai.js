@@ -322,8 +322,8 @@ function pitStep(car, dt, W) {
     const toBox = car.boxRel - rel;
     if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
     if (toBox <= 0.25) { car.pitState = 2; car.v = 0; doPitService(car, W); return; }
-    // on the limiter until ~30 m out, then a firm stop (~0.8 g) on the marks
-    const need = car.v * car.v / (2 * Math.max(0.05, toBox - 0.25)); if (need > 8) stopA = Math.max(stopA, Math.min(need, 28));
+    // on the limiter until ~35 m out, then a steady stop (~0.7 g, about 3.2 s from 80 km/h, as at Spa 2026) on the marks
+    const need = car.v * car.v / (2 * Math.max(0.05, toBox - 0.25)); if (need > 7) stopA = Math.max(stopA, Math.min(need, 28));
   } else if (car.pitState === 3 && rel < car.boxRel + 24) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 24));   // steer out of the box
   {                                                              // a tight bend in the pit lane (entry/exit around a corner): slow for it
     // v is the pace along the track's distance; at offset d the car's own path is g = 1 - kappa*d times as long, so it really
@@ -332,8 +332,9 @@ function pitStep(car, dt, W) {
     const ki = Math.abs(T.kappa[trackIdx(T, car.s)]), inside = Math.sign(T.kappa[trackIdx(T, car.s)]) === Math.sign(car.d) ? 1 : -1;
     if (ki > 0.004) { const g = Math.max(4 * ki, 1 - inside * ki * Math.abs(car.d)); vT = Math.min(vT, Math.sqrt(11 / (ki * g))); }
   }
-  // out of the box: a steady launch up to the limiter (~2.5 s); past the exit line it is full power, ~1.3 g
-  const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : clamp((vT - car.v) * 3, -28, 9)) * dt;
+  // out of the box: a steady launch, ~0.7 g, up to the limiter (about 3.3 s, as at Spa 2026); past the exit line it is full power, ~1.3 g
+  const launch = car.pitState === 3 && !exitRoad;
+  const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : launch ? clamp((vT - car.v) * 6, -28, 7) : clamp((vT - car.v) * 3, -28, 9)) * dt;
   car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vNext, car.v - stopA * dt)) : Math.max(0, vNext);
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
