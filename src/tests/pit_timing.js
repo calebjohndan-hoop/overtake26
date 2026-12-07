@@ -26,7 +26,8 @@ if (arg === 'all') {                                               // fan out: o
   ;(function(){
   TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR, 'teams.json'), 'utf8')));
   const def = cal.find(t => t.id === arg); if (!def) { console.log('no circuit', arg); process.exit(2); }
-  const W = createWorld({ trackDef: def, type: 'race', laps: 5, difficulty: 2, playerTeam: 'vireo', playerName: 'T', startCompound: 'M', startPos: 0, wearMode: 'real' });
+  // contact damage off: a puncture or a broken suspension would add a stop or end the run in the middle of the measurement
+  const W = createWorld({ trackDef: def, type: 'race', laps: 5, difficulty: 2, playerTeam: 'vireo', playerName: 'T', startCompound: 'M', startPos: 0, wearMode: 'real', damage: 'off' });
   W.autopilot = true; W.assists = { tc: 1, abs: true, steer: true, autoGear: true, autoAero: true }; W.onMessage = () => {};
   const P = W.T.pit, h = 1 / SIM_HZ, rec = new Map(), thru = [], open = new Map(), stopLap = c => 1 + (c.idx % 3);
   for (let n = 0; n < SIM_HZ * 60 * 20; n++) {
