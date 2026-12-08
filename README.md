@@ -223,6 +223,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Miami | 23.0 s · 20.2 s | 18.5 s · 17.4 s | 22.6 s · 22.3 s |
 | Montreal | 24.7 s · 20.8 s | 16.0 s · 15.6 s | 24.0 s · 22.1 s |
 | Monaco | 24.9 s · 19.8 s | 17.6 s · 16.2 s | 24.5 s · 22.4 s |
+| Barcelona | 22.5 s · 23.3 s | 16.7 s · 16.0 s | 22.4 s · 22.1 s |
 
 ## Controls
 
