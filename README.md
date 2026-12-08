@@ -225,6 +225,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Monaco | 24.9 s · 19.8 s | 17.6 s · 16.2 s | 24.5 s · 22.4 s |
 | Barcelona | 22.5 s · 23.3 s | 16.7 s · 16.0 s | 22.4 s · 22.1 s |
 | Spielberg | 21.5 s · 21.0 s | 15.9 s · 15.2 s | 21.6 s · 19.5 s |
+| Silverstone | 29.0 s · 20.5 s | 19.7 s · 17.1 s | 29.6 s · 22.3 s |
 
 ## Controls
 
