@@ -219,6 +219,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Shanghai | 23.2 s · 24.5 s | 18.6 s · 16.9 s | 22.9 s · 20.6 s |
 | Suzuka | 23.6 s · 22.6 s | 19.5 s · 18.8 s | 23.6 s · 22.4 s |
 | Sakhir | 24.7 s · 22.9 s | 18.4 s · 18.0 s | 24.6 s · 22.9 s |
+| Jeddah | 20.5 s · 18.9 s | 20.4 s · 19.8 s | 20.9 s · 20.9 s |
 
 ## Controls
 
