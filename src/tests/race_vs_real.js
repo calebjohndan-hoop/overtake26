@@ -30,8 +30,8 @@ for (let n = 0; n < SIM_HZ * 60 * 150; n++) {
     if (W.tick % 120 === 0 && !c.pitState && !c.retired) { const ahead = W.cars.some(o => o !== c && !o.pitState && !o.retired && o.prog > c.prog && o.prog - c.prog < c.v * 1.0); if (ahead) c._traffic = (c._traffic || 0) + 1 / (W.T.L / Math.max(20, c.v)); }
     if (c.pitState) {                                                // the 80 km/h zone, Pit IN line to Pit OUT line (where the pit-lane timing loops are)
       const e = pit.get(c)[pit.get(c).length - 1], rel = fwdDist(W.T, W.T.pit.sEntry, c.s);
-      if (e && e.zIn == null && rel >= W.T.pit.ramp) e.zIn = W.time;
-      if (e && e.zIn != null && e.zOut == null && rel > W.T.pit.len - W.T.pit.ramp) e.zOut = W.time;
+      if (e && e.zIn == null && rel >= W.T.pit.rampIn) e.zIn = W.time;
+      if (e && e.zIn != null && e.zOut == null && rel > W.T.pit.len - W.T.pit.rampOut) e.zOut = W.time;
     }
     if (p && !c.pitState) { const e = pit.get(c)[pit.get(c).length - 1]; if (e) { e.tOut = W.time; e.to = c.compound; e.stat = c.lastStopTime; } stints.get(c).push(c.lap + 1 - stintStart.get(c)); stintStart.set(c, c.lap + 1); }
     wasPit.set(c, c.pitState);

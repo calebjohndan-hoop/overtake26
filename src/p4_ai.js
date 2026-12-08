@@ -303,16 +303,16 @@ function pitStep(car, dt, W) {
     return;
   }
   let vT, dT, stopA = 0, stopV = 0.8, exitRoad = false;
-  if (rel < p.ramp) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
-    const toLine = p.ramp - 3 - rel, mu = pitMu(car, T), sp = car.spec;
+  if (rel < p.rampIn) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
+    const toLine = p.rampIn - 3 - rel, mu = pitMu(car, T), sp = car.spec;
     vT = Math.max(car.v, Math.sqrt(p.limit * p.limit + 2 * 16 * Math.max(0, toLine)));
     if (car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
     { stopA = Math.min(pmDecel(car.v, mu, car.mass, sp.ClA_c, sp.CdA_c), Math.max(pmDecel(car.v, mu * 0.85, car.mass, sp.ClA_c, sp.CdA_c), (car.v * car.v - p.limit * p.limit) / (2 * Math.max(0.05, toLine)))); stopV = p.limit - 0.05; }
-    dT = lerp(car.pitD0, lane, smooth01(rel / p.ramp));
+    dT = lerp(car.pitD0, lane, smooth01(rel / p.rampIn));
   }
-  else if (rel > p.len - p.ramp) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
+  else if (rel > p.len - p.rampOut) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
-    dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.ramp)) / p.ramp));
+    dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.rampOut)) / p.rampOut));
     // past the limit line it is full throttle, but never faster than the car could still brake from for the corner ahead
     const pl = aiSpeedPlan(T, car.s, car.v, pitMu(car, T), car.spec, car.mass, 0, car.pitPlan || (car.pitPlan = {}));
     vT = Math.min(70, pl.vHere, pl.brake ? car.v - 4 : 70); exitRoad = true;
@@ -347,7 +347,7 @@ function pitStep(car, dt, W) {
   if (car.pitState === 3 && rel > p.len - 0.5) { car.pitState = 0; car.wantPit = false; car.passSide = 0; if (car.onPitExit) car.onPitExit(); }
 }
 function enterPit(car, W) {
-  const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.ramp) return;   // only from the pit entry itself (not after a jump in position)
+  const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.rampIn) return;   // only from the pit entry itself (not after a jump in position)
   car.pitState = 1; car.pitD0 = car.d; car.wantPit = false;
   car.boxRel = T.pit.boxStart + car.boxIndex * T.pit.boxSpacing;
 }

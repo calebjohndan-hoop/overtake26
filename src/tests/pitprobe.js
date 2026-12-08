@@ -8,7 +8,7 @@ function probe(T, meshes) {
   let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9, nb = 0;
   for (let i = 0; i < T.N; i++) {
     const rel = P.rel(i); if (rel >= P.len) continue;
-    const lane = rel >= P.ramp && rel <= P.len - P.ramp, d0 = lane ? Math.min(P.wallOff + 0.6, lim(i)) : pw(i), d1 = Math.max(d0 + 0.5, Math.min(lane ? P.laneOff + 7.6 : P.outerOff, lim(i) + 2.5));
+    const lane = rel >= P.rampIn && rel <= P.len - P.rampOut, d0 = lane ? Math.min(P.wallOff + 0.6, lim(i)) : pw(i), d1 = Math.max(d0 + 0.5, Math.min(lane ? P.laneOff + 7.6 : P.outerOff, lim(i) + 2.5));
     for (let d = d0; d <= d1 + 1e-6; d += 1) {
       const x = T.x[i] + T.nx[i] * sg * d, y = T.y[i] + T.ny[i] * sg * d, k = key(Math.floor(x / cell), Math.floor(y / cell));
       let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(x, y, T.h[i], i); nb++;

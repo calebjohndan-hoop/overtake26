@@ -1056,7 +1056,7 @@ function buildPitComplex(T, G, std, add, night) {
   }
   // speed-limit lines across the pit lane (start and end of the limiter zone) with 80 signs, and the pit-exit light
   const limTex = canvasTex(128, 128, g => { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.lineWidth = 14; g.strokeStyle = '#d71920'; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.stroke(); g.fillStyle = '#111'; g.font = '900 54px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(P.limitKph), 64, 68); });
-  for (const rel of [P.ramp, P.len - P.ramp]) {
+  for (const rel of [P.rampIn, P.len - P.rampOut]) {
     const F = frame(P.sEntry + rel), wq = (P.wallOff + P.laneOff + 6.5) / 2, wd = P.laneOff + 6.5 - P.wallOff;
     B(K, F, 0, wq, 0.006, 0.25, 0.012, wd, '#f2f2f2'); B(K, F, 0.6, wq, 0.006, 0.25, 0.012, wd, '#f2f2f2');
     for (const q of [P.wallOff + 0.4, P.laneOff + 6.2]) {
@@ -1066,7 +1066,7 @@ function buildPitComplex(T, G, std, add, night) {
     }
   }
   {
-    const F = frame(P.sEntry + P.len - P.ramp + 8), q = P.laneOff + 5.8;
+    const F = frame(P.sEntry + P.len - P.rampOut + 8), q = P.laneOff + 5.8;
     B(K, F, 0, q, 1.6, 0.14, 3.2, 0.14, '#2b2e34'); B(K, F, 0, q, 3.3, 0.3, 0.75, 0.42, '#111215');
     B(GLOW, F, -0.16, q - 0.1, 3.5, 0.02, 0.22, 0.22, '#3a0b0b'); B(GLOW, F, -0.16, q - 0.1, 3.12, 0.02, 0.22, 0.22, '#22ff66');   // red off, green on
   }
@@ -1316,7 +1316,7 @@ function pitKeepOut(T) {
   for (let i = 0; i < N; i++) {
     let rel = P.rel(i); if (rel > T.L - 40) rel -= T.L;
     if (rel < -40 || rel > P.len + 40) continue;
-    const lane = rel >= P.ramp && rel <= P.len - P.ramp, d1 = lane ? garageEnd : P.outerOff + 4;
+    const lane = rel >= P.rampIn && rel <= P.len - P.rampOut, d1 = lane ? garageEnd : P.outerOff + 4;
     for (let d = pw(i); d <= d1 + 0.01; d += Math.min(3, Math.max(0.5, d1 - d))) {
       const x = T.x[i] + T.nx[i] * sg * d, y = T.y[i] + T.ny[i] * sg * d, k = key(Math.floor(x / cell), Math.floor(y / cell));
       let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(x, y); pts.push(x, y);

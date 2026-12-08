@@ -259,15 +259,19 @@ function compileTrack(def) {
   pit.sEntry = pit.entry * L; pit.sExit = pit.exit * L;
   pit.len = (pit.sExit - pit.sEntry + L) % L;
   pit.limit = pit.limitKph / 3.6;
-  pit.ramp = def.pit && def.pit.ramp ? Math.min(def.pit.ramp, pit.len * 0.3) : Math.min(150, pit.len * 0.22);   // a circuit can ask for a longer, gentler entry/exit
-  if (def.pit && def.pit.zoneM) pit.ramp = clamp((pit.len - def.pit.zoneM) / 2, 60, pit.len * 0.3);              // ...or give the real length of its 80 km/h zone (Pit IN to Pit OUT)
+  let ramp = def.pit && def.pit.ramp ? Math.min(def.pit.ramp, pit.len * 0.3) : Math.min(150, pit.len * 0.22);     // a circuit can ask for a longer, gentler entry/exit
+  if (def.pit && def.pit.zoneM) ramp = clamp((pit.len - def.pit.zoneM) / 2, 60, pit.len * 0.3);                  // ...or give the real length of its 80 km/h zone (Pit IN to Pit OUT)
+  // entry road (leaving the track to the Pit IN line) and exit road (Pit OUT line to rejoining): the same length unless the
+  // circuit also gives inM, the real length of its entry road; the exit road then takes what is left after the zone
+  pit.rampIn = pit.rampOut = ramp;
+  if (def.pit && def.pit.zoneM && def.pit.inM != null) { pit.rampIn = clamp(def.pit.inM, 40, pit.len - def.pit.zoneM - 40); pit.rampOut = Math.max(40, pit.len - def.pit.zoneM - pit.rampIn); }
   const pw = i => pit.sign > 0 ? T.wl[i] : T.wr[i];
   const pitRel = i => ((i * ds - pit.sEntry) % L + L) % L;
   let pwMax = 0; for (let i = 0; i < N; i++) if (pitRel(i) < pit.len) pwMax = Math.max(pwMax, pw(i));
   pit.laneOff = pwMax + 10.5;                            // |d| of pit-lane centre (clear of the widest track section)
   pit.wallOff = pwMax + 3.2;                             // pit wall between track and lane
   pit.outerOff = pit.laneOff + 7.0;                      // outer edge of the entry/exit corridors (garages start here)
-  pit.boxStart = pit.ramp + 40; pit.boxSpacing = (pit.len - 2 * pit.ramp - 80) / 22;
+  pit.boxStart = pit.rampIn + 40; pit.boxSpacing = (pit.len - pit.rampIn - pit.rampOut - 80) / 22;
   // inner-corner limits: anything beyond this lateral offset would fold over itself (tight hairpins)
   T.inL = new Float32Array(N); T.inR = new Float32Array(N); T.foldL = new Uint8Array(N); T.foldR = new Uint8Array(N);
   {
@@ -286,7 +290,7 @@ function compileTrack(def) {
   for (let i = 0; i < N; i++) {
     let rel = pitRel(i); if (rel > L - 15) rel -= L;
     if (rel < -15 || rel > pit.len + 15) continue;
-    const lane = rel >= pit.ramp && rel <= pit.len - pit.ramp;
+    const lane = rel >= pit.rampIn && rel <= pit.len - pit.rampOut;
     const off = lane ? pit.wallOff : Math.max(pit.sign > 0 ? T.barL[i] : T.barR[i], pit.outerOff);
     if (pit.sign > 0) { T.barL[i] = off; T.inL[i] = Math.max(T.inL[i], pit.outerOff + 8); T.surfL[i] = SURF.RUNOFF; T.kerbL[i] = 0; }
     else { T.barR[i] = off; T.inR[i] = Math.max(T.inR[i], pit.outerOff + 8); T.surfR[i] = SURF.RUNOFF; T.kerbR[i] = 0; }

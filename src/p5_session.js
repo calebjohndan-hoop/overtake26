@@ -493,7 +493,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     if (!form && !red) {                                       // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
       const rel = T.pit.rel(trackIdx(T, P.s));
-      if (!P.pitRequest && rel < T.pit.ramp && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+      if (!P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
     }
     if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * 1.25) {   // practice/quali: called in to refuel
       P.lowFuelCall = true; if (!P.pitRequest) P.pitRequest = P.compound; W.onMessage && W.onMessage(P, 'BOX THIS LAP — fuel low, refuel in the garage');
@@ -501,12 +501,12 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.pitRequest && !form && !red) {
       const f = fwdDist(T, prevS, T.pit.sEntry);
       const rel = T.pit.rel(trackIdx(T, P.s));
-      if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.ramp * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
+      if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.rampIn * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
         P.nextCompound = P.pitRequest; P.v = Math.max(5, P.vx); enterPit(P, W);
         P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); P.pitRequest = null; };
       }
     }
-    const pr = T.pit.rel(trackIdx(T, P.s)), pitCorridor = P.d * T.pit.sign > 0 && (pr < T.pit.ramp + 20 || (pr > T.pit.len - T.pit.ramp - 20 && pr < T.pit.len + 30) || (P.pitRequest && fwdDist(T, P.s, T.pit.sEntry) < 150));
+    const pr = T.pit.rel(trackIdx(T, P.s)), pitCorridor = P.d * T.pit.sign > 0 && (pr < T.pit.rampIn + 20 || (pr > T.pit.len - T.pit.rampOut - 20 && pr < T.pit.len + 30) || (P.pitRequest && fwdDist(T, P.s, T.pit.sEntry) < 150));
     if (W.session.type === 'race' && W.session.state === 'race' && !P.finished) blackOrangeFlag(W, P, prevS);
     if (P.offTrack) P.lastOffT = W.time;
     if (P.offTrack && !P.wasOff && P.v > 12 && !pitCorridor && !form && !red) trackLimitOffence(W, P);   // crossing the line into/out of the pit lane is not a track-limits offence
