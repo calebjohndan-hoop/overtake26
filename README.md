@@ -231,6 +231,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Madrid | 31.5 s · 25.2 s | 18.8 s · 16.4 s | 32.0 s · 25.7 s |
 | Baku | 20.7 s · 24.1 s | 19.9 s · 21.1 s | 20.5 s · 18.3 s |
 | Singapore | 24.2 s · 22.8 s | 17.4 s · 16.2 s | 23.9 s · 21.3 s |
+| Austin | 24.2 s · 20.9 s | 18.8 s · 14.0 s | 24.3 s · 18.0 s |
 
 ## Controls
 
