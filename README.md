@@ -234,6 +234,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Austin | 24.2 s · 20.9 s | 18.8 s · 14.0 s | 24.3 s · 18.0 s |
 | Mexico City | 22.6 s · 22.0 s | 15.9 s · 15.5 s | 22.7 s · 19.5 s |
 | São Paulo | 24.5 s · 25.0 s | 16.0 s · 15.7 s | 24.6 s · 24.7 s |
+| Las Vegas | 22.1 s · 21.2 s | 20.5 s · 20.3 s | 21.4 s · 18.9 s |
 
 ## Controls
 
