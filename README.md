@@ -221,6 +221,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Sakhir | 24.7 s · 22.9 s | 18.4 s · 18.0 s | 24.6 s · 22.9 s |
 | Jeddah | 20.5 s · 18.9 s | 20.4 s · 19.8 s | 20.9 s · 20.9 s |
 | Miami | 23.0 s · 20.2 s | 18.5 s · 17.4 s | 22.6 s · 22.3 s |
+| Montreal | 24.7 s · 20.8 s | 16.0 s · 15.6 s | 24.0 s · 22.1 s |
 
 ## Controls
 
