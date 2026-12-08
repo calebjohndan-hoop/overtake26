@@ -215,6 +215,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 
 | Circuit | Real: Pit IN to Pit OUT · time lost | Game before | Game now |
 |---|---|---|---|
+| Melbourne | 18.5 s · 24.2 s | 18.3 s · 17.4 s | 18.3 s · 19.7 s |
 
 ## Controls
 
