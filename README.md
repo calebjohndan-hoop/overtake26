@@ -226,6 +226,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Barcelona | 22.5 s · 23.3 s | 16.7 s · 16.0 s | 22.4 s · 22.1 s |
 | Spielberg | 21.5 s · 21.0 s | 15.9 s · 15.2 s | 21.6 s · 19.5 s |
 | Silverstone | 29.0 s · 20.5 s | 19.7 s · 17.1 s | 29.6 s · 22.3 s |
+| Budapest | 21.9 s · — (car data unusable) | 16.0 s · 14.9 s | 21.7 s · 19.6 s |
 
 ## Controls
 
