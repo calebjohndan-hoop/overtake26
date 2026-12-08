@@ -228,6 +228,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | Silverstone | 29.0 s · 20.5 s | 19.7 s · 17.1 s | 29.6 s · 22.3 s |
 | Budapest | 21.9 s · — (car data unusable) | 16.0 s · 14.9 s | 21.7 s · 19.6 s |
 | Zandvoort | 18.0 s · 19.2 s | 16.0 s · 16.0 s | 17.6 s · 18.6 s |
+| Madrid | 31.5 s · 25.2 s | 18.8 s · 16.4 s | 32.0 s · 25.7 s |
 
 ## Controls
 
