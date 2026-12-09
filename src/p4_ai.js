@@ -317,10 +317,11 @@ function pitStep(car, dt, W) {
   }
   else if (rel > p.len - p.rampOut) {                                // merge back: aim inside the track edge (edge interpolated, no 2 m steps)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, i1 = (i0 + 1) % T.N, W = p.sign > 0 ? T.wl : T.wr, edge = lerp(W[i0], W[i1], f - Math.floor(f));
-    dT = lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.rampOut)) / p.rampOut));
+    dT = p.tunnel ? p.tunnel.d(rel) : lerp(lane, p.sign * (edge - 1.7), smooth01((rel - (p.len - p.rampOut)) / p.rampOut));
     // past the limit line it is full throttle, but never faster than the car could still brake from for the corner ahead
     const pl = aiSpeedPlan(T, car.s, car.v, pitMu(car, T), car.spec, car.mass, 0, car.pitPlan || (car.pitPlan = {}));
     vT = Math.min(70, pl.vHere, pl.brake ? car.v - 4 : 70); exitRoad = true;
+    if (p.tunnel) vT = Math.min(70, p.tunnel.vmax(rel), rel > p.len - p.tunnel.merge ? vT : 70);   // its own road: its own bends, the track's only where it merges
   }
   else { vT = p.limit; dT = lane; }
   if (car.pitState === 1) {
@@ -330,7 +331,7 @@ function pitStep(car, dt, W) {
     // on the limiter until ~35 m out, then a steady stop (~0.7 g, about 3.2 s from 80 km/h, as at Spa 2026) on the marks
     const need = car.v * car.v / (2 * Math.max(0.05, toBox - 0.25)); if (need > 7) stopA = Math.max(stopA, Math.min(need, 28));
   } else if (car.pitState === 3 && rel < car.boxRel + 24) dT = lerp(boxLane, lane, smooth01((rel - car.boxRel) / 24));   // steer out of the box
-  {                                                              // a tight bend in the pit lane (entry/exit around a corner): slow for it
+  if (!(p.tunnel && exitRoad)) {                                 // a tight bend in the pit lane (entry/exit around a corner): slow for it (a tunnel road has its own vmax)
     // v is the pace along the track's distance; at offset d the car's own path is g = 1 - kappa*d times as long, so it really
     // moves at v*g on a radius of R*g and pulls v*v*g/R sideways, kept to ~1.1 g. On the inside of a hairpin the path is
     // short, so the car keeps up a real pace along the track, as Spa's pit exit road does inside La Source
@@ -348,8 +349,11 @@ function pitStep(car, dt, W) {
   }
   // real sideways speed along the (smooth) pit-lane path: the pose turns the car into the direction it travels
   car.latV = (dT - car.d) / dt; car.d = dT;
-  car.s = (car.s + car.v * dt) % T.L;
-  if (car.pitState === 3 && rel > p.len - 0.5) { car.pitState = 0; car.wantPit = false; car.passSide = 0; if (car.onPitExit) car.onPitExit(); }
+  car.s = (car.s + car.v * dt / (p.tunnel && exitRoad ? p.tunnel.J(rel) : 1)) % T.L;   // the tunnel road is its own road: advance by its length
+  if (p.tunnel) {                                                   // under the track: the car runs below the surface
+    const r2 = fwdDist(T, p.sEntry, car.s), d0 = p.tunnel.depth(r2); car.tunSlope = (p.tunnel.depth(r2 + 1) - d0); car.tunH = car.pitState ? d0 : 0;
+  }
+  if (car.pitState === 3 && rel > p.len - 0.5) { car.pitState = 0; car.wantPit = false; car.passSide = 0; car.tunH = 0; car.tunSlope = 0; if (car.onPitExit) car.onPitExit(); }
 }
 function enterPit(car, W) {
   const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.rampIn) return;   // only from the pit entry itself (not after a jump in position)

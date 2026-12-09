@@ -287,9 +287,10 @@ function compileTrack(def) {
   }
   // pit lane geometry (after the inner-corner clamp so nothing pulls it back):
   //   entry/exit corridors -> barrier pushed out beyond the lane; lane section -> pit wall between track and lane
+  const crossRel = def.pit && def.pit.cross != null ? ((def.pit.cross * L - pit.sEntry) % L + L) % L : null;
   for (let i = 0; i < N; i++) {
     let rel = pitRel(i); if (rel > L - 15) rel -= L;
-    if (rel < -15 || rel > pit.len + 15) continue;
+    if (rel < -15 || rel > pit.len + 15 || (crossRel != null && rel > crossRel)) continue;   // a tunnel exit leaves this side at the crossing
     const lane = rel >= pit.rampIn && rel <= pit.len - pit.rampOut;
     const off = lane ? pit.wallOff : Math.max(pit.sign > 0 ? T.barL[i] : T.barR[i], pit.outerOff);
     if (pit.sign > 0) { T.barL[i] = off; T.inL[i] = Math.max(T.inL[i], pit.outerOff + 8); T.surfL[i] = SURF.RUNOFF; T.kerbL[i] = 0; }
@@ -305,11 +306,12 @@ function compileTrack(def) {
     pit.lim[i] = Math.min(pit.lim[i], pit.lim[j] + 0.35 * ds);
   }
   { const A = Array.from(pit.lim, v => Math.min(v, 60)); _smoothLoop(A, 4, 3); for (let i = 0; i < N; i++) pit.lim[i] = A[i] >= 59.9 ? 1e4 : A[i] * 0.88; }   // smooth curve, no kinks (and still inside the fold radius)
+  _racingLine(T);                                                 // (only needs the widths and kerbs; the tunnel road follows it)
+  if (def.pit && def.pit.cross != null) compilePitTunnel(T, def.pit.cross);
   _neighbourClamp(T);
   // theme-based defaults
   const env = Object.assign({ theme: 'park', trees: 600, night: false }, def.env || {});
   T.env = env;
-  _racingLine(T);
   return T;
 }
 
@@ -448,6 +450,68 @@ function _racingLine(T) {
 // ---- runtime helpers
 function trackIdx(T, s) { if (s < 0 || s >= T.L) s = ((s % T.L) + T.L) % T.L; const i = (s / T.ds) | 0; return i < T.N ? i : T.N - 1; }
 function fwdDist(T, a, b) { let d = b - a; if (d < 0) d += T.L; if (d < 0 || d >= T.L) d = ((d % T.L) + T.L) % T.L; return d; }
+// ---- pit exit through a tunnel (Yas Marina): past the Pit OUT line the exit road dives, crosses under the track at lap
+// fraction `cross`, comes up on the other side and merges from there. pit.tunnel.d(rel) is the road's lateral offset,
+// depth(rel) how far below the track it runs (6.8 m under the crossing, ramps of ~55 m), vmax(rel) the speed its bends allow.
+function compilePitTunnel(T, crossFrac) {
+  const pit = T.pit, N = T.N, L = T.L, ds = T.ds, g = pit.sign, ex = pit.len - pit.rampOut;
+  const X = pit.tunnel = { cross: ((crossFrac * L - pit.sEntry) % L + L) % L, C: 27, D: 6.8, ramp: 55, roof: 5.6, hw: 4.7 };   // hw: half-width between the walls
+  X.merge = clamp((pit.len - X.cross - X.C) * 0.4, 60, 130);
+  const fw = i => g > 0 ? T.wr[i] : T.wl[i], at = (A, s) => { const f = (((s % L) + L) % L) / ds, i = Math.floor(f) % N; return lerp(A[i], A[(i + 1) % N], f - Math.floor(f)); };
+  // the far-side road runs parallel to the racing line (straight where the centre-line wiggles, as the real road does at
+  // 200+ km/h), shifted out just far enough to stay 6 m clear of the track edge everywhere along it
+  const ql = s => -g * at(T.lineD, s);
+  let off = 0; for (let i = 0; i < N; i++) { const r = pit.rel(i); if (r > X.cross && r < pit.len - X.merge) off = Math.max(off, fw(i) + 6 - ql(i * ds)); }
+  const qFar = rel => ql(pit.sEntry + rel) + off;
+  X.lim = new Float32Array(N);                                    // far side: the road must not fold through a tight corner (as pit.lim)
+  for (let i = 0; i < N; i++) { let k = 0; for (let o = -5; o <= 5; o++) k = Math.max(k, -g * T.kappa[(i + o + N) % N]); X.lim[i] = k > 1e-4 ? 0.8 / k : 1e4; }
+  for (let pass = 0; pass < 2; pass++) for (let k = 0; k < 2 * N; k++) { const i = pass ? (2 * N - 1 - k) % N : k % N, j = pass ? (i + 1) % N : (i - 1 + N) % N; X.lim[i] = Math.min(X.lim[i], X.lim[j] + 0.35 * ds); }
+  { const A = Array.from(X.lim, v => Math.min(v, 60)); _smoothLoop(A, 4, 3); for (let i = 0; i < N; i++) X.lim[i] = A[i] >= 59.9 ? 1e4 : A[i] * 0.88; }
+  const soft = (q, li) => { const gap = li - q; return gap < 6 ? lerp((q + li - Math.sqrt(gap * gap + 4)) / 2, q, smooth01((gap - 3) / 3)) : q; };
+  const b0 = X.cross + X.C, m0 = pit.len - X.merge;
+  X.d = rel => {
+    const a = X.cross - X.C;
+    let q;                                                        // offset measured towards the far side
+    if (rel < a) q = -pit.laneOff;
+    else if (rel < b0) q = lerp(-pit.laneOff, qFar(rel), smooth01((rel - a) / (b0 - a)));
+    else if (rel < m0) q = qFar(rel);
+    else q = lerp(qFar(rel), at(g > 0 ? T.wr : T.wl, pit.sEntry + rel) - 1.7, smooth01((rel - m0) / X.merge));
+    if (q > 0) q = soft(q, at(X.lim, pit.sEntry + rel));
+    return -g * q;
+  };
+  X.depth = rel => rel < ex - 1 || rel > pit.len ? 0 : X.D * (1 - smooth01((Math.abs(rel - X.cross) - 0.45 * X.C) / X.ramp));
+  X.vmax = rel => {                                               // the road's own bends, braking for them at ~2.5 g
+    if (!X.vt) {
+      X.vt = new Float32Array(Math.ceil(pit.len / 2) + 2); X.jt = new Float32Array(X.vt.length); const P = [], o = {};
+      for (let k = 0; k < X.vt.length; k++) { const r = k * 2; sampleTrack(T, pit.sEntry + r, o); const d = r > ex ? X.d(r) : g * pit.laneOff; P.push([o.x + o.nx * d, o.y + o.ny * d]); }
+      for (let k = 0; k < X.vt.length; k++) {
+        // curvature over ±20 m: the line a driver takes through the centre-line's wiggles
+        const A = P[Math.max(0, k - 10)], B = P[k], Cc = P[Math.min(P.length - 1, k + 10)], ab = Math.hypot(B[0] - A[0], B[1] - A[1]), bc = Math.hypot(Cc[0] - B[0], Cc[1] - B[1]), ac = Math.hypot(Cc[0] - A[0], Cc[1] - A[1]);
+        const cr = Math.abs((B[0] - A[0]) * (Cc[1] - A[1]) - (B[1] - A[1]) * (Cc[0] - A[0])), kap = ab && bc && ac ? 2 * cr / (ab * bc * ac) : 0;
+        X.vt[k] = Math.min(90, pmCornerSpeed(kap, (T.grip || 1) * TYRE.mu0 * AI_MU_CAL * 0.9, 800, REGS.aero.corner.ClA));   // the cars' own grip, a margin short of the limit
+        X.jt[k] = k < P.length - 1 ? Math.max(0.15, Math.hypot(P[k + 1][0] - B[0], P[k + 1][1] - B[1]) / 2) : X.jt[k - 1];   // road metres per track metre
+        if (Math.abs(k * 2 - X.cross - 10) < 22) X.vt[k] = Math.min(X.vt[k], 17.5);   // in the tunnel itself the real cars hold ~63 km/h
+      }
+      for (let k = X.vt.length - 2; k >= 0; k--) X.vt[k] = Math.min(X.vt[k], Math.sqrt(X.vt[k + 1] * X.vt[k + 1] + 2 * 25 * 2));
+    }
+    const f = clamp(rel / 2, 0, X.vt.length - 1.001), k = Math.floor(f); return lerp(X.vt[k], X.vt[k + 1], f - k);
+  };
+  X.J = rel => { if (!X.vt) X.vmax(0); const f = clamp(rel / 2, 0, X.jt.length - 1.001), k = Math.floor(f); return lerp(X.jt[k], X.jt[k + 1], f - k); };
+  // barriers and run-off around the road: a wall between the track and the trench / road, the run-off beyond the road
+  // pushed out on the far side, and the rows where the ramp is an open trench (the renderer cuts the ground there)
+  X.openL = new Uint8Array(N); X.openR = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const r = pit.rel(i); if (r <= ex || r > pit.len + 10) continue;
+    const dep = X.depth(r), q = X.d(Math.min(r, pit.len)) * g, open = dep > 0.05 && dep < X.roof + 0.3;
+    if (q > 0) {                                                  // still on the pit side
+      if (g > 0) { T.barL[i] = pit.wallOff; if (open) X.openL[i] = 1; } else { T.barR[i] = pit.wallOff; if (open) X.openR[i] = 1; }
+    } else if (-q > fw(i) + 6) {                                  // on the far side, clear of the track
+      const qa = -q, bar = open ? qa - X.hw : qa + 5.5;
+      if (g > 0) { T.barR[i] = open ? Math.max(T.wr[i] + 1.5, bar) : Math.max(T.barR[i], bar); T.inR[i] = Math.max(T.inR[i], qa + 13); if (!open) T.surfR[i] = SURF.RUNOFF; if (open) X.openR[i] = 1; }
+      else { T.barL[i] = open ? Math.max(T.wl[i] + 1.5, bar) : Math.max(T.barL[i], bar); T.inL[i] = Math.max(T.inL[i], qa + 13); if (!open) T.surfL[i] = SURF.RUNOFF; if (open) X.openL[i] = 1; }
+    }
+  }
+}
 function sampleTrack(T, s, out) {                         // interpolated centre-line frame at arc-length s
   s = ((s % T.L) + T.L) % T.L;
   const f = s / T.ds, i = Math.floor(f) % T.N, j = (i + 1) % T.N, t = f - Math.floor(f);

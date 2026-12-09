@@ -195,6 +195,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Session memory | GPU textures counted after each of 10 back-to-back track changes (day and night circuits) | Flat at 39–54 (was +26 per change before the fix) |
 | Spin recovery | Player car on AI-drive kicked into a full spin (yaw rate up to 6 rad/s) at high and low speed at Monza, Yas Marina and Monaco | Never travels backwards along the track (was up to 55 m before the fix); human drivers get a **WRONG WAY** warning |
 | Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
+| Yas Marina pit exit tunnel | The real cars' path from three stops mapped onto the game's track; one AI stop traced through it; time from Pit OUT to 300 m after the rejoin compared with the real cars' speed trace; the tunnel and both open cuts rendered in the browser | The pit lane is now on the right, as at the real circuit (it was on the left). Past Pit OUT the exit road dives, crosses under Turn 1 and comes up on the left, then merges where the real one does (0.145 of the lap, was 0.069). The car holds about 63 km/h in the tunnel as the real cars do; Pit OUT to 300 m past the rejoin takes 16.4 s (real 16.2 s); pit loss 22.5 s (real 21.7 s). No NaN, no cars in the ground |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
 | Engine sound | 34 s of the game's own audio output recorded at Monza with AI-drive: launch, all eight gears to 298 km/h, braking into the chicane. Pitch checked against the car's revs in every steady on-throttle moment, plus a scan for dropouts and clicks | Pitch matched the revs within 3% in 106 of 108 checks (median error 0.3%); no dropouts, no clicks, no clipping; 0.05 ms of main-thread time per frame |
 | Engine loudness | The same 10 s drive (full throttle, lift-off, part throttle) rendered through the game's real audio chain in the browser, previous version against this one | +7.5 dB louder on average (about twice as loud) at Medium volume; no clipped samples even on High; over half the sound's energy now sits below 600 Hz (it was about 5%) |
@@ -236,7 +237,7 @@ Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for it
 | São Paulo | 24.5 s · 25.0 s | 16.0 s · 15.7 s | 24.6 s · 25.3 s |
 | Las Vegas | 22.1 s · 21.2 s | 20.5 s · 20.3 s | 21.4 s · 20.6 s |
 | Lusail | 28.5 s · 27.0 s | 18.6 s · 18.1 s | 28.3 s · 25.6 s |
-| Yas Marina | 21.6 s · 21.6 s | 19.9 s · 16.4 s | 21.8 s · 20.1 s |
+| Yas Marina | 21.6 s · 21.7 s | 19.9 s · 16.4 s | 21.8 s · 22.5 s |
 
 ## Controls
 

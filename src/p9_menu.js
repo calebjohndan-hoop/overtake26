@@ -552,7 +552,7 @@ function drawPreview(def) {
   const tf = (x, y) => [ox + (x - minX) * sc, H0 - (oy + (y - minY) * sc)];
   const run = (pred, style, width, off, blur) => { g.strokeStyle = style; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowBlur = blur || 0; g.shadowColor = style; g.beginPath(); let on = false; for (let k = 0; k <= T.N; k++) { const i = k % T.N; if (!pred(i)) { on = false; continue; } const d = off ? off(i) : 0, [px, py] = tf(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d); on ? g.lineTo(px, py) : g.moveTo(px, py); on = true; } g.stroke(); g.shadowBlur = 0; };
   run(() => true, 'rgba(255,255,255,.06)', 26); run(() => true, '#e8edf2', 8, null, 18); run(i => T.aero[i], '#22e3bd', 8);
-  const P = T.pit; run(i => fwdDist(T, P.sEntry, i * T.ds) < P.len, '#ffb02e', 3, () => P.sign * (P.laneOff + 2));
+  const P = T.pit; run(i => fwdDist(T, P.sEntry, i * T.ds) < P.len, '#ffb02e', 3, i => P.tunnel && P.rel(i) > P.len - P.rampOut ? P.tunnel.d(P.rel(i)) : P.sign * (P.laneOff + 2));
   for (const f of T.sectors) { const i = trackIdx(T, f * T.L), [px, py] = tf(T.x[i], T.y[i]); g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(px, py, 8, 0, 7); g.fill(); }
   { const [px, py] = tf(T.x[0], T.y[0]); g.fillStyle = '#fff'; g.beginPath(); g.arc(px, py, 10, 0, 7); g.fill(); }
   g.font = '700 17px "Barlow Condensed", system-ui'; g.fillStyle = 'rgba(230,236,242,.7)';

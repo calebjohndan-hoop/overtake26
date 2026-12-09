@@ -802,8 +802,14 @@ function buildWorld(T, profileV) {
   const photoGround = { grass: 'grass', sand: 'sand', concrete: 'concrete' }[th.ground];
   const groundMat = std({ map: rep(groundTex, 600, 600), roughness: 1, color: 0xdddddd });
   photoSlot(groundMat, { map: photoGround }, [1500, 1500], photoGround === 'grass' ? 0x8fb070 : 0xb0b0b0);
-  const ground = add(new THREE.PlaneGeometry(30000, 30000), groundMat);
-  ground.rotation.x = -Math.PI / 2; ground.position.set((minX + maxX) / 2, groundY - 0.05, -(minY + maxY) / 2);
+  let ground;
+  if (T.pit.tunnel) {                                              // a pit-exit tunnel: its trench is cut out of the ground
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, sh = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector2(cx + a * 15000, cy + b * 15000)));
+    sh.holes.push(new THREE.Path(tunnelOutline(T, T.pit.tunnel.hw - 0.1).map(([x, y]) => new THREE.Vector2(x, y))));
+    const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
+    const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) - cx) / 30000 + 0.5, (uv.getY(k) - cy) / 30000 + 0.5);
+    ground = add(geo, groundMat); ground.position.y = groundY - 0.05;
+  } else { ground = add(new THREE.PlaneGeometry(30000, 30000), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.set((minX + maxX) / 2, groundY - 0.05, -(minY + maxY) / 2); }
   {
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rad = Math.max(maxX - minX, maxY - minY) * 0.5 + 2600, pos = [], idx = [], seg = 96;
     for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2, hgt = env.theme === 'street' ? 40 + 160 * Math.abs(Math.sin(i * 7.3)) * Math.abs(Math.cos(i * 2.1)) : 60 + 140 * (0.5 + 0.5 * Math.sin(i * 0.9) * Math.cos(i * 0.37)); pos.push(cx + Math.cos(a) * rad, groundY - 2, -(cy + Math.sin(a) * rad), cx + Math.cos(a) * rad, groundY + hgt, -(cy + Math.sin(a) * rad)); if (i < seg) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
@@ -845,8 +851,14 @@ function buildWorld(T, profileV) {
   photoSlot(terr, { map: photoGround }, [12 / 14, 12 / 14], photoGround === 'grass' ? 0x92b672 : 0xbdbdbd);
   // grass beyond the barriers: slopes down to the ground plane, or to the mean height with a neighbouring section
   const tHL = i => (isNaN(T.terrHL[i]) ? groundY : T.terrHL[i]) - T.h[i], tHR = i => (isNaN(T.terrHR[i]) ? groundY : T.terrHR[i]) - T.h[i];
-  add(strip(T, { mask: i => !T.bridge[i] && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
-  add(strip(T, { mask: i => !T.bridge[i] && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
+  const X = T.pit.tunnel, oL = X ? X.openL : new Uint8Array(N), oR = X ? X.openR : oL, tw = (i, e) => X ? Math.abs(X.d(Math.min(T.pit.rel(i), T.pit.len))) + e * X.hw : 0;
+  add(strip(T, { mask: i => !T.bridge[i] && !oL[i] && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
+  add(strip(T, { mask: i => !T.bridge[i] && !oR[i] && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
+  if (X) for (const s of [1, -1]) {                               // beside an open trench: flat up to its near wall, then the usual slope from its far wall
+    const o = s > 0 ? oL : oR, bar = i => s > 0 ? Math.min(T.barL[i], inL[i]) : Math.min(T.barR[i], inR[i]), ter = i => s > 0 ? T.terrL[i] : T.terrR[i];
+    add(strip(T, { mask: i => o[i] && tw(i, -1) > bar(i), a: i => s * bar(i), b: i => s * tw(i, -1), ha: () => -0.05, hb: () => -0.05, uMeters: 12, vLen: 12 }), terr);
+    add(strip(T, { mask: i => o[i], a: i => s * tw(i, 1), b: i => s * Math.max(tw(i, 1), ter(i)), ha: () => -0.05, hb: s > 0 ? tHL : tHR, uMeters: 12, vLen: 12 }), terr);
+  }
   // barriers: tecpro at gravel corners, armco on open track, painted concrete on street circuits, catch fence above
   const offRoadAt = (i, d) => !onOtherRoad(T, T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, i, 4);
   const barClearL = Uint8Array.from({ length: N }, (_, i) => offRoadAt(i, Math.min(T.barL[i], inL[i])) && offRoadAt((i + N - 1) % N, Math.min(T.barL[(i + N - 1) % N], inL[(i + N - 1) % N])) ? 1 : 0);
@@ -971,10 +983,33 @@ function addFigure(K, pose, base, look) {
   }
 }
 const SKIN = ['#e3bb98', '#c8936d', '#8f5b3c', '#f0cdb0', '#a8714d', '#6e4429'];
+// the pit-exit road through its tunnel (Yas Marina): floor, walls, the roof under the track with a line of lights, portals
+function tunnelOutline(T, hw) {                                   // the trench footprint (where the road is below ground), as a polygon
+  const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, L = [], R = [], o = {};
+  for (let r = ex; r <= P.len; r += 1) { if (X.depth(r) < 0.02) continue; sampleTrack(T, P.sEntry + r, o); const d = X.d(r); L.push([o.x + o.nx * (d + hw), o.y + o.ny * (d + hw)]); R.push([o.x + o.nx * (d - hw), o.y + o.ny * (d - hw)]); }
+  return L.concat(R.reverse());
+}
+function buildPitTunnel(T, std, add) {
+  const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, rel = i => P.rel(i), on = i => rel(i) >= ex - 2 && rel(i) <= P.len;
+  const d = i => X.d(Math.min(rel(i), P.len)), dep = i => X.depth(rel(i)), top = i => Math.min(0, -dep(i) + X.roof), roofed = i => on(i) && top(i) < -0.2;
+  const road = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.85 }), conc = std({ color: 0x8b8e93, roughness: 0.95 });
+  add(strip(T, { mask: on, a: i => d(i) - X.hw, b: i => d(i) + X.hw, ha: i => -dep(i) - 0.01, hb: i => -dep(i) - 0.01, uMeters: 7, vLen: 7 }), road);
+  for (const e of [-1, 1]) add(strip(T, { mask: i => on(i) && dep(i) > 0.02, a: i => d(i) + e * X.hw, b: i => d(i) + e * X.hw, ha: i => -dep(i) - 0.05, hb: top, vLen: 6 }), conc, true, true);
+  add(strip(T, { mask: roofed, a: i => d(i) - X.hw, b: i => d(i) + X.hw, ha: i => top(i), hb: i => top(i) }), conc, true, true);
+  add(strip(T, { mask: roofed, a: i => d(i) - 0.25, b: i => d(i) + 0.25, ha: i => top(i) - 0.02, hb: i => top(i) - 0.02 }), new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, toneMapped: false }));
+  const K = new Kit();                                            // portal headwalls: from the roof up to a parapet above ground
+  for (const r of [X.cross - 1, X.cross + 1]) {
+    let a = r; const st = r < X.cross ? -0.5 : 0.5; while (X.depth(a) > 0 && Math.min(0, -X.depth(a) + X.roof) < -0.2) a += st;
+    const o = sampleTrack(T, P.sEntry + a, {}), dd = X.d(a), y0 = Math.min(0, -X.depth(a) + X.roof), hgt = 0.7 - y0;
+    K.add(new THREE.BoxGeometry(0.6, hgt, 2 * X.hw + 1.2), '#8b8e93', [0.95, 0, 0], new THREE.Matrix4().makeRotationY(Math.atan2(o.ty, o.tx)).setPosition(o.x + o.nx * dd, o.h + y0 + hgt / 2, -(o.y + o.ny * dd)));
+  }
+  add(K.build(), new THREE.MeshStandardMaterial({ vertexColors: true }), true, true);
+}
 function buildPitComplex(T, G, std, add, night) {
   const P = T.pit, sgn = P.sign, pw = i => sgn > 0 ? T.wl[i] : T.wr[i];
-  const inPit = i => fwdDist(T, P.sEntry, i * T.ds) < P.len;
-  const lim = i => P.lim ? P.lim[i] : 1e4;                                                  // the lane hugs the track through tight corners
+  const inPit = i => fwdDist(T, P.sEntry, i * T.ds) < (P.tunnel ? P.len - P.rampOut : P.len);   // a tunnel exit road is drawn by buildPitTunnel
+  const lim = i => P.lim ? P.lim[i] : 1e4;
+  if (P.tunnel) buildPitTunnel(T, std, add);                                                  // the lane hugs the track through tight corners
   add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), (() => { const m = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(m, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557); return m; })());
   add(strip(T, { mask: i => inPit(i) && lim(i) > P.laneOff + 2, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -1321,6 +1356,10 @@ function pitKeepOut(T) {
       const x = T.x[i] + T.nx[i] * sg * d, y = T.y[i] + T.ny[i] * sg * d, k = key(Math.floor(x / cell), Math.floor(y / cell));
       let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(x, y); pts.push(x, y);
       if (d >= d1) break;
+    }
+    if (P.tunnel && rel > P.tunnel.cross) for (let k = -2; k <= 2; k++) {   // the exit road on the far side
+      const d = P.tunnel.d(Math.min(rel, P.len)) + k * 3, x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d, kk = key(Math.floor(x / cell), Math.floor(y / cell));
+      let l = grid.get(kk); if (!l) grid.set(kk, l = []); l.push(x, y); pts.push(x, y);
     }
   }
   const free = (x, y, r = 0) => {

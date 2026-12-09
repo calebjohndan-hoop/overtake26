@@ -20,7 +20,7 @@ function sampleSmooth(T, s, out) {                               // cubic Hermit
 function trackPose(car, T, dt) {
   sampleTrack(T, car.s, _pp);
   const P = car.pose;
-  P.x = _pp.x + _pp.nx * car.d; P.y = _pp.y + _pp.ny * car.d; P.h = _pp.h - car.d * Math.tan(_pp.bank || 0);
+  P.x = _pp.x + _pp.nx * car.d; P.y = _pp.y + _pp.ny * car.d; P.h = _pp.h - car.d * Math.tan(_pp.bank || 0) - (car.tunH || 0);   // tunH: in a pit-exit tunnel
   // heading = direction of travel. Pit lane: the tangent of the car's own path (same interpolation, 1 m either side,
   // with its lane change d' = latV / v), so it is exact through lane changes and tight corners alike.
   const tanYaw = Math.atan2(_pp.ty, _pp.tx);
@@ -34,7 +34,7 @@ function trackPose(car, T, dt) {
     yo = Math.atan2(Math.sin(hy - tanYaw), Math.cos(hy - tanYaw));
   } else yo = Math.atan2(car.latV || 0, Math.max(car.v, 3));
   P.yaw = tanYaw + yo + (car.spinYaw || 0);                        // a spun car points where the spin left it
-  P.pitch = Math.atan(_pp.slope) - (car.gLong || 0) * 0.006;
+  P.pitch = Math.atan(_pp.slope - (car.tunH ? car.tunSlope || 0 : 0)) - (car.gLong || 0) * 0.006;
   P.roll = clamp(car.v * car.v * T.lk[_pp.i] * 0.0011, -0.05, 0.05) - (_pp.bank || 0);
   const kPath = dt > 0 && car._yo != null ? (yo - car._yo) / dt / Math.max(car.v, 1) : 0; car._yo = yo;   // curvature of the lane change
   const steerT = clamp(Math.atan(3.6 * (T.lk[_pp.i] + kPath)) * 1.2, -0.35, 0.35);
@@ -788,7 +788,7 @@ function stepRedFlag(W, h) {
   const order = (W.order || W.cars).filter(c => !c.retired), n = Math.max(0, order.length ? order[0].lap : 0);
   order.forEach((car, k) => {
     const s = (L - 12 - k * 8) % L, i = trackIdx(T, s), side = k % 2 === 0 ? 1 : -1, d = clamp(T.lineD[i] * 0.3 + side * 2.3, -T.wr[i] + 1.3, T.wl[i] - 1.3);
-    car.pitState = 0; car.wantPit = false; car.onPitExit = null; car.spinOut = null; car.spinYaw = 0; car.react = 0; car.passSide = 0; car.passTarget = null; car.follow = false; car.yellow = false;
+    car.pitState = 0; car.tunH = 0; car.wantPit = false; car.onPitExit = null; car.spinOut = null; car.spinYaw = 0; car.react = 0; car.passSide = 0; car.passTarget = null; car.follow = false; car.yellow = false;
     car.lap = n - 1; car.cp = 2; car.timing = false; car.prog = (n - 1) * L + s; car.lastMark = -1; if (car.markT) car.markT.fill(0);   // lapped cars rejoin the lead lap
     car.wingD = [0, 0]; car.floorDmg = 0; car.flat = null; car.puncture = false; car.boFlag = null; car.owed = null; car.scOwed = null;
     if (car.susp && !car.susp.broken) { car.susp = null; car.suspPull = 0; }
