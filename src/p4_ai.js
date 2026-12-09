@@ -496,9 +496,10 @@ function playerCarCollisions(W) {
         if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
         // a hard hit to the side or the rear corner of an AI car spins it
         if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
-          // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round
-          const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, t: W.time };
-          if (closing > 1 && (dv > 13 || (dv > 7 && (side > 0.45 || hitB < -1)))) {
+          // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round. A square hit
+          // on the middle of the gearbox pushes the car along instead: the rear corner is the outer ~0.55 m of the rear (|lat| > 0.45)
+          const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, latO, t: W.time };
+          if (closing > 1 && (dv > 13 || (dv > 7 && (side > 0.45 || (hitB < -1 && Math.abs(latO) > 0.45))))) {
             const dir = Math.sign((nx * _cc.nx + ny * _cc.ny) * (hitB < 0 ? -1 : 1) || (Math.random() - 0.5));
             o.spinOut = { t: 0, dir, rate: 2.6 + Math.random() * 1.4, said: false }; o.spunAt = W.time;
             o.latV = (o.latV || 0) - (nx * _cc.nx + ny * _cc.ny) * Math.min(4, closing * 0.25);
