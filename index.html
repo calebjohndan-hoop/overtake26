@@ -1663,6 +1663,7 @@ function aiStep(car, dt, W) {
   if (car.follow) vCap = Math.min(vCap, car.followV);
   if (car.puncture) vCap = Math.min(vCap, 44);                    // a flat tyre: limp back to the pits
   if (car.susp) vCap = Math.min(vCap, 58);
+  if (car.wantPit) { const toIn = fwdDist(T, car.s, (T.pit.sEntry + T.pit.rampIn) % T.L) - 3; if (toIn < 600) vCap = Math.min(vCap, pitInV(T.pit, toIn)); }   // brake for the pit entry from the track
   // active aero
   const zone = T.aero[i] === 1 && !plan.brake && Math.abs(T.lk[i]) < 1 / 450;
   car.aeroBlend = clamp(car.aeroBlend + (zone ? 1 : -1.6) * dt / REGS.aero.moveTime, 0, 1);
@@ -1731,6 +1732,10 @@ function aiStep(car, dt, W) {
 
 // ---------------- pit lane (AI, and the player while the car is under pit-lane control) ----------------
 const pitMu = (car, T) => (car.muEff ? car.muEff() : TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[car.compound] || COMPOUNDS.M)) * (T.grip || 1);
+// Into the pit entry real drivers brake gently and are on the limiter before the line: in the 2025-26 OpenF1 data they
+// brake at about 0.8-2 g (1.5 typical) and reach the limit 0-75 m (about 25) before Pit IN, not at 4 g right on the line
+const PIT_IN_DECEL = 14.7, PIT_IN_EARLY = 25;
+const pitInV = (p, toIn) => Math.sqrt(p.limit * p.limit + 2 * PIT_IN_DECEL * Math.max(0, toIn - PIT_IN_EARLY));
 function pitStep(car, dt, W) {
   const T = W.T, p = T.pit, rel = fwdDist(T, p.sEntry, car.s);
   const lane = p.sign * p.laneOff, boxLane = p.sign * (p.laneOff + 3.4);
@@ -1742,7 +1747,7 @@ function pitStep(car, dt, W) {
   let vT, dT, stopA = 0, stopV = 0.8, exitRoad = false;
   if (rel < p.rampIn) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
     const toLine = p.rampIn - 3 - rel, mu = pitMu(car, T), sp = car.spec;
-    vT = Math.max(car.v, Math.sqrt(p.limit * p.limit + 2 * 16 * Math.max(0, toLine)));
+    vT = pitInV(p, toLine);
     if (car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
     { stopA = Math.min(pmDecel(car.v, mu, car.mass, sp.ClA_c, sp.CdA_c), Math.max(pmDecel(car.v, mu * 0.85, car.mass, sp.ClA_c, sp.CdA_c), (car.v * car.v - p.limit * p.limit) / (2 * Math.max(0.05, toLine)))); stopV = p.limit - 0.05; }
     dT = lerp(car.pitD0, lane, smooth01(rel / p.rampIn));
