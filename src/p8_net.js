@@ -204,7 +204,7 @@ class NetGame {
         this.acc = 0; const S = W.session;
         this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
       }
-      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0 })) }); } }
+      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0, dnf: !!r.dnf })) }); } }
     } else if (this.acc >= 1 / STATE_HZ) {
       this.acc = 0;
       for (const P of W.players) this.L.t.send('host', { t: 'st', ts: W.time, car: encodeCar(P) });

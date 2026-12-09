@@ -511,7 +511,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.offTrack) P.lastOffT = W.time;
     if (P.offTrack && !P.wasOff && P.v > 12 && !pitCorridor && !form && !red) trackLimitOffence(W, P);   // crossing the line into/out of the pit lane is not a track-limits offence
     P.wasOff = P.offTrack;
-    if (P.fuel <= 0 && P.v < 1) { P.stall = (P.stall || 0) + h; if (P.stall > 4) { P.retired = true; W.onMessage && W.onMessage(P, 'OUT OF FUEL — retired'); } }
+    if (P.fuel <= 0 && P.v < 1) { P.stall = (P.stall || 0) + h; if (P.stall > 4 && !P.finished) { P.retired = true; W.onMessage && W.onMessage(P, 'OUT OF FUEL — retired'); } }
   }
   if (racing) updateTiming(W, P, prevS, h);
   if (!P.pitState) P.updatePose(T);
@@ -592,18 +592,19 @@ function raceClassification(W) {
   stewardDecide(W, true);                                         // incidents still under investigation are decided before the result stands
   const L = W.T.L, laps = W.session.laps, now = W.time - W.raceStart;
   const rows = W.cars.map(c => {
-    let t = c.finished ? c.finishTime : NaN, est = false, n = c.finished ? (c.finishLaps ?? laps) : c.retired ? Math.max(0, c.lap) : laps;
-    if (!c.finished && !c.retired) {                             // still running: projected to the line it takes the flag at
+    const dnf = c.retired && !c.finished;                        // a car that took the flag is classified, whatever happens on the cool-down lap
+    let t = c.finished ? c.finishTime : NaN, est = false, n = c.finished ? (c.finishLaps ?? laps) : dnf ? Math.max(0, c.lap) : laps;
+    if (!c.finished && !dnf) {                                   // still running: projected to the line it takes the flag at
       if (W.flag) n = Math.min(laps, c.lap + 1);
       const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (n * L - c.prog) / avg; est = true;
     }
-    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: n };
+    return { car: c, idx: c.idx, dnf, total: (dnf || c.dsq ? Infinity : t + c.penalty), est, laps: n };
   });
   // disqualified cars last, then retirements (by laps run), then laps completed, then time (a lapped car is behind the whole lead lap)
-  const out = r => r.car.dsq ? 2 : r.car.retired ? 1 : 0;
+  const out = r => r.car.dsq ? 2 : r.dnf ? 1 : 0;
   rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
   const lead = rows[0].total, leadLaps = rows[0].laps;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : (POINTS[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;

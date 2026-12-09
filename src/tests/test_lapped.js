@@ -26,5 +26,9 @@ check(A.pos === 1 && B.pos === 2 && C.pos === 3, 'live order after B finishes: A
 const rows = raceClassification(W), pos = c => rows.find(r => r.car === c).pos;
 check(pos(A) === 1 && pos(B) === 2 && pos(C) === 3, 'result: A, B, C (got ' + [A, B, C].map(pos).join(',') + ')');
 check(rows.find(r => r.car === C).lapsDown === 1, 'result: the lapped car is shown one lap down');
+A.retired = true;                                         // the winner runs dry / crashes on the cool-down lap
+const r2 = raceClassification(W), w = r2.find(r => r.car === A);
+check(w.pos === 1 && !w.dnf && w.points === 25, 'a finisher who stops on the cool-down lap keeps the win and the points');
+computeOrder(W); check(A.pos === 1, 'live order: the finisher stays P1');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exitCode = fails ? 1 : 0;
 })();`);

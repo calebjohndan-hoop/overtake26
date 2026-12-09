@@ -967,7 +967,7 @@ function renderTower(W) {
   if (S.type === 'race') {
     const rows = W.order || W.cars, lap = clamp((rows[0].lap || 0) + 1, 1, S.laps);
     html = `<div class="th"><span class="brandmini">O26</span><span>LAP <b>${lap}</b>/${S.laps}</span></div>` + rows.map(c => {
-      const g = c.pos === 1 ? (c.finished ? 'FIN' : 'LEADER') : c.retired ? 'OUT' : c.pitState ? 'PIT' : c.finished ? 'FIN' : c.lapsDown > 0 ? `+${c.lapsDown} LAP` : isFinite(c.interval) ? '+' + c.interval.toFixed(1) : '';
+      const g = c.pos === 1 ? (c.finished ? 'FIN' : 'LEADER') : c.finished ? 'FIN' : c.retired ? 'OUT' : c.pitState ? 'PIT' : c.lapsDown > 0 ? `+${c.lapsDown} LAP` : isFinite(c.interval) ? '+' + c.interval.toFixed(1) : '';
       const cm = COMPOUNDS[c.compound], prev = HUD.prevPos[c.idx], ch = prev ? prev.p - c.pos : 0;
       if (!prev || prev.p !== c.pos) HUD.prevPos[c.idx] = { p: c.pos, t: performance.now(), d: prev ? prev.p - c.pos : 0 };
       const rec = HUD.prevPos[c.idx], arrow = performance.now() - rec.t < 4000 && rec.d ? (rec.d > 0 ? '<i class="up">▲</i>' : '<i class="dn">▼</i>') : '';
