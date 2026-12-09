@@ -2124,7 +2124,7 @@ function updateTiming(W, car, prevS, dt) {
     car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
     if (W.session.type === 'race') {
       if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
-      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; W.finishOrder.push(car); twoCompoundCheck(W, car); }
+      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; car.finishLaps = car.lap; W.finishOrder.push(car); twoCompoundCheck(W, car); }
       aiPitDecisionHook(W, car);
     }
   }
@@ -2163,11 +2163,13 @@ function sessionBoardTimes(W) {
 function computeOrder(W) {
   const cars = W.cars.slice();
   if (W.session.type === 'race') {
+    // laps completed first, then who crossed the line first: a lapped car taking the flag just after the leader stays
+    // behind every lead-lap car (a finished car's place is frozen at the line it crossed)
+    const L = W.T.L, out = c => c.retired && !c.finished, at = c => c.finished ? (c.finishLaps ?? c.lap) * L : c.prog;
     cars.sort((a, b) => {
-      if (a.finished && b.finished) return W.finishOrder.indexOf(a) - W.finishOrder.indexOf(b);
-      if (a.finished !== b.finished) return a.finished ? -1 : 1;
-      if (a.retired !== b.retired) return a.retired ? 1 : -1;
-      return b.prog - a.prog;
+      if (out(a) !== out(b)) return out(a) ? 1 : -1;
+      if (a.finished && b.finished && at(a) === at(b)) return W.finishOrder.indexOf(a) - W.finishOrder.indexOf(b);
+      return at(b) - at(a) || b.finished - a.finished;
     });
     const lead = cars[0];
     for (let k = 0; k < cars.length; k++) {
@@ -2796,13 +2798,18 @@ function raceClassification(W) {
   stewardDecide(W, true);                                         // incidents still under investigation are decided before the result stands
   const L = W.T.L, laps = W.session.laps, now = W.time - W.raceStart;
   const rows = W.cars.map(c => {
-    let t = c.finished ? c.finishTime : NaN, est = false;
-    if (!c.finished && !c.retired) { const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (laps * L - c.prog) / avg; est = true; }
-    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: c.retired ? Math.max(0, c.lap) : laps };
+    let t = c.finished ? c.finishTime : NaN, est = false, n = c.finished ? (c.finishLaps ?? laps) : c.retired ? Math.max(0, c.lap) : laps;
+    if (!c.finished && !c.retired) {                             // still running: projected to the line it takes the flag at
+      if (W.flag) n = Math.min(laps, c.lap + 1);
+      const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (n * L - c.prog) / avg; est = true;
+    }
+    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: n };
   });
-  rows.sort((a, b) => (a.car.dsq ? 1 : 0) - (b.car.dsq ? 1 : 0) || a.total - b.total);   // disqualified cars are listed last
-  const lead = rows[0].total;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
+  // disqualified cars last, then retirements (by laps run), then laps completed, then time (a lapped car is behind the whole lead lap)
+  const out = r => r.car.dsq ? 2 : r.car.retired ? 1 : 0;
+  rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
+  const lead = rows[0].total, leadLaps = rows[0].laps;
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;
@@ -6206,7 +6213,7 @@ class NetGame {
         if (c.sample(W.time - delay, h)) {
           Object.assign(c, keep); c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear];
           if (c.markT) { const mi = Math.floor((c.prog + W.T.L) / MARK); if (mi > c.lastMark && mi < c.markT.length) { for (let k = Math.max(0, c.lastMark + 1); k <= mi; k++) c.markT[k] = W.time; c.lastMark = mi; } }
-          if (c.finished && !W.finishOrder.includes(c)) { W.finishOrder.push(c); if (!W.flag) W.flag = true; }
+          if (c.finished && !W.finishOrder.includes(c)) { c.finishLaps = c.lap; W.finishOrder.push(c); if (!W.flag) W.flag = true; }
           if (c.lastSeen && W.time - c.lastSeen > 8 && !c.retired) { c.retired = true; c.hidden = true; hudBanner(`${c.driver.name} timed out`, 'warn'); }
         }
       } else { if (c.sample(W.time - delay, h)) c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear]; }
@@ -6220,7 +6227,7 @@ class NetGame {
         this.acc = 0; const S = W.session;
         this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
       }
-      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest })) }); } }
+      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0 })) }); } }
     } else if (this.acc >= 1 / STATE_HZ) {
       this.acc = 0;
       for (const P of W.players) this.L.t.send('host', { t: 'st', ts: W.time, car: encodeCar(P) });
@@ -6499,7 +6506,7 @@ function showRaceResults() {
   const season = 'season' in W.res0 ? W.res0.season : (W.res0.season = STATE.season && !W.net && W.players.length === 1 ? seasonApply(W, rows) : null);   // points are added once, however often this screen opens
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
-  const fmtR = r => r.car.dsq ? 'DSQ' : r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
+  const fmtR = r => r.car.dsq ? 'DSQ' : r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : r.lapsDown ? `+${r.lapsDown} lap${r.lapsDown > 1 ? 's' : ''}` : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.car.retired ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>

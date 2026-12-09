@@ -687,7 +687,7 @@ function updateTiming(W, car, prevS, dt) {
     car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
     if (W.session.type === 'race') {
       if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
-      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; W.finishOrder.push(car); twoCompoundCheck(W, car); }
+      if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; car.finishLaps = car.lap; W.finishOrder.push(car); twoCompoundCheck(W, car); }
       aiPitDecisionHook(W, car);
     }
   }
@@ -726,11 +726,13 @@ function sessionBoardTimes(W) {
 function computeOrder(W) {
   const cars = W.cars.slice();
   if (W.session.type === 'race') {
+    // laps completed first, then who crossed the line first: a lapped car taking the flag just after the leader stays
+    // behind every lead-lap car (a finished car's place is frozen at the line it crossed)
+    const L = W.T.L, out = c => c.retired && !c.finished, at = c => c.finished ? (c.finishLaps ?? c.lap) * L : c.prog;
     cars.sort((a, b) => {
-      if (a.finished && b.finished) return W.finishOrder.indexOf(a) - W.finishOrder.indexOf(b);
-      if (a.finished !== b.finished) return a.finished ? -1 : 1;
-      if (a.retired !== b.retired) return a.retired ? 1 : -1;
-      return b.prog - a.prog;
+      if (out(a) !== out(b)) return out(a) ? 1 : -1;
+      if (a.finished && b.finished && at(a) === at(b)) return W.finishOrder.indexOf(a) - W.finishOrder.indexOf(b);
+      return at(b) - at(a) || b.finished - a.finished;
     });
     const lead = cars[0];
     for (let k = 0; k < cars.length; k++) {

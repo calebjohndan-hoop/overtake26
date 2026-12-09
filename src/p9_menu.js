@@ -268,7 +268,7 @@ function showRaceResults() {
   const season = 'season' in W.res0 ? W.res0.season : (W.res0.season = STATE.season && !W.net && W.players.length === 1 ? seasonApply(W, rows) : null);   // points are added once, however often this screen opens
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
-  const fmtR = r => r.car.dsq ? 'DSQ' : r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
+  const fmtR = r => r.car.dsq ? 'DSQ' : r.car.retired ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : r.lapsDown ? `+${r.lapsDown} lap${r.lapsDown > 1 ? 's' : ''}` : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.car.retired ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>

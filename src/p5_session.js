@@ -592,13 +592,18 @@ function raceClassification(W) {
   stewardDecide(W, true);                                         // incidents still under investigation are decided before the result stands
   const L = W.T.L, laps = W.session.laps, now = W.time - W.raceStart;
   const rows = W.cars.map(c => {
-    let t = c.finished ? c.finishTime : NaN, est = false;
-    if (!c.finished && !c.retired) { const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (laps * L - c.prog) / avg; est = true; }
-    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: c.retired ? Math.max(0, c.lap) : laps };
+    let t = c.finished ? c.finishTime : NaN, est = false, n = c.finished ? (c.finishLaps ?? laps) : c.retired ? Math.max(0, c.lap) : laps;
+    if (!c.finished && !c.retired) {                             // still running: projected to the line it takes the flag at
+      if (W.flag) n = Math.min(laps, c.lap + 1);
+      const avg = Math.max(10, c.prog / Math.max(1, now)); t = now + (n * L - c.prog) / avg; est = true;
+    }
+    return { car: c, idx: c.idx, total: (c.retired || c.dsq ? Infinity : t + c.penalty), est, laps: n };
   });
-  rows.sort((a, b) => (a.car.dsq ? 1 : 0) - (b.car.dsq ? 1 : 0) || a.total - b.total);   // disqualified cars are listed last
-  const lead = rows[0].total;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
+  // disqualified cars last, then retirements (by laps run), then laps completed, then time (a lapped car is behind the whole lead lap)
+  const out = r => r.car.dsq ? 2 : r.car.retired ? 1 : 0;
+  rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
+  const lead = rows[0].total, leadLaps = rows[0].laps;
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.car.retired || r.car.dsq ? 0 : (POINTS[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;
