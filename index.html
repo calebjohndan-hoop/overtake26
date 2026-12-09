@@ -5047,7 +5047,7 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; if (STAT
 
 function onKey(code) {
   if (STATE.mode !== 'session') return;
-  if (code === 'Escape') { if (STATE.replay) { exitReplay(); return; } escAction(); return; }
+  if (code === 'Escape') { escAction(); return; }
   if (STATE.replay) { if (code === 'Space') replayCmd('play'); else if (code === 'ArrowLeft') replayCmd('back'); else if (code === 'ArrowRight') replayCmd('fwd'); else if (code === 'KeyC') replayCmd('cam'); return; }
   if (STATE.paused) return;
   const W = STATE.W; if (!W) return;
@@ -6433,6 +6433,7 @@ function startSession(type, over, isNet) {
 // brings the results screen back, which has Race again / Menu; on a results screen it does nothing.
 function escAction() {
   if (STATE.mode !== 'session' || !STATE.W) return;
+  if (STATE.replay) { exitReplay(); return; }        // Esc, Start and the touch pause button all leave a replay (never unpause the race behind it)
   if (!STATE.resultsShown) { togglePause(); return; }
   if (STATE.view === 'race' && STATE.W.session.type === 'race') showRaceResults();
 }

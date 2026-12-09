@@ -33,7 +33,7 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; if (STAT
 
 function onKey(code) {
   if (STATE.mode !== 'session') return;
-  if (code === 'Escape') { if (STATE.replay) { exitReplay(); return; } escAction(); return; }
+  if (code === 'Escape') { escAction(); return; }
   if (STATE.replay) { if (code === 'Space') replayCmd('play'); else if (code === 'ArrowLeft') replayCmd('back'); else if (code === 'ArrowRight') replayCmd('fwd'); else if (code === 'KeyC') replayCmd('cam'); return; }
   if (STATE.paused) return;
   const W = STATE.W; if (!W) return;

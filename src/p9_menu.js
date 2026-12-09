@@ -202,6 +202,7 @@ function startSession(type, over, isNet) {
 // brings the results screen back, which has Race again / Menu; on a results screen it does nothing.
 function escAction() {
   if (STATE.mode !== 'session' || !STATE.W) return;
+  if (STATE.replay) { exitReplay(); return; }        // Esc, Start and the touch pause button all leave a replay (never unpause the race behind it)
   if (!STATE.resultsShown) { togglePause(); return; }
   if (STATE.view === 'race' && STATE.W.session.type === 'race') showRaceResults();
 }
