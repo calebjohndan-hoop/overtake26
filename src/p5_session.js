@@ -124,6 +124,7 @@ function makeGrid(cfg, entries) {
 
 function createWorld(cfg) {
   const T = cfg.compiled || compileTrack(cfg.trackDef);
+  RHO = RHO0 * (T.def.air || 1);
   const role = cfg.role || 'solo';
   TRACK_WET = (WEATHER[cfg.weather] || WEATHER.clear).wet;
   // slicks requested on a wet track -> the right wet-weather tyre (the menu shows this as "auto")

@@ -26,6 +26,6 @@ eval(['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5
   const W = createWorld({ trackDef: cal.find(t => t.id === 'monaco'), type: 'race', laps: 3, difficulty: 2, playerTeam: 'vireo', playerName: 'T', startCompound: 'M', damage: 'off', wing: -1 });
   ok(W.cars.filter(c => c.ai).every(c => c.spec.wing === 1) && W.players[0].spec.wing === -1, 'in a race the AI field runs Auto (high at Monaco) and the player keeps their own');
   const c = W.cars.find(c => c.ai), base = makeCarSpec(c.team);
-  ok(Math.abs(c.spec.ClA_c / base.ClA_c - 1.10) < 1e-9 && Math.abs(c.spec.CdA_s / base.CdA_s - 1.16) < 1e-9, 'high wing: +10% downforce, +16% drag on the team\\'s own aero');
+  ok(Math.abs(c.spec.ClA_c / base.ClA_c - 1.10) < 1e-9 && Math.abs(c.spec.CdA_s / base.CdA_s - 1.13) < 1e-9, 'high wing: +10% downforce, +13% drag on the team\\'s own aero');
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exitCode = fails ? 1 : 0;
 })();`);

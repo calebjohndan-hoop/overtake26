@@ -47,7 +47,7 @@ The project is an exercise in **solving a complex real-time engineering problem 
 |---|---|
 | **Car physics** | Two-track vehicle model with combined-slip tyre forces, load transfer, aero map with active-aero (Straight / Corner mode), banking, kerbs, grass and wet-surface friction. 400 kW ICE + 350 kW MGU-K with speed taper, 4 MJ energy store, three ERS modes and Overtake mode. |
 | **Tyres & fuel** | Five compounds (Soft, Medium, Hard, Intermediate, Wet) with per-corner temperature and wear, compound crossover in changing conditions, and a fuel-burn target. In a dry race every car must use two different dry compounds, as in the real rules: the AI teams plan their stop in a window that depends on the starting tyre, a lapped car counts the laps the leader has left, the radio reminds you 10 laps from the end, and taking the flag on one compound is a disqualification. |
-| **Car setup** | Wing level in the pause menu: low downforce, standard or high downforce. Each step trades 10% of the downforce for 16% of the drag, in both aero modes. Auto picks the level with the fastest ideal lap at the circuit, which is what every AI team runs: low at Monza, Spa, Baku and Las Vegas, high at Monaco, Hungary, Singapore and Zandvoort. Your choice is saved per circuit and locked for the race (parc fermé). Changing it in practice or qualifying deletes the lap in progress. Brake bias is set with `[` and `]`. |
+| **Car setup** | Wing level in the pause menu: low downforce, standard or high downforce. Each step trades 10% of the downforce for 13% of the drag, in both aero modes. Auto picks the level with the fastest ideal lap at the circuit, which is what every AI team runs: low at Monza, Spa, Baku, Las Vegas, Jeddah, Bahrain and Silverstone, high at Monaco, Hungary, Singapore, Zandvoort, Mexico City and Madrid. Your choice is saved per circuit and locked for the race (parc fermé). Changing it in practice or qualifying deletes the lap in progress. Brake bias is set with `[` and `]`. |
 | **Race procedures** | Run like a real Grand Prix. **Formation lap** (on by default, can be switched off): the field leaves the grid in its two columns, falls into single file, weaves to warm the tyres, keeps its order and stops in its own grid slot. The last stretch guides you into your box. Then the grid panels flash blue for 5 s, as in 2026, before the five red lights. **Red flag** for a huge accident or a multi-car pile-up: the race is suspended, cars slow down, then line up in race order with lapped cars back on the lead lap. Tyres can be changed and damage repaired, then a standing restart while the race clock keeps running from the original start. **Black & orange flag** for a hanging front wing: box for repairs; miss the pit entry twice and you're shown the black flag and disqualified (DSQ in the results). **Give the place back:** gain a place off the track or pass under yellow and you are told to hand it back within 10 s, or take 5 s. **VSC delta** on the wheel display: stay positive; running too fast for over 3 s earns 5 s. |
 | **Race control** | Track limits (three warnings, then a 5 s penalty), time penalties served in the pit box before the crew may touch the car, yellow and blue flags (hold up the same faster car for more than about 20 s and it's 5 s; letting a train of leaders through one by one is fine. AI-drive moves off the line and eases off on flat-out stretches for them, and a leader finishes its move on a lapped car instead of backing out), VSC, and a full Safety Car with a "give the place back" window. Mechanical failures happen at about the real-world rate (roughly one retirement per Grand Prix) and bring out a VSC or the Safety Car. Stewards look at every contact: race control notes the incident at once, and about 7 s later decides who caused it from which car drove into the other — the car behind running into the one ahead, or the car that moved across. That driver gets 5 s, or 10 s for a big hit or one that damaged or stopped the other car. If both cars moved in, it's a racing incident with no further action. AI drivers are penalised exactly like you, and they make the odd mistake a real driver makes: a lock-up or a run wide, one or two a race for the lower-rated drivers and often none for the best. |
 | **Pit stops** | A ~19-person animated crew per stop: tyre gunners, tyre carriers, front and rear jacks, stabilisers, a release controller with overhead release lights, and a two-person nose change. Timings follow the stop's real plan, including occasional sticky wheel nuts. The player picks the tyre and front-wing repair on an in-race pit board, and a broadcast-style pit camera shows the work. |
@@ -185,7 +185,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | AI-drive pace | AI-drive now uses 98% of the grip it estimates in clear air (95% as before when racing close to another car) and is less cautious in tight corners; 3-lap runs alone on all 24 circuits, then 144 seeded race starts from P12 (6 per circuit) | **0** wall hits, 0 off-tracks; 1–2.5 s a lap faster (Monaco −2.5 s, Silverstone −2.1 s, Monza −1.1 s); 0 contacts in the 144 starts |
 | Opening-lap traffic | 528 race starts on the shipped build, all 24 circuits, 22 cars, player on AI-drive from P12. Of these, 288 are seeded and reproducible and 240 random. Every contact is logged with closing speed and lateral motion | **0 hard contacts, 0 damage**; 1 light touch in 528 starts (none in any of the 288 reproducible starts). Was 50 hard contacts per 48 starts before the AI braking, spacing and look-ahead rework |
 | Pit-lane motion | Car heading vs. direction of travel sampled every tick through entry, box and exit on all 24 circuits | Worst slip **3.9°** (was 10°+), mean ≤ 0.25°; every car stops exactly in its box |
-| Pit-lane timing | A 5-lap race on every circuit with every AI car stopping once: speed at the pit-entry speed line, time from Pit IN to Pit OUT (the 80 km/h zone, stop included), the whole pit road, the time a stop costs against staying out, and the time it loses from 300 m before the pit road to 300 m after it (pit lap minus the same car's next lap, the way the real stops are measured below). Speed at the line is checked against the circuit's own limit. Contact damage is off, so a puncture or a crash can't end the run in the middle of a stop. Run it with `node src/tests/pit_timing.js all` | Before: cars crossed the speed line at about 103 km/h on 20 circuits (157 km/h at Baku). After: **80.0 km/h or less on all 24**. Monza's 80 km/h zone is now its real 418 m (was 357 m): Pit IN to Pit OUT 24.3 s (was 20.3 s; real 2026 Italian GP clean stops 24.2–25.0 s), and a stop costs 21.3 s against staying out (was 18.6 s). Spa's pit lane rebuilt from OpenF1 telemetry of five clean stops at the 2026 Belgian GP (integrating their speed puts Pit IN to Pit OUT at 386–389 m; ours was 611 m): Pit IN to Pit OUT 23.0 s (was 35.2 s; real clean stops 22.6–23.3 s), and from 800 m before La Source to 500 m after it a stop costs 19.0 s (was 21.4 s; real 18.9–19.8 s) |
+| Pit-lane timing | A 5-lap race on every circuit with every AI car stopping once: speed at the pit-entry speed line, time from Pit IN to Pit OUT (the 80 km/h zone, stop included), the whole pit road, the time a stop costs against staying out, and the time it loses from 300 m before the pit road to 300 m after it (pit lap minus the same car's next lap, the way the real stops are measured below). Speed at the line is checked against the circuit's own limit. Contact damage is off, so a puncture or a crash can't end the run in the middle of a stop. Run it with `node src/tests/pit_timing.js all` | Before: cars crossed the speed line at about 103 km/h on 20 circuits (157 km/h at Baku). After: **80.0 km/h or less on all 24**. Monza's 80 km/h zone is now its real 418 m (was 357 m): Pit IN to Pit OUT 24.5 s (was 20.3 s; real 2026 Italian GP clean stops 24.2–25.0 s), and a stop costs 22.0 s against staying out (was 18.6 s). Spa's pit lane rebuilt from OpenF1 telemetry of five clean stops at the 2026 Belgian GP (integrating their speed puts Pit IN to Pit OUT at 386–389 m; ours was 611 m): Pit IN to Pit OUT 23.0 s (was 35.2 s; real clean stops 22.6–23.3 s), and from 800 m before La Source to 500 m after it a stop costs 19.0 s (was 21.4 s; real 18.9–19.8 s) |
 | Pit box timing | The game's stops at Spa and Monza against OpenF1 speed traces of five clean stops at the 2026 Belgian GP: from the limiter to a standstill, and from a standstill back to the limiter | Real: 3.1–3.4 s over 35–41 m to stop, 2.5–3.8 s (median 3.4 s) back to the limiter. Before: 2.7 s over 30 m, and 2.9 s. After: **3.1 s over 34 m, and 3.2 s**. A full 44-lap Spa race: pit lane median 23.1 s with 2.4 s stationary (real clean stops 22.6–23.3 s, 2.3–2.8 s stationary) |
 | Pit-road bends | The speed limit through tight bends on the pit road, on all 24 circuits | Before, it used the centre-line's radius scaled the wrong way: cars crawled on the inside of a bend and pulled more than 1.1 g on the outside. Now it uses the car's own path. Austin's pit-entry bend no longer holds cars to 56 km/h at the speed line (now 79.8 km/h), and Spa's old lane round La Source took 2.5 s less; on the outside of bends Monaco's lane takes 0.4 s longer and Yas Marina's 0.8 s. Pit IN to Pit OUT on the other 20 circuits changes by 0.3 s or less |
 | Landmarks | Every circuit loaded in the real renderer, each landmark photographed from the track | **24 / 24** circuits, 0 runtime errors |
@@ -197,9 +197,9 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Session memory | GPU textures counted after each of 10 back-to-back track changes (day and night circuits) | Flat at 39–54 (was +26 per change before the fix) |
 | Spin recovery | Player car on AI-drive kicked into a full spin (yaw rate up to 6 rad/s) at high and low speed at Monza, Yas Marina and Monaco | Never travels backwards along the track (was up to 55 m before the fix); human drivers get a **WRONG WAY** warning |
 | Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
-| Yas Marina pit exit tunnel | The real cars' path from three stops mapped onto the game's track; one AI stop traced through it; time from Pit OUT to 300 m after the rejoin compared with the real cars' speed trace; the tunnel and both open cuts rendered in the browser | The pit lane is now on the right, as at the real circuit (it was on the left). Past Pit OUT the exit road dives, crosses under Turn 1 and comes up on the left, then merges where the real one does (0.145 of the lap, was 0.069). The car holds about 63 km/h in the tunnel as the real cars do; Pit OUT to 300 m past the rejoin takes 16.4 s (real 16.2 s); pit loss 22.5 s (real 21.7 s). No NaN, no cars in the ground |
-| Wing level | AI-drive laps Monza and Monaco in the full physics on each wing level, then a race checks the AI field runs Auto. Run it with `node src/tests/test_wing.js` | **8 / 8** pass. Monza: low 85.90 s, standard 86.11 s, high 86.88 s. Monaco: low 78.81 s, standard 78.69 s, high 78.09 s. Auto picks low at Monza and high at Monaco |
-| Telemetry and driver code | A 20-line line-following controller drives practice laps at Monza through `window.ot26Driver`; the 20 Hz recording, lap table, lap trace and CSV are checked, then a flashback, a driver that throws and out-of-range output. Run it with `node src/tests/test_telemetry.js` | **13 / 13** pass: two laps of 88.4 s (AI-drive 85.9 s, both on Monza's low-downforce wing), 3.3% of the time off the track, 20.00 Hz, every CSV row complete |
+| Yas Marina pit exit tunnel | The real cars' path from three stops mapped onto the game's track; one AI stop traced through it; time from Pit OUT to 300 m after the rejoin compared with the real cars' speed trace; the tunnel and both open cuts rendered in the browser | The pit lane is now on the right, as at the real circuit (it was on the left). Past Pit OUT the exit road dives, crosses under Turn 1 and comes up on the left, then merges where the real one does (0.145 of the lap, was 0.069). The car holds about 63 km/h in the tunnel as the real cars do; Pit OUT to 300 m past the rejoin takes 16.4 s (real 16.2 s); pit loss 22.6 s (real 21.7 s). No NaN, no cars in the ground |
+| Wing level | AI-drive laps Monza and Monaco in the full physics on each wing level, then a race checks the AI field runs Auto. Run it with `node src/tests/test_wing.js` | **8 / 8** pass. Monza: low 88.64 s, standard 89.17 s, high 89.99 s. Monaco: low 80.13 s, standard 79.96 s, high 79.39 s. Auto picks low at Monza and high at Monaco |
+| Telemetry and driver code | A 20-line line-following controller drives practice laps at Monza through `window.ot26Driver`; the 20 Hz recording, lap table, lap trace and CSV are checked, then a flashback, a driver that throws and out-of-range output. Run it with `node src/tests/test_telemetry.js` | **13 / 13** pass: two laps of 90.2 s (AI-drive 88.6 s, both on Monza's low-downforce wing), 3.3% of the time off the track, 20.00 Hz, every CSV row complete |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
 | Engine sound | 34 s of the game's own audio output recorded at Monza with AI-drive: launch, all eight gears to 298 km/h, braking into the chicane. Pitch checked against the car's revs in every steady on-throttle moment, plus a scan for dropouts and clicks | Pitch matched the revs within 3% in 106 of 108 checks (median error 0.3%); no dropouts, no clicks, no clipping; 0.05 ms of main-thread time per frame |
 | Engine loudness | The same 10 s drive (full throttle, lift-off, part throttle) rendered through the game's real audio chain in the browser, previous version against this one | +7.5 dB louder on average (about twice as loud) at Medium volume; no clipped samples even on High; over half the sound's energy now sits below 600 Hz (it was about 5%) |
@@ -214,34 +214,71 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Race procedures | Headless: formation laps at Monza, Monaco, Silverstone, Spa and Baku from different grid slots, a player who never moves off the grid, a red flag and standing restart at Barcelona run to the flag, a black & orange flag obeyed and ignored, a pass off the track, the two-compound rule, and blue flags with AI-drive. Also played through in the browser | Field lines up in exact qualifying order with every car in its slot and none damaged (closest approach 2 m), the start follows the blue panels. The red-flag restart grid matches the running order, damage is repaired and the race clock carries on. The wing is replaced when obeyed and the driver disqualified when ignored. The place is handed back. AI and player stop for a second compound in time, one compound at the flag is a DSQ; AI-drive moves aside, a leader gets by it within 20 s from anywhere on the Monza lap (5–10 s), and a train let through draws no penalty. All **94 / 94** checks pass |
 | AI spins | Staged hits on an AI car's rear corner at Monza, Silverstone and Spa, followed through to the rejoin, plus frames rendered in the browser | A 36–60 km/h speed difference spins the car; it stops within the run-off, turns round and rejoins at racing speed after 7–9 s, and the field gets past without contact. A 22 km/h tap doesn't spin it. Spinning another car always earns 10 s |
 
+### Circuits against the real 2026 races
+
+Every circuit checked against [OpenF1](https://openf1.org) data from its 2026 race weekend (2025 for Bahrain and Jeddah): the shape of the lap, its length, the number of laps, which side the pit lane is on, pole position and speed-trap speeds. A real race lap is fitted onto the game's track: 20 of the 24 match within 4–17 m on average. What was found and changed:
+
+- **Length and laps:** every circuit is its official length, and the race distance matches the real one. Montreal's 2026 race stopped after 68 of its 70 laps; the game runs the full 70.
+- **Pit lane side:** Monaco's pit lane was on the wrong side of the straight (now on the harbour side, with the swimming-pool section behind the garages) and so was Shanghai's (now on the left). Zandvoort's real pit lane is on the right too, but the game's 17 m main straight (about 12 m for real) leaves no room for it before the Hugenholtz banking, so it stays on the left.
+- **Altitude:** air density now depends on the circuit. Mexico City (2,240 m) has 80% of the air at sea level, São Paulo 92%, Spielberg 93%: less drag and less downforce. Mexico City's top speed went from 344 to 357 km/h before the drag change below (real speed trap 361 km/h in the race).
+- **Top speed:** cars were 20–40 km/h too fast at Monza, Las Vegas, Baku and Spa. Straight-mode drag is up 30% (CdA 0.60 to 0.78). Against the qualifying speed traps the game's top speed is now a median 21 km/h above them, from 36. Some gap is expected: the trap is one point on the lap and the game figure is the lap's highest speed.
+- **Lap times:** each circuit's surface grip is set from its real pole, kept within ±7% (about the spread between real surfaces). The game's pole (the fastest team's car and driver, simulated flying lap) is now within 0.5% of the real pole on 15 circuits. It is still 1–2.3% off where the grip reached its ±7% limit: Barcelona, Austin, Shanghai, Silverstone and Yas Marina are slow, Monaco fast. Bahrain and Jeddah are compared with 2025 cars, and São Paulo's 2026 qualifying was wet.
+
+| Circuit | Real: pole · quali speed trap (km/h) | Game before: pole · top speed | Game now: pole · top speed | Grip · auto wing |
+|---|---|---|---|---|
+| Melbourne | 1:18.518 · 294 | 1:17.704 (-1.0%) · 353 | 1:18.558 (+0.1%) · 341 | 1.003 · standard |
+| Shanghai | 1:32.064 · 308 | 1:34.080 (+2.2%) · 352 | 1:33.721 (+1.8%) · 311 | 1.07 · high |
+| Suzuka | 1:28.778 · 282 | 1:27.214 (-1.8%) · 351 | 1:28.817 (+0.0%) · 340 | 0.982 · high |
+| Sakhir | 1:29.841 (2025) · 318 | 1:30.332 (+0.5%) · 360 | 1:31.479 (+1.8%) · 344 | 1 · low |
+| Jeddah | 1:27.294 (2025) · 333 | 1:29.680 (+2.7%) · 358 | 1:30.814 (+4.0%) · 344 | 1 · low |
+| Miami | 1:27.798 · 323 | 1:26.266 (-1.7%) · 344 | 1:27.885 (+0.1%) · 333 | 0.955 · high |
+| Montreal | 1:12.578 · 318 | 1:12.534 (-0.1%) · 343 | 1:12.690 (+0.2%) · 336 | 1.034 · standard |
+| Monaco | 1:12.051 · 281 | 1:09.866 (-3.0%) · 322 | 1:10.771 (-1.8%) · 318 | 0.93 · high |
+| Barcelona | 1:14.679 · 332 | 1:17.228 (+3.4%) · 352 | 1:16.394 (+2.3%) · 343 | 1.07 · standard |
+| Spielberg | 1:06.113 · 316 | 1:06.745 (+1.0%) · 345 | 1:06.396 (+0.4%) · 340 | 1.07 · standard |
+| Silverstone | 1:28.111 · 300 | 1:30.541 (+2.8%) · 337 | 1:29.200 (+1.2%) · 335 | 1.07 · low |
+| Spa-Francorchamps | 1:44.361 · 309 | 1:41.808 (-2.4%) · 353 | 1:44.406 (+0.0%) · 330 | 0.981 · low |
+| Budapest | 1:17.207 · 329 | 1:17.166 (-0.1%) · 344 | 1:17.256 (+0.1%) · 337 | 1.014 · high |
+| Zandvoort | 1:11.163 · 308 | 1:12.878 (+2.4%) · 344 | 1:11.479 (+0.4%) · 338 | 1.07 · high |
+| Monza | 1:21.786 · 330 | 1:18.798 (-3.7%) · 364 | 1:21.707 (-0.1%) · 344 | 0.944 · low |
+| Madrid | 1:31.824 · 297 | 1:32.838 (+1.1%) · 316 | 1:31.766 (-0.1%) · 306 | 1.053 · high |
+| Baku | 1:42.526 · 324 | 1:40.060 (-2.4%) · 360 | 1:42.492 (-0.0%) · 345 | 0.932 · low |
+| Marina Bay | 1:31.373 · 302 | 1:29.185 (-2.4%) · 338 | 1:30.752 (-0.7%) · 330 | 0.93 · high |
+| Austin | 1:34.035 · 326 | 1:37.009 (+3.2%) · 328 | 1:35.838 (+1.9%) · 317 | 1.07 · high |
+| Mexico City | 1:16.514 · 350 | 1:16.790 (+0.4%) · 344 | 1:16.627 (+0.1%) · 344 | 1.034 · high |
+| Sao Paulo | 1:26.745 (wet) · 247 | 1:08.676 (-20.8%) · 353 | 1:10.142 (-19.1%) · 341 | 1 · high |
+| Las Vegas | 1:33.893 · 303 | 1:30.174 (-4.0%) · 362 | 1:33.031 (-0.9%) · 341 | 0.93 · low |
+| Lusail | 1:21.695 · 320 | 1:23.228 (+1.9%) · 360 | 1:21.790 (+0.1%) · 338 | 1.07 · high |
+| Yas Marina | 1:23.956 · 307 | 1:23.608 (-0.4%) · 341 | 1:25.080 (+1.3%) · 323 | 1.027 · high |
+
 ### Pit lanes against the real races
 
 Each circuit's pit lane is rebuilt from [OpenF1](https://openf1.org) data for its 2026 race (2025 for Bahrain and Jeddah, which have no 2026 race data there). For each circuit the numbers come from the clean stops (2.0–3.4 s stationary): the time from Pit IN to Pit OUT; the speed limit and the length of the limited zone, found by integrating the speed of three of those cars over the stop; where the pit road leaves and rejoins the racing line, from the cars' positions, carried onto the game's track by matching corners; and the time a stop loses from 300 m before the pit road leaves the track to 300 m after it rejoins, pit lap minus the lap before. The game is measured the same way by `node src/tests/pit_timing.js <circuit>`.
 
 | Circuit | Real: Pit IN to Pit OUT · time lost | Game before | Game now |
 |---|---|---|---|
-| Melbourne | 18.5 s · 24.2 s | 18.3 s · 17.4 s | 18.4 s · 20.2 s |
-| Shanghai | 23.2 s · 24.5 s | 18.6 s · 16.9 s | 22.9 s · 21.1 s |
-| Suzuka | 23.6 s · 22.6 s | 19.5 s · 18.8 s | 23.5 s · 22.6 s |
-| Sakhir | 24.7 s · 22.9 s | 18.4 s · 18.0 s | 24.6 s · 23.4 s |
-| Jeddah | 20.5 s · 18.9 s | 20.4 s · 19.8 s | 20.9 s · 21.3 s |
-| Miami | 23.0 s · 20.2 s | 18.5 s · 17.4 s | 22.6 s · 22.6 s |
-| Montreal | 24.7 s · 20.8 s | 16.0 s · 15.6 s | 23.9 s · 22.7 s |
-| Monaco | 24.9 s · 19.8 s | 17.6 s · 16.2 s | 24.6 s · 23.1 s |
-| Barcelona | 22.5 s · 23.3 s | 16.7 s · 16.0 s | 22.3 s · 22.5 s |
-| Spielberg | 21.5 s · 21.0 s | 15.9 s · 15.2 s | 21.5 s · 19.9 s |
-| Silverstone | 29.0 s · 20.5 s | 19.7 s · 17.1 s | 29.8 s · 22.7 s |
-| Budapest | 21.9 s · — (car data unusable) | 16.0 s · 14.9 s | 21.7 s · 20.0 s |
-| Zandvoort | 18.0 s · 19.2 s | 16.0 s · 16.0 s | 17.8 s · 19.7 s |
-| Madrid | 31.5 s · 25.2 s | 18.8 s · 16.4 s | 31.9 s · 26.0 s |
-| Baku | 20.7 s · 24.1 s | 19.9 s · 21.1 s | 20.2 s · 19.4 s |
-| Singapore | 24.2 s · 22.8 s | 17.4 s · 16.2 s | 23.8 s · 22.1 s |
-| Austin | 24.2 s · 20.9 s | 18.8 s · 14.0 s | 24.4 s · 18.6 s |
-| Mexico City | 22.6 s · 22.0 s | 15.9 s · 15.5 s | 22.9 s · 20.0 s |
-| São Paulo | 24.5 s · 25.0 s | 16.0 s · 15.7 s | 24.6 s · 25.3 s |
-| Las Vegas | 22.1 s · 21.2 s | 20.5 s · 20.3 s | 21.4 s · 20.6 s |
-| Lusail | 28.5 s · 27.0 s | 18.6 s · 18.1 s | 28.3 s · 25.6 s |
-| Yas Marina | 21.6 s · 21.7 s | 19.9 s · 16.4 s | 21.8 s · 22.5 s |
+| Melbourne | 18.5 s · 24.2 s | 18.3 s · 17.4 s | 18.2 s · 19.1 s |
+| Shanghai | 23.2 s · 24.5 s | 18.6 s · 16.9 s | 22.9 s · 20.3 s |
+| Suzuka | 23.6 s · 22.6 s | 19.5 s · 18.8 s | 23.5 s · 22.3 s |
+| Sakhir | 24.7 s · 22.9 s | 18.4 s · 18.0 s | 24.6 s · 23.3 s |
+| Jeddah | 20.5 s · 18.9 s | 20.4 s · 19.8 s | 20.9 s · 21.4 s |
+| Miami | 23.0 s · 20.2 s | 18.5 s · 17.4 s | 22.5 s · 22.4 s |
+| Montreal | 24.7 s · 20.8 s | 16.0 s · 15.6 s | 23.9 s · 22.5 s |
+| Monaco | 24.9 s · 19.8 s | 17.6 s · 16.2 s | 24.3 s · 21.4 s |
+| Barcelona | 22.5 s · 23.3 s | 16.7 s · 16.0 s | 22.2 s · 22.4 s |
+| Spielberg | 21.5 s · 21.0 s | 15.9 s · 15.2 s | 21.5 s · 19.8 s |
+| Silverstone | 29.0 s · 20.5 s | 19.7 s · 17.1 s | 29.9 s · 23.3 s |
+| Budapest | 21.9 s · — (car data unusable) | 16.0 s · 14.9 s | 21.6 s · 19.6 s |
+| Zandvoort | 18.0 s · 19.2 s | 16.0 s · 16.0 s | 17.7 s · 19.5 s |
+| Madrid | 31.5 s · 25.2 s | 18.8 s · 16.4 s | 32.1 s · 26.1 s |
+| Baku | 20.7 s · 24.1 s | 19.9 s · 21.1 s | 20.4 s · 19.3 s |
+| Singapore | 24.2 s · 22.8 s | 17.4 s · 16.2 s | 23.9 s · 22.3 s |
+| Austin | 24.2 s · 20.9 s | 18.8 s · 14.0 s | 24.4 s · 18.5 s |
+| Mexico City | 22.6 s · 22.0 s | 15.9 s · 15.5 s | 22.8 s · 20.1 s |
+| São Paulo | 24.5 s · 25.0 s | 16.0 s · 15.7 s | 24.4 s · 24.8 s |
+| Las Vegas | 22.1 s · 21.2 s | 20.5 s · 20.3 s | 21.4 s · 20.5 s |
+| Lusail | 28.5 s · 27.0 s | 18.6 s · 18.1 s | 28.3 s · 24.9 s |
+| Yas Marina | 21.6 s · 21.7 s | 19.9 s · 16.4 s | 21.8 s · 22.6 s |
 
 ## Controls
 
@@ -285,7 +322,7 @@ window.ot26Driver = o => {   // o.s, o.d (m left of the centre line), o.v (m/s),
 };
 ```
 
-This one laps Monza in about 88 s. With the Telemetry CSV it is a test bench for your own controllers (pure pursuit, MPC, a trained policy).
+This one laps Monza in about 90 s. With the Telemetry CSV it is a test bench for your own controllers (pure pursuit, MPC, a trained policy).
 
 ## Built with
 

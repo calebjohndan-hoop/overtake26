@@ -17,7 +17,7 @@ const REGS = {
   overtakeExtraMJ: 0.5,       // [ASSUMPTION] extra deployable energy while Overtake mode is active
   overtakeFromLap: 2,         // [ASSUMPTION] disabled on the opening lap (as DRS was)
   // Active aero: two states. Straight mode only inside designated zones; closes on brake/steer.
-  aero: { corner: { ClA: 4.95, CdA: 0.92 }, straight: { ClA: 1.9, CdA: 0.60 }, balance: 0.43, moveTime: 0.35 }, // [ASSUMPTION] coefficients
+  aero: { corner: { ClA: 4.95, CdA: 0.92 }, straight: { ClA: 1.9, CdA: 0.78 }, balance: 0.43, moveTime: 0.35 }, // [ASSUMPTION] coefficients
   wheelbase: 3.40, widthM: 1.90, wheelRadius: 0.36,
   pitLimitKph: 80,
   minCompoundsDry: 2,         // must use 2 different dry compounds in a race (enforced for races >= 8 laps)
@@ -37,7 +37,8 @@ const REG_ASSUMPTIONS = [
 // =====================================================================================
 //  2. TYRES, ENVIRONMENT, SHARED CONSTANTS
 // =====================================================================================
-const RHO = 1.20, GRAV = 9.81, T_AIR = 26, T_TRACK = 36, LHV = 43.0e6, ETA_ICE = 0.47;
+const RHO0 = 1.20, GRAV = 9.81, T_AIR = 26, T_TRACK = 36, LHV = 43.0e6, ETA_ICE = 0.47;
+let RHO = RHO0;                       // air density at the circuit: thinner at altitude (calendar 'air', Mexico City 0.80), set by createWorld
 const COMPOUNDS = {
   S: { id: 'S', name: 'Soft',   color: '#ff3131', mu: 1.000, opt: 98,  win: 14, wear: 1.00, heat: 1.07 },
   M: { id: 'M', name: 'Medium', color: '#ffd21f', mu: 0.978, opt: 105, win: 15, wear: 0.60, heat: 1.00 },
@@ -116,11 +117,11 @@ function makeCarSpec(team) {
     brakeTF: 4700, brakeTR: 3300, brakeBias: 0.575, rollF: 0.56, lock: 0.38, crr: 0.012,
   };
 }
-// Wing level (car setup): -1 low, 0 standard, +1 high downforce. Each step is 10% downforce and 16% drag, in both aero
+// Wing level (car setup): -1 low, 0 standard, +1 high downforce. Each step is 10% downforce and 13% drag, in both aero
 // modes, so low wins on the long straights of Monza, Spa, Baku and Las Vegas and high on Monaco, Hungary and Singapore.
 const WING_NAMES = ['Low downforce', 'Standard', 'High downforce'];
 function setWing(sp, w) {
-  const t = sp.team, A = REGS.aero, f = 1 + 0.10 * w, g = 1 + 0.16 * w;
+  const t = sp.team, A = REGS.aero, f = 1 + 0.10 * w, g = 1 + 0.13 * w;
   sp.wing = w; sp.ClA_c = A.corner.ClA * t.aero * f; sp.CdA_c = A.corner.CdA * t.drag * g; sp.ClA_s = A.straight.ClA * t.aero * f; sp.CdA_s = A.straight.CdA * t.drag * g;
 }
 // Deployment maps: share of the MGU-K ceiling used at low speed (<=180 km/h) and high speed (>=300 km/h).
