@@ -80,8 +80,9 @@ function decodeCar(a) {
       lastLap: a[22], penalty: a[23], gear: a[24], thr: a[25], finishTime: a[26], usedStr: a[27], prog: a[28], netWear: a[29] / 100, tlWarn: a[30] } };
 }
 
-function estimateRaceFuelPerLap(T) {
+function estimateRaceFuelPerLap(T, wing) {
   const team = TEAMS[0], sim = new AICar(team, team.drivers[0], -1);
+  setWing(sim.spec, wing || 0);
   sim.fitTyres('M'); sim.tyreT = [100, 100, 100, 100]; sim.fuel = 60; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 60; sim.dTarget = sim.d;
   const fw = { T, cars: [sim], session: { type: 'practice' }, wearScale: 1, aiMul: 0.97 };
   let prev = sim.s, started = false, f0 = 0;
@@ -141,7 +142,8 @@ function createWorld(cfg) {
   }
   if (cfg.weather === 'changing') W.wx = makeWeatherPlan(W, cfg);
   W.entries = buildEntries(cfg);
-  W.fuelPerLap = cfg.fuelPerLap || estimateRaceFuelPerLap(T);
+  W.autoWing = bestWing(T);
+  W.fuelPerLap = cfg.fuelPerLap || estimateRaceFuelPerLap(T, Math.max(W.autoWing, cfg.wing ?? -1));   // more drag burns more: fuel for the thirstier of the field's wing and the player's
   let li = 0;
   const mk = e => {
     let c;
@@ -157,6 +159,7 @@ function createWorld(cfg) {
     setupRace(W);
   } else { W.cars.push(mk(W.entries.find(e => e.human && e.human.local))); setupSolo(W); }
   W.player = W.players[0];
+  for (const c of W.cars) setWing(c.spec, c === W.players[0] && cfg.wing != null ? cfg.wing : W.autoWing);
   computeOrder(W);
   return W;
 }

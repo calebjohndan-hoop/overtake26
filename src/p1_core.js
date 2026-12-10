@@ -116,6 +116,13 @@ function makeCarSpec(team) {
     brakeTF: 4700, brakeTR: 3300, brakeBias: 0.575, rollF: 0.56, lock: 0.38, crr: 0.012,
   };
 }
+// Wing level (car setup): -1 low, 0 standard, +1 high downforce. Each step is 10% downforce and 16% drag, in both aero
+// modes, so low wins on the long straights of Monza, Spa, Baku and Las Vegas and high on Monaco, Hungary and Singapore.
+const WING_NAMES = ['Low downforce', 'Standard', 'High downforce'];
+function setWing(sp, w) {
+  const t = sp.team, A = REGS.aero, f = 1 + 0.10 * w, g = 1 + 0.16 * w;
+  sp.wing = w; sp.ClA_c = A.corner.ClA * t.aero * f; sp.CdA_c = A.corner.CdA * t.drag * g; sp.ClA_s = A.straight.ClA * t.aero * f; sp.CdA_s = A.straight.CdA * t.drag * g;
+}
 // Deployment maps: share of the MGU-K ceiling used at low speed (<=180 km/h) and high speed (>=300 km/h).
 // Deploying hard out of slow corners and saving at top speed is the efficient 2026 strategy.
 const ERS_MODES = [

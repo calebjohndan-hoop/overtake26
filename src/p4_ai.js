@@ -71,6 +71,12 @@ function speedProfile(T, sp, mu, m) {
   return { v, lapTime: t };
 }
 
+// The wing level with the fastest ideal lap here: what the teams run, and the player's "Auto"
+function bestWing(T) {
+  const t = [-1, 0, 1].map(w => { const sp = makeCarSpec(TEAMS[0]); setWing(sp, w); return speedProfile(T, sp, (T.grip || 1) * TYRE.mu0 * AI_MU_CAL, REGS.minMassKg + 50).lapTime; });
+  return t.indexOf(Math.min(...t)) - 1;
+}
+
 class AICar extends CarBase {
   constructor(team, driver, idx) {
     super(team, driver, idx);
@@ -759,6 +765,7 @@ function computeOrder(W) {
 // ---------------- qualifying: AI flying laps simulated with the same model ----------------
 function simulateFlyingLap(W, car) {
   const T = W.T, sim = new AICar(car.team, car.driver, -1);
+  if (W.autoWing != null) setWing(sim.spec, W.autoWing);
   sim.skill = car.skill; sim.fitTyres('S'); sim.tyreT = [COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt];
   sim.fuel = 8; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 70; sim.dTarget = sim.d;
   const fakeW = { T, cars: [sim], session: { type: 'quali' }, wearScale: 1, aiMul: W.aiMul, time: 0 };

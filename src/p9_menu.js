@@ -131,6 +131,7 @@ function replayFrame(W, dt, now) {
   if ((P.tick = (P.tick || 0) + 1) % 6 === 0) { const t = $('replaybar') && $('replaybar').querySelector('.rt'); if (t) t.textContent = (P.t - P.newest).toFixed(1) + ' s'; }
 }
 
+const sessionProfile = W => speedProfile(W.T, W.players[0].spec, W.T.grip * TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[W.players[0].compound] || COMPOUNDS.M), W.players[0].mass);
 function startSession(type, over, isNet) {
   initAudio();
   $('loading').classList.remove('hidden'); $('overlay').classList.add('hidden');
@@ -143,6 +144,7 @@ function startSession(type, over, isNet) {
         laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on', formation: !isNet && type === 'race' && (SETTINGS.formation || 'on') === 'on' }, over || {});
       cfg.trackDef = def; cfg.compiled = getTrack(def);
       if (cfg.onlyHumans && cfg.grid) cfg.onlyGrid = true;
+      cfg.wing = (SETTINGS.wing || {})[def.id];                // the player's saved wing level here (none: Auto)
       const W = createWorld(cfg);
       W.assists = SETTINGS.assists; W.assistsFor = P => P.inputIdx === 1 ? SETTINGS.p2.assists : SETTINGS.assists;
       STATE.W = W; STATE.paused = false; STATE.overlay = false; STATE.resultsShown = false; STATE.split = W.players.length > 1; STATE.view = 'race';
@@ -176,7 +178,7 @@ function startSession(type, over, isNet) {
         H.trace = new Float32Array(Math.ceil(W.T.L / 10) + 2); H.secState = ['', '', '']; H.secTimes = [0, 0, 0];
       };
       if (type === 'quali') qualiClassification(W);
-      W.profile = speedProfile(W.T, W.players[0].spec, W.T.grip * TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[W.players[0].compound] || COMPOUNDS.M), W.players[0].mass);
+      W.profile = sessionProfile(W);
       R3.weather = TRACK_WET > 0 ? 'wet' : (W.cfg.weather === 'overcast' || W.cfg.weather === 'changing') ? 'overcast' : 'clear'; R3.wetness = TRACK_WET;
       R3.dynWx = W.cfg.weather === 'changing'; R3.sunBase = undefined;
       if (type === 'practice' && W.players.length === 1) W.ghost = loadGhost(def.id);
@@ -225,6 +227,7 @@ function showPause() {
     ${S.type === 'race' ? `<div class="sec"><label>Pit call</label>${[null, 'S', 'M', 'H', 'I', 'W'].map(c => `<span class="chip ${P.pitRequest === c ? 'sel' : ''}" data-a="pit" data-c="${c || ''}">${c ? '<i class="tdot" style="--tc:' + COMPOUNDS[c].color + '"></i>' + COMPOUNDS[c].name : 'Stay out'}</span>`).join('')}</div>` : ''}
     ${S.type === 'race' ? `<div class="sec"><label>Front wing at the stop${(P.damage || 0) > 0.01 ? ' · ' + Math.round(P.damage * 100) + '% damage' : ''}</label>${[['auto', 'Auto (if damaged)'], ['true', 'Replace'], ['false', 'Keep']].map(([v, n]) => `<span class="chip ${String(P.pitWing ?? 'auto') === v ? 'sel' : ''}" data-a="wing" data-v="${v}">${n}</span>`).join('')}</div>` : ''}
     </div><div>
+    <div class="sec"><label>Wing level${S.type === 'race' ? ' · locked for the race' : ' · changing it deletes the lap in progress'}</label>${S.type === 'race' || online ? `<span class="chip sel">${WING_NAMES[P.spec.wing + 1]}${(SETTINGS.wing || {})[W.T.id] == null ? ' (auto)' : ''}</span>` : [null, -1, 0, 1].map(w => `<span class="chip ${(SETTINGS.wing || {})[W.T.id] == w ? 'sel' : ''}" data-a="wingl" data-w="${w ?? ''}">${w == null ? 'Auto · ' + WING_NAMES[W.autoWing + 1].split(' ')[0].toLowerCase() : WING_NAMES[w + 1]}</span>`).join('')}</div>
     <div class="sec"><label>ERS deployment</label>${ERS_MODES.map((m, i) => `<span class="chip ${P.ersMode === i ? 'sel' : ''}" data-a="ers" data-i="${i}">${m.name}</span>`).join('')}</div>
     <div class="sec"><label>Camera</label>${CAM_NAMES.map((n, i) => `<span class="chip ${R3.views[0].mode === i ? 'sel' : ''}" data-a="cam" data-i="${i}">${n}</span>`).join('')}</div>
     <div class="sec"><label>Broadcast</label><span class="chip ${SETTINGS.commentary !== false ? 'sel' : ''}" data-a="bc" data-k="commentary">Commentary</span><span class="chip ${SETTINGS.spotter === true ? 'sel' : ''}" data-a="bc" data-k="spotter">Voice spotter</span><span class="chip ${SETTINGS.radar !== false ? 'sel' : ''}" data-a="bc" data-k="radar">Proximity radar</span></div>
@@ -242,6 +245,12 @@ function showPause() {
     else if (a === 'pit') { if (P.pitState === 1) { if (t.dataset.c) P.pitRequest = P.nextCompound = t.dataset.c; } else if (!P.pitState) P.pitRequest = t.dataset.c || null; showPause(); }
     else if (a === 'wing') { P.pitWing = t.dataset.v === 'auto' ? null : t.dataset.v === 'true'; showPause(); }
     else if (a === 'ers') { P.ersMode = +t.dataset.i; showPause(); }
+    else if (a === 'wingl') {                                   // a setup change: saved for this circuit, the lap in progress doesn't count
+      const w = t.dataset.w === '' ? null : +t.dataset.w, M = SETTINGS.wing = SETTINGS.wing || {};
+      if (w == null) delete M[W.T.id]; else M[W.T.id] = w; saveSettings();
+      if ((w ?? W.autoWing) !== P.spec.wing) { setWing(P.spec, w ?? W.autoWing); P.pcache = null; P.lapValid = false; W.profile = sessionProfile(W); }
+      showPause();
+    }
     else if (a === 'bc') { const k = t.dataset.k; if (k === 'commentary') toggleCommentary(); else { SETTINGS[k] = k === 'spotter' ? SETTINGS.spotter !== true : SETTINGS.radar === false; saveSettings(); } showPause(); }
     else if (a === 'cam') { R3.views[0].mode = +t.dataset.i; R3.views[0].init = false; SETTINGS.cam = R3.views[0].mode; saveSettings(); showPause(); }
     else if (a === 'restart') startSession(S.type, Object.assign({}, W.cfg, { compiled: null, grid: S.type === 'race' && W.cfg.grid ? W.cfg.grid : undefined }));
