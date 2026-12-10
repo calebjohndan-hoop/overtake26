@@ -309,7 +309,7 @@ function stepFlags(W, h) {
 }
 
 // ---------------- Flashback (offline sessions): rewind the whole world a few seconds ----------------
-const FB_REF = new Set(['team', 'driver', 'spec', 'entry', 'T', 'pcache', 'passTarget', 'onPitExit', 'markT', 'ghostRec', 'humanId']);
+const FB_REF = new Set(['team', 'driver', 'spec', 'entry', 'T', 'pcache', 'passTarget', 'onPitExit', 'markT', 'ghostRec', 'humanId', 'tele']);
 function fbClone(v, depth) {
   if (v === null || typeof v !== 'object') return v;
   if (ArrayBuffer.isView(v)) return v.slice();
@@ -520,8 +520,47 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (r.length && t < r[r.length - 1][0]) { if (t < 0.5) r.length = 0; else while (r.length && r[r.length - 1][0] > t) r.pop(); }   // new lap / flashback
     if (!r.length || t - r[r.length - 1][0] >= 0.05) { const q = P.pose; r.push([t, q.x, q.y, q.h, q.yaw, q.pitch, q.roll]); }
   }
+  teleRecord(W, P);
   input.ot = false;
 }
+
+// ---------------- Telemetry: the local players' cars sampled at 20 Hz, for the CSV export and the lap trace ----------------
+const TELE_COLS = ['time_s', 'lap', 'lap_time_s', 'dist_m', 'speed_kph', 'throttle', 'brake', 'steer_rad', 'gear', 'rpm', 'g_long', 'g_lat',
+  'ers_mj', 'fuel_kg', 'tyre_temp_fl', 'tyre_temp_fr', 'tyre_temp_rl', 'tyre_temp_rr', 'tyre_wear_fl', 'tyre_wear_fr', 'tyre_wear_rl', 'tyre_wear_rr',
+  'x_m', 'y_m', 'offset_m', 'off_track', 'in_pit'];
+const TELE_HZ = 20, TELE_MAX = 150000;                         // 150k samples: over 2 hours, ~16 MB
+function teleRecord(W, P) {
+  const C = TELE_COLS.length, R = P.tele || (P.tele = { n: 0, buf: new Float32Array(4096 * C), laps: {} });
+  while (R.n && R.buf[(R.n - 1) * C] > W.time + 1e-3) R.n--;    // a flashback rewound the clock: drop what it undid
+  if ((R.n && W.time - R.buf[(R.n - 1) * C] < 1 / TELE_HZ - 1e-3) || R.n >= TELE_MAX) return;
+  if ((R.n + 1) * C > R.buf.length) { const b = new Float32Array(R.buf.length * 2); b.set(R.buf); R.buf = b; }
+  const c = P.ctl || {}, tT = P.tyreT, tW = P.tyreW;
+  R.buf.set([W.time, P.lap, P.timing ? W.time - P.lapStart : NaN, P.s, P.v * 3.6, c.thr || 0, c.brk || 0, P.delta || 0, P.gear, P.rpm, P.gx || 0, P.gy || 0,
+    P.soc / 1e6, P.fuel, tT[0], tT[1], tT[2], tT[3], tW[0], tW[1], tW[2], tW[3], P.pose.x, P.pose.y, P.d, P.offTrack ? 1 : 0, P.pitState ? 1 : 0], R.n++ * C);
+}
+// the samples of one lap: { d: distance, v: km/h, thr, brk } arrays (for the lap trace)
+function teleLap(P, lap) {
+  const R = P.tele, C = TELE_COLS.length, out = { d: [], v: [], thr: [], brk: [] };
+  if (R) for (let k = 0; k < R.n; k++) { const o = k * C; if (R.buf[o + 1] !== lap || !(R.buf[o + 2] >= 0)) continue; out.d.push(R.buf[o + 3]); out.v.push(R.buf[o + 4]); out.thr.push(R.buf[o + 5]); out.brk.push(R.buf[o + 6]); }
+  return out;
+}
+// CSV of every local player's telemetry, one row per sample; each row also carries its lap's final time and validity
+const NL = String.fromCharCode(10);                            // (no backslash escapes: the headless tests eval this file inside a template string)
+function teleCSV(W) {
+  const C = TELE_COLS.length, lines = ['driver,' + TELE_COLS.join(',') + ',lap_final_s,lap_valid'];
+  for (const P of W.players) {
+    const R = P.tele; if (!R) continue;
+    const name = String(P.driver.name).split(NL).join(' ').replace(/[",]/g, ' ');
+    for (let k = 0; k < R.n; k++) {
+      const o = k * C, row = [name];
+      for (let j = 0; j < C; j++) { const v = R.buf[o + j]; row.push(Number.isFinite(v) ? +v.toFixed(j === 0 || j >= 22 ? 3 : j === 9 ? 0 : 4) : ''); }
+      const L = R.laps[R.buf[o + 1]]; row.push(L ? L.t.toFixed(3) : '', L ? (L.valid ? 1 : 0) : '');
+      lines.push(row.join(','));
+    }
+  }
+  return lines.join(NL);
+}
+
 
 function worldStep(W, h, inputs) {
   if (!Array.isArray(inputs)) inputs = [inputs];

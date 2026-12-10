@@ -2184,7 +2184,7 @@ function updateTiming(W, car, prevS, dt) {
   if (tl >= 0 && car.cp === 2) {
     if (car.timing) {
       const lt = tl - car.lapStart; car.secTimes[2] = tl - car.secStart;
-      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid });
+      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
       if (car.lapValid && lt < car.bestLap) car.bestLap = lt;
       for (let k = 0; k < 3; k++) if (car.lapValid && car.secTimes[k] < car.bestSec[k]) car.bestSec[k] = car.secTimes[k];
       W.onLap && W.onLap(car, lt);
@@ -2584,7 +2584,7 @@ function stepFlags(W, h) {
 }
 
 // ---------------- Flashback (offline sessions): rewind the whole world a few seconds ----------------
-const FB_REF = new Set(['team', 'driver', 'spec', 'entry', 'T', 'pcache', 'passTarget', 'onPitExit', 'markT', 'ghostRec', 'humanId']);
+const FB_REF = new Set(['team', 'driver', 'spec', 'entry', 'T', 'pcache', 'passTarget', 'onPitExit', 'markT', 'ghostRec', 'humanId', 'tele']);
 function fbClone(v, depth) {
   if (v === null || typeof v !== 'object') return v;
   if (ArrayBuffer.isView(v)) return v.slice();
@@ -2795,8 +2795,47 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (r.length && t < r[r.length - 1][0]) { if (t < 0.5) r.length = 0; else while (r.length && r[r.length - 1][0] > t) r.pop(); }   // new lap / flashback
     if (!r.length || t - r[r.length - 1][0] >= 0.05) { const q = P.pose; r.push([t, q.x, q.y, q.h, q.yaw, q.pitch, q.roll]); }
   }
+  teleRecord(W, P);
   input.ot = false;
 }
+
+// ---------------- Telemetry: the local players' cars sampled at 20 Hz, for the CSV export and the lap trace ----------------
+const TELE_COLS = ['time_s', 'lap', 'lap_time_s', 'dist_m', 'speed_kph', 'throttle', 'brake', 'steer_rad', 'gear', 'rpm', 'g_long', 'g_lat',
+  'ers_mj', 'fuel_kg', 'tyre_temp_fl', 'tyre_temp_fr', 'tyre_temp_rl', 'tyre_temp_rr', 'tyre_wear_fl', 'tyre_wear_fr', 'tyre_wear_rl', 'tyre_wear_rr',
+  'x_m', 'y_m', 'offset_m', 'off_track', 'in_pit'];
+const TELE_HZ = 20, TELE_MAX = 150000;                         // 150k samples: over 2 hours, ~16 MB
+function teleRecord(W, P) {
+  const C = TELE_COLS.length, R = P.tele || (P.tele = { n: 0, buf: new Float32Array(4096 * C), laps: {} });
+  while (R.n && R.buf[(R.n - 1) * C] > W.time + 1e-3) R.n--;    // a flashback rewound the clock: drop what it undid
+  if ((R.n && W.time - R.buf[(R.n - 1) * C] < 1 / TELE_HZ - 1e-3) || R.n >= TELE_MAX) return;
+  if ((R.n + 1) * C > R.buf.length) { const b = new Float32Array(R.buf.length * 2); b.set(R.buf); R.buf = b; }
+  const c = P.ctl || {}, tT = P.tyreT, tW = P.tyreW;
+  R.buf.set([W.time, P.lap, P.timing ? W.time - P.lapStart : NaN, P.s, P.v * 3.6, c.thr || 0, c.brk || 0, P.delta || 0, P.gear, P.rpm, P.gx || 0, P.gy || 0,
+    P.soc / 1e6, P.fuel, tT[0], tT[1], tT[2], tT[3], tW[0], tW[1], tW[2], tW[3], P.pose.x, P.pose.y, P.d, P.offTrack ? 1 : 0, P.pitState ? 1 : 0], R.n++ * C);
+}
+// the samples of one lap: { d: distance, v: km/h, thr, brk } arrays (for the lap trace)
+function teleLap(P, lap) {
+  const R = P.tele, C = TELE_COLS.length, out = { d: [], v: [], thr: [], brk: [] };
+  if (R) for (let k = 0; k < R.n; k++) { const o = k * C; if (R.buf[o + 1] !== lap || !(R.buf[o + 2] >= 0)) continue; out.d.push(R.buf[o + 3]); out.v.push(R.buf[o + 4]); out.thr.push(R.buf[o + 5]); out.brk.push(R.buf[o + 6]); }
+  return out;
+}
+// CSV of every local player's telemetry, one row per sample; each row also carries its lap's final time and validity
+const NL = String.fromCharCode(10);                            // (no backslash escapes: the headless tests eval this file inside a template string)
+function teleCSV(W) {
+  const C = TELE_COLS.length, lines = ['driver,' + TELE_COLS.join(',') + ',lap_final_s,lap_valid'];
+  for (const P of W.players) {
+    const R = P.tele; if (!R) continue;
+    const name = String(P.driver.name).split(NL).join(' ').replace(/[",]/g, ' ');
+    for (let k = 0; k < R.n; k++) {
+      const o = k * C, row = [name];
+      for (let j = 0; j < C; j++) { const v = R.buf[o + j]; row.push(Number.isFinite(v) ? +v.toFixed(j === 0 || j >= 22 ? 3 : j === 9 ? 0 : 4) : ''); }
+      const L = R.laps[R.buf[o + 1]]; row.push(L ? L.t.toFixed(3) : '', L ? (L.valid ? 1 : 0) : '');
+      lines.push(row.join(','));
+    }
+  }
+  return lines.join(NL);
+}
+
 
 function worldStep(W, h, inputs) {
   if (!Array.isArray(inputs)) inputs = [inputs];
@@ -6576,13 +6615,15 @@ function showPause() {
     <div class="sec"><label>Camera</label>${CAM_NAMES.map((n, i) => `<span class="chip ${R3.views[0].mode === i ? 'sel' : ''}" data-a="cam" data-i="${i}">${n}</span>`).join('')}</div>
     <div class="sec"><label>Broadcast</label><span class="chip ${SETTINGS.commentary !== false ? 'sel' : ''}" data-a="bc" data-k="commentary">Commentary</span><span class="chip ${SETTINGS.spotter === true ? 'sel' : ''}" data-a="bc" data-k="spotter">Voice spotter</span><span class="chip ${SETTINGS.radar !== false ? 'sel' : ''}" data-a="bc" data-k="radar">Proximity radar</span></div>
     </div></div>
-    <div class="btns"><button class="primary" data-a="resume">Resume</button>${W.rp && W.rp.count > 60 && W.players.length === 1 ? '<button data-a="replay">Instant replay</button>' : ''}${online ? '' : '<button data-a="restart">Restart</button>'}${end}<button data-a="menu">${online ? 'Leave race' : 'Quit to menu'}</button></div>
+    ${teleTraceHTML(W)}
+    <div class="btns"><button class="primary" data-a="resume">Resume</button>${teleBtn(W)}${W.rp && W.rp.count > 60 && W.players.length === 1 ? '<button data-a="replay">Instant replay</button>' : ''}${online ? '' : '<button data-a="restart">Restart</button>'}${end}<button data-a="menu">${online ? 'Leave race' : 'Quit to menu'}</button></div>
     <details><summary>Controls</summary>${controlsTable()}</details></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     const a = t.dataset.a;
     if (a === 'resume') togglePause();
     else if (a === 'replay') startReplay();
+    else if (a === 'tele') teleDownload(W);
     else if (a === 'as') { toggleAssist(t.dataset.k); showPause(); }
     else if (a === 'pit') { if (P.pitState === 1) { if (t.dataset.c) P.pitRequest = P.nextCompound = t.dataset.c; } else if (!P.pitState) P.pitRequest = t.dataset.c || null; showPause(); }
     else if (a === 'wing') { P.pitWing = t.dataset.v === 'auto' ? null : t.dataset.v === 'true'; showPause(); }
@@ -6595,17 +6636,40 @@ function showPause() {
     else if (a === 'menu') { if (online) netLeave(); toMenu(online ? 'mp' : 'home'); }
   };
 }
+// ---------------- Telemetry: CSV download and the last-lap vs best-lap speed trace in the pause menu ----------------
+const teleBtn = W => W.players.some(p => p.tele && p.tele.n > 20) ? '<button data-a="tele">Telemetry CSV</button>' : '';
+function teleDownload(W) {
+  const a = document.createElement('a'), stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  a.href = URL.createObjectURL(new Blob([teleCSV(W)], { type: 'text/csv' })); a.download = `overtake26_${W.T.id}_${W.session.type}_${stamp}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function teleTraceHTML(W) {
+  const P = W.players[0], R = P.tele; if (!R) return '';
+  const laps = Object.entries(R.laps).map(([k, v]) => ({ lap: +k, ...v })); if (!laps.length) return '';
+  const last = laps.reduce((a, b) => b.lap > a.lap ? b : a), best = laps.filter(l => l.valid).reduce((a, b) => !a || b.t < a.t ? b : a, null);
+  const Wd = 600, H = 120, L = W.T.L, vTop = 360;
+  const line = (lap, col) => { const d = teleLap(P, lap.lap); return `<polyline fill="none" stroke="${col}" stroke-width="1.4" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H - d.v[i] * H / vTop).toFixed(1)).join(' ')}"/>`; };
+  const pedal = (lap, col) => { const d = teleLap(P, lap.lap); return `<polyline fill="none" stroke="${col}" stroke-width="1" opacity=".8" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H + 20 - d.thr[i] * 16).toFixed(1)).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1" opacity=".8" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H + 40 - d.brk[i] * 16).toFixed(1)).join(' ')}"/>`; };
+  const secs = W.T.sectors.map(f => `<line x1="${(f * Wd).toFixed(1)}" x2="${(f * Wd).toFixed(1)}" y1="0" y2="${H + 40}" stroke="var(--line)"/>`).join('');
+  const showBest = best && best.lap !== last.lap;
+  return `<div class="sec"><label>Speed trace · lap ${last.lap} ${fmtTime(last.t)}${last.valid ? '' : ' (deleted)'}${showBest ? ` <span style="color:var(--purple)">· best lap ${best.lap} ${fmtTime(best.t)}</span>` : ''}</label>
+    <svg viewBox="0 0 ${Wd} ${H + 42}" style="width:100%;height:auto;display:block;background:rgba(0,0,0,.25);border-radius:6px">${secs}
+    ${[100, 200, 300].map(v => `<text x="3" y="${(H - v * H / vTop - 2).toFixed(0)}" fill="var(--mut)" font-size="9">${v}</text><line x1="0" x2="${Wd}" y1="${(H - v * H / vTop).toFixed(1)}" y2="${(H - v * H / vTop).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 4"/>`).join('')}
+    ${showBest ? line(best, 'var(--purple)') : ''}${line(last, 'var(--acc)')}${pedal(last, 'var(--green)')}</svg>
+    <small style="color:var(--mut)">km/h over the lap · below: throttle (green) and brake (red) of the last lap · full data: Telemetry CSV</small></div>`;
+}
 function endSolo() {
   const W = STATE.W; STATE.resultsShown = true; STATE.paused = true;
   if (W.session.type === 'practice') { toMenu('race'); return; }
   const rows = qualiClassification(W), o = $('overlay'); o.className = 'overlay';
   o.innerHTML = `<div class="card wide"><div class="kicker">QUALIFYING · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
     <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
-    <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button><button data-a="menu">Menu</button></div></div>`;
+    <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'race') startSession('race', { grid: rows.map(r => r.entry.idx) });
     else if (t.dataset.a === 'again') startSession('quali');
+    else if (t.dataset.a === 'tele') teleDownload(W);
     else toMenu('home');
   };
 }
@@ -6624,11 +6688,12 @@ function showRaceResults() {
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonField(season.team || SETTINGS.team).map(f => ({ ...f, p: season.pts[f.key] || 0 })).sort((a, b) => b.p - a.p).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
-    <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button><button data-a="menu">Menu</button></div></div></div>`;
+    <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'again') startSession('race', Object.assign({}, W.cfg, { compiled: null }));
     else if (t.dataset.a === 'season') { STATE.season = false; toMenu('season'); }
+    else if (t.dataset.a === 'tele') teleDownload(W);
     else if (t.dataset.a === 'watch') { o.classList.add('hidden'); STATE.view = 'race'; $('hud').classList.remove('hidden'); W.autopilot = true; for (const p of W.players) p.autopilot = true; hudMsg(0, 'Cool-down lap · Esc for the results', 4); }
     else { if (W.net) netLeave(); toMenu(W.net ? 'mp' : 'home'); }
   };

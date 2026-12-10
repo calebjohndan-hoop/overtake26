@@ -229,13 +229,15 @@ function showPause() {
     <div class="sec"><label>Camera</label>${CAM_NAMES.map((n, i) => `<span class="chip ${R3.views[0].mode === i ? 'sel' : ''}" data-a="cam" data-i="${i}">${n}</span>`).join('')}</div>
     <div class="sec"><label>Broadcast</label><span class="chip ${SETTINGS.commentary !== false ? 'sel' : ''}" data-a="bc" data-k="commentary">Commentary</span><span class="chip ${SETTINGS.spotter === true ? 'sel' : ''}" data-a="bc" data-k="spotter">Voice spotter</span><span class="chip ${SETTINGS.radar !== false ? 'sel' : ''}" data-a="bc" data-k="radar">Proximity radar</span></div>
     </div></div>
-    <div class="btns"><button class="primary" data-a="resume">Resume</button>${W.rp && W.rp.count > 60 && W.players.length === 1 ? '<button data-a="replay">Instant replay</button>' : ''}${online ? '' : '<button data-a="restart">Restart</button>'}${end}<button data-a="menu">${online ? 'Leave race' : 'Quit to menu'}</button></div>
+    ${teleTraceHTML(W)}
+    <div class="btns"><button class="primary" data-a="resume">Resume</button>${teleBtn(W)}${W.rp && W.rp.count > 60 && W.players.length === 1 ? '<button data-a="replay">Instant replay</button>' : ''}${online ? '' : '<button data-a="restart">Restart</button>'}${end}<button data-a="menu">${online ? 'Leave race' : 'Quit to menu'}</button></div>
     <details><summary>Controls</summary>${controlsTable()}</details></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     const a = t.dataset.a;
     if (a === 'resume') togglePause();
     else if (a === 'replay') startReplay();
+    else if (a === 'tele') teleDownload(W);
     else if (a === 'as') { toggleAssist(t.dataset.k); showPause(); }
     else if (a === 'pit') { if (P.pitState === 1) { if (t.dataset.c) P.pitRequest = P.nextCompound = t.dataset.c; } else if (!P.pitState) P.pitRequest = t.dataset.c || null; showPause(); }
     else if (a === 'wing') { P.pitWing = t.dataset.v === 'auto' ? null : t.dataset.v === 'true'; showPause(); }
@@ -248,17 +250,40 @@ function showPause() {
     else if (a === 'menu') { if (online) netLeave(); toMenu(online ? 'mp' : 'home'); }
   };
 }
+// ---------------- Telemetry: CSV download and the last-lap vs best-lap speed trace in the pause menu ----------------
+const teleBtn = W => W.players.some(p => p.tele && p.tele.n > 20) ? '<button data-a="tele">Telemetry CSV</button>' : '';
+function teleDownload(W) {
+  const a = document.createElement('a'), stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  a.href = URL.createObjectURL(new Blob([teleCSV(W)], { type: 'text/csv' })); a.download = `overtake26_${W.T.id}_${W.session.type}_${stamp}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function teleTraceHTML(W) {
+  const P = W.players[0], R = P.tele; if (!R) return '';
+  const laps = Object.entries(R.laps).map(([k, v]) => ({ lap: +k, ...v })); if (!laps.length) return '';
+  const last = laps.reduce((a, b) => b.lap > a.lap ? b : a), best = laps.filter(l => l.valid).reduce((a, b) => !a || b.t < a.t ? b : a, null);
+  const Wd = 600, H = 120, L = W.T.L, vTop = 360;
+  const line = (lap, col) => { const d = teleLap(P, lap.lap); return `<polyline fill="none" stroke="${col}" stroke-width="1.4" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H - d.v[i] * H / vTop).toFixed(1)).join(' ')}"/>`; };
+  const pedal = (lap, col) => { const d = teleLap(P, lap.lap); return `<polyline fill="none" stroke="${col}" stroke-width="1" opacity=".8" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H + 20 - d.thr[i] * 16).toFixed(1)).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1" opacity=".8" points="${d.d.map((x, i) => (x / L * Wd).toFixed(1) + ',' + (H + 40 - d.brk[i] * 16).toFixed(1)).join(' ')}"/>`; };
+  const secs = W.T.sectors.map(f => `<line x1="${(f * Wd).toFixed(1)}" x2="${(f * Wd).toFixed(1)}" y1="0" y2="${H + 40}" stroke="var(--line)"/>`).join('');
+  const showBest = best && best.lap !== last.lap;
+  return `<div class="sec"><label>Speed trace · lap ${last.lap} ${fmtTime(last.t)}${last.valid ? '' : ' (deleted)'}${showBest ? ` <span style="color:var(--purple)">· best lap ${best.lap} ${fmtTime(best.t)}</span>` : ''}</label>
+    <svg viewBox="0 0 ${Wd} ${H + 42}" style="width:100%;height:auto;display:block;background:rgba(0,0,0,.25);border-radius:6px">${secs}
+    ${[100, 200, 300].map(v => `<text x="3" y="${(H - v * H / vTop - 2).toFixed(0)}" fill="var(--mut)" font-size="9">${v}</text><line x1="0" x2="${Wd}" y1="${(H - v * H / vTop).toFixed(1)}" y2="${(H - v * H / vTop).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 4"/>`).join('')}
+    ${showBest ? line(best, 'var(--purple)') : ''}${line(last, 'var(--acc)')}${pedal(last, 'var(--green)')}</svg>
+    <small style="color:var(--mut)">km/h over the lap · below: throttle (green) and brake (red) of the last lap · full data: Telemetry CSV</small></div>`;
+}
 function endSolo() {
   const W = STATE.W; STATE.resultsShown = true; STATE.paused = true;
   if (W.session.type === 'practice') { toMenu('race'); return; }
   const rows = qualiClassification(W), o = $('overlay'); o.className = 'overlay';
   o.innerHTML = `<div class="card wide"><div class="kicker">QUALIFYING · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
     <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
-    <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button><button data-a="menu">Menu</button></div></div>`;
+    <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'race') startSession('race', { grid: rows.map(r => r.entry.idx) });
     else if (t.dataset.a === 'again') startSession('quali');
+    else if (t.dataset.a === 'tele') teleDownload(W);
     else toMenu('home');
   };
 }
@@ -277,11 +302,12 @@ function showRaceResults() {
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonField(season.team || SETTINGS.team).map(f => ({ ...f, p: season.pts[f.key] || 0 })).sort((a, b) => b.p - a.p).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
-    <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button><button data-a="menu">Menu</button></div></div></div>`;
+    <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'again') startSession('race', Object.assign({}, W.cfg, { compiled: null }));
     else if (t.dataset.a === 'season') { STATE.season = false; toMenu('season'); }
+    else if (t.dataset.a === 'tele') teleDownload(W);
     else if (t.dataset.a === 'watch') { o.classList.add('hidden'); STATE.view = 'race'; $('hud').classList.remove('hidden'); W.autopilot = true; for (const p of W.players) p.autopilot = true; hudMsg(0, 'Cool-down lap · Esc for the results', 4); }
     else { if (W.net) netLeave(); toMenu(W.net ? 'mp' : 'home'); }
   };

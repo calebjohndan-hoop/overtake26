@@ -683,7 +683,7 @@ function updateTiming(W, car, prevS, dt) {
   if (tl >= 0 && car.cp === 2) {
     if (car.timing) {
       const lt = tl - car.lapStart; car.secTimes[2] = tl - car.secStart;
-      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid });
+      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
       if (car.lapValid && lt < car.bestLap) car.bestLap = lt;
       for (let k = 0; k < 3; k++) if (car.lapValid && car.secTimes[k] < car.bestSec[k]) car.bestSec[k] = car.secTimes[k];
       W.onLap && W.onLap(car, lt);
