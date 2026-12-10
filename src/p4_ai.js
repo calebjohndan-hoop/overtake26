@@ -77,6 +77,23 @@ function bestWing(T) {
   return t.indexOf(Math.min(...t)) - 1;
 }
 
+// Driving styles. Every driver has their own, the same every race (it comes from the name), each axis -1..1:
+//  brake   early and smooth .. late and hard: braking point up to 3 m either way, 1.8% more or less mid-corner grip
+//  line    wide and flowing .. tight to the apex: up to 0.8 m off the racing line through the corners
+//  attack  smooth, kind to the tyres .. aggressive: corner grip -0.6..+0.6%, tyre wear -15..+15%, mistakes x0.5..x1.5
+//  racer   patient .. bold: starts a pass from further back, commits to closer calls, defends earlier
+// On top of that the line and the braking points move a little every lap, so no two laps are the same.
+function driverStyle(name) {
+  let h = 2166136261; for (const ch of String(name)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296 * 2 - 1; };
+  r(); return { brake: r(), line: r(), attack: r(), racer: r() };
+}
+function styleName(st) {
+  const w = [[st.brake, 'late braker', 'smooth on the brakes'], [st.line, 'tight lines', 'wide, flowing lines'], [st.attack, 'aggressive', 'easy on the tyres'], [st.racer, 'bold racer', 'patient racer']]
+    .filter(([v]) => Math.abs(v) > 0.45).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).slice(0, 2).map(([v, hi, lo]) => v > 0 ? hi : lo);
+  return w.join(', ') || 'all-rounder';
+}
+
 class AICar extends CarBase {
   constructor(team, driver, idx) {
     super(team, driver, idx);
@@ -84,6 +101,7 @@ class AICar extends CarBase {
     this.passSide = 0; this.passTarget = null; this.passTimer = 0; this.launch = 1; this.react = 0; this.follow = false; this.followV = 0;
     this.wakeMu = 1; this.startD = 0; this.startS = 0; this.yieldT = 0; this.pitThr = 0.68; this.boxRel = 0; this.pitD0 = 0; this.late = 0;
     this.spin = 0; this.steerVis = 0; this.mistakeT = 0;
+    this.style = driverStyle(driver.name); this.late = 3 * this.style.brake; this.jitD = 0; this.lineOwn = 0;
   }
   muEff() {
     const c = COMPOUNDS[this.compound];
@@ -93,7 +111,9 @@ class AICar extends CarBase {
 
 function aiTraffic(car, W, dt) {
   const T = W.T, L = T.L, i = trackIdx(T, car.s);
-  let want = T.lineD[i];
+  if (car.style && car.styleLap !== car.lap) { car.styleLap = car.lap; car.jitD = (Math.random() - 0.5) * 0.7; car.late = 3 * car.style.brake + (Math.random() - 0.5) * 3; }   // this lap's line and braking points
+  car.lineOwn = car.style ? car.jitD + car.style.line * Math.sign(T.lk[i]) * Math.min(0.8, Math.abs(T.lk[i]) * 120) : 0;
+  let want = T.lineD[i] + car.lineOwn;
   if (W.session.type === 'race' && car.prog < 650) want = lerp(car.startD, want, smooth01(car.prog / 650));   // hold grid lane at the start
   let blocker = null, bGap = 1e9; const cands = []; car.follow = false; let yieldNow = false;
   if (car.tuckT > 0) car.tuckT -= dt;
@@ -114,14 +134,15 @@ function aiTraffic(car, W, dt) {
   if (W.sc) { car.passSide = 0; car.passTarget = null; }
   if (blocker) {
     const gap = bGap - 5.4, closing = car.v - blocker.v;
-    if (!car.passSide && !car.yellow && !W.sc && !blocker.isSC && gap < 28 && (closing > 0.3 || gap < 6)) {
+    const bold = car.style ? car.style.racer : 0;
+    if (!car.passSide && !car.yellow && !W.sc && !blocker.isSC && gap < 28 + 10 * bold && (closing > 0.3 - 0.15 * bold || gap < 6)) {
       const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, pref = T.lk[ap] > 0 ? 1 : -1;
       const roomL = T.wl[i] - 1.2 - (blocker.d + 2.4), roomR = (blocker.d - 2.4) + T.wr[i] - 1.2;
       let side = 0;
       if (pref > 0 && roomL > 0) side = 1; else if (pref < 0 && roomR > 0) side = -1;
       else if (roomL > roomR && roomL > 0) side = 1; else if (roomR > 0) side = -1;
       // only commit if we can get alongside before we reach it (lateral move ~3 m/s), otherwise follow and wait
-      if (side && Math.abs(blocker.d + side * 2.55 - car.d) / 3.0 > gap / Math.max(0.5, closing) + 0.3) side = 0;
+      if (side && Math.abs(blocker.d + side * 2.55 - car.d) / 3.0 > gap / Math.max(0.5, closing) + 0.3 + 0.15 * bold) side = 0;
       if (side) { car.passSide = side; car.passTarget = blocker; car.passTimer = 5 + Math.random() * 2; }
     }
     const safe = 2.5 + car.v * 0.16;
@@ -171,7 +192,7 @@ function aiTraffic(car, W, dt) {
     if (toApex > 70 && toApex < 320) for (const o of W.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const back = fwdDist(T, o.s, car.s);
-      if (back > 5 && back < 22 && o.v > car.v + 0.5 && o.prog <= car.prog + 1) { want = T.lk[ap] > 0 ? T.wl[i] - 1.6 : -(T.wr[i] - 1.6); car.defending = true; break; }
+      if (back > 5 && back < 22 + 8 * (car.style ? car.style.racer : 0) && o.v > car.v + 0.5 && o.prog <= car.prog + 1) { want = T.lk[ap] > 0 ? T.wl[i] - 1.6 : -(T.wr[i] - 1.6); car.defending = true; break; }
     }
   }
   if (car.wideT > 0) { car.wideT -= dt; want = T.lk[i] > 0 ? -(T.wr[i] - 1.3) : T.wl[i] - 1.3; }   // ran wide after a mistake
@@ -210,8 +231,8 @@ function aiStep(car, dt, W) {
     }
     return;
   }
-  const offLine = Math.abs(car.d - T.lineD[i]);
-  let mu = car.muEff() * (T.grip || 1) * (1 - 0.06 * Math.min(1, offLine / 3.5)) * (W.aiMul || 1);
+  const offLine = Math.abs(car.d - T.lineD[i] - (car.lineOwn || 0)), att = car.style ? car.style.attack : 0;   // the driver's own line is not 'off line'
+  let mu = car.muEff() * (T.grip || 1) * (1 - 0.06 * Math.min(1, offLine / 3.5)) * (W.aiMul || 1) * (1 + 0.006 * att - 0.018 * (car.style ? car.style.brake : 0));   // late brakers: less mid-corner grip (V-shaped corners)
   if (car.mistakeT > 0) { car.mistakeT -= dt; mu *= 0.93; }
   if (!car.puncture && car.avgWear() > 0.95 && Math.random() < dt * 0.02) puncture(W, car, Math.floor(Math.random() * 4));   // worn through
   if (car.puncture) mu *= 0.55;
@@ -221,7 +242,7 @@ function aiStep(car, dt, W) {
   // driver error: occasionally brakes late, locks up and runs wide (more often for lower-rated drivers)
   // A real F1 driver makes one or two of these in a race (a lock-up, a run wide), a top driver often none; a braking
   // zone only counts once the car has been off the brakes for a while, so brake modulation doesn't roll the dice again.
-  if (plan.brake && (car.offBrkT ?? 9) > 1.5 && W.session.type === 'race' && car.v > 35 && Math.random() < 0.0012 + (1 - car.skill) * 0.12) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.3) trackLimitOffence(W, car); }
+  if (plan.brake && (car.offBrkT ?? 9) > 1.5 && W.session.type === 'race' && car.v > 35 && Math.random() < (0.0012 + (1 - car.skill) * 0.12) * (1 + 0.5 * att)) { car.lateT = 0.18 + Math.random() * 0.2; car.mistakeT = 1.6; car.wideT = 1.4; car.lockup = 0.5; if (Math.random() < 0.3) trackLimitOffence(W, car); }
   car.offBrkT = plan.brake ? 0 : (car.offBrkT ?? 9) + dt;
   if (car.lateT > 0) { car.lateT -= dt; plan.brake = false; }
   if (car.lockup > 0) car.lockup -= dt;
@@ -293,7 +314,7 @@ function aiStep(car, dt, W) {
   if (Ph > 0 && canHarv) { car.soc = Math.min(REGS.esCapacityMJ * 1e6, car.soc + Ph * dt * 0.9); car.harvLap += Ph * dt; }
   car.fuel = Math.max(0, car.fuel - dt * (Pice * car.thr / (ETA_ICE * LHV) + 0.00025));
   const c = COMPOUNDS[car.compound], latU = Math.min(1, car.v * car.v * Math.abs(T.lk[i]) / (mu * (GRAV + DF / m)));
-  const dw = AI_WEAR_PER_M * c.wear * (c.wet ? 1 + 6 * Math.max(0, 0.3 - TRACK_WET) : 1) * (T.def.tyreSeverity ?? 1) * (W.wearScale || 1) * car.v * dt * (0.55 + 0.9 * latU + (plan.brake ? 0.4 : 0));
+  const dw = AI_WEAR_PER_M * c.wear * (car.style ? 1 + 0.15 * car.style.attack : 1) * (c.wet ? 1 + 6 * Math.max(0, 0.3 - TRACK_WET) : 1) * (T.def.tyreSeverity ?? 1) * (W.wearScale || 1) * car.v * dt * (0.55 + 0.9 * latU + (plan.brake ? 0.4 : 0));
   const Teq = c.opt - 4 + 14 * (latU - 0.35) * c.heat + (W.session.type === 'quali' ? 4 : 0) - (c.wet ? 6 * TRACK_WET : 32 * TRACK_WET) + (c.wet ? 40 * Math.max(0, 0.3 - TRACK_WET) : 0);
   for (let k = 0; k < 4; k++) { car.tyreW[k] = Math.min(1, car.tyreW[k] + dw * (k >= 2 ? 1.05 : 0.95)); car.tyreT[k] += (Teq - car.tyreT[k]) * dt / 22; }
   car.rpm = 9500 + 2800 * smooth01((car.v % 25) / 25) * car.thr; car.brkLight = car.brk > 0.5 ? 1 : 0;
