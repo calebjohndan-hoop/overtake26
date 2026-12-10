@@ -197,6 +197,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Spin recovery | Player car on AI-drive kicked into a full spin (yaw rate up to 6 rad/s) at high and low speed at Monza, Yas Marina and Monaco | Never travels backwards along the track (was up to 55 m before the fix); human drivers get a **WRONG WAY** warning |
 | Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
 | Yas Marina pit exit tunnel | The real cars' path from three stops mapped onto the game's track; one AI stop traced through it; time from Pit OUT to 300 m after the rejoin compared with the real cars' speed trace; the tunnel and both open cuts rendered in the browser | The pit lane is now on the right, as at the real circuit (it was on the left). Past Pit OUT the exit road dives, crosses under Turn 1 and comes up on the left, then merges where the real one does (0.145 of the lap, was 0.069). The car holds about 63 km/h in the tunnel as the real cars do; Pit OUT to 300 m past the rejoin takes 16.4 s (real 16.2 s); pit loss 22.5 s (real 21.7 s). No NaN, no cars in the ground |
+| Telemetry and driver code | A 20-line line-following controller drives practice laps at Monza through `window.ot26Driver`; the 20 Hz recording, lap table, lap trace and CSV are checked, then a flashback, a driver that throws and out-of-range output. Run it with `node src/tests/test_telemetry.js` | **13 / 13** pass: two laps of 89.3 s (AI-drive 86.1 s), 3.4% of the time off the track, 20.00 Hz, every CSV row complete |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
 | Engine sound | 34 s of the game's own audio output recorded at Monza with AI-drive: launch, all eight gears to 298 km/h, braking into the chicane. Pitch checked against the car's revs in every steady on-throttle moment, plus a scan for dropouts and clicks | Pitch matched the revs within 3% in 106 of 108 checks (median error 0.3%); no dropouts, no clicks, no clipping; 0.05 ms of main-thread time per frame |
 | Engine loudness | The same 10 s drive (full throttle, lift-off, part throttle) rendered through the game's real audio chain in the browser, previous version against this one | +7.5 dB louder on average (about twice as loud) at Medium volume; no clipped samples even on High; over half the sound's energy now sits below 600 Hz (it was about 5%) |
@@ -267,6 +268,22 @@ A second local player drives with the arrow keys or a second gamepad.
 - **Online:** open <https://calebjohndan-hoop.github.io/overtake26/>. Chrome or Edge is recommended, and a gamepad or wheel is optional.
 - **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and car model. If those downloads fail, the game falls back to procedural textures and its built-in car.
 - **From source:** the game's code is in [`src/`](src/): the ten modules (`p0_style.html` to `p9_menu.js`), the team and circuit data and the build script. `python src/assemble2.py index.html` rebuilds the single-file game. The headless tests are in [`src/tests/`](src/tests/) and run with Node, for example `node src/tests/test_stewards.js`.
+
+## Drive it with your own code
+
+Set `window.ot26Driver` in the browser console (or a bookmarklet) to a function, and it drives player 1's car instead of the keyboard or pad, 120 times a second. It gets the car's state in track coordinates and returns the pedals and steering. The pause menu's driver aids still apply. Set it back to `null` to take over again. A driver that throws is switched off.
+
+```js
+window.ot26Driver = o => {   // o.s, o.d (m left of the centre line), o.v (m/s), o.heading (rad, + = left), o.lineD, o.ahead[k] = { dist, curvature, lineD } every 10 m
+  const look = o.ahead[Math.min(19, Math.round(o.v * 0.025))];
+  const steer = 0.15 * (look.lineD - o.d) - 4 * o.heading + o.v * o.v * look.curvature / 32;
+  let vMax = 95;
+  for (const a of o.ahead) vMax = Math.min(vMax, Math.sqrt(2.6 * 9.81 / Math.max(Math.abs(a.curvature), 1e-4) + 40 * a.dist));
+  return o.v < vMax - 2 ? { thr: 1, brk: 0, steer } : o.v > vMax + 2 ? { thr: 0, brk: 1, steer } : { thr: 0.4, brk: 0, steer };
+};
+```
+
+This one laps Monza in about 89 s. With the Telemetry CSV it is a test bench for your own controllers (pure pursuit, MPC, a trained policy).
 
 ## Built with
 

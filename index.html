@@ -2750,7 +2750,8 @@ function stepLocalPlayer(W, P, h, input, racing) {
     formationPark(W, P, h);
   } else {
     const auto = W.autopilot && P === W.players[0] || P.autopilot;
-    const raw = auto ? autopilot(P, T, W) : input;
+    const ext = !auto && P === W.players[0] && typeof globalThis.ot26Driver === 'function' ? extDriver(W, P) : null;
+    const raw = auto ? autopilot(P, T, W) : ext || input;
     const A0 = (W.assistsFor && W.assistsFor(P)) || W.assists;
     const A = auto ? Object.assign({}, A0, { steer: true, tc: Math.max(1, A0.tc), abs: true, autoGear: true, autoAero: true }) : A0;
     const ctl = playerControls(P, raw, A, h);
@@ -2836,6 +2837,21 @@ function teleCSV(W) {
   return lines.join(NL);
 }
 
+// ---------------- Your own driver: set window.ot26Driver = obs => ({ thr, brk, steer }) to drive player 1's car ----------------
+// obs is in track coordinates: s along the lap, d to the left of the centre line, heading relative to the track (rad, + = left),
+// the track ahead every 10 m (curvature, + = left, and the racing line's offset). thr/brk 0..1, steer -1 (right) .. 1 (left).
+// The car's own aids (steering assist, traction control, ABS, auto gears) apply as set in the pause menu.
+function extDriver(W, P) {
+  const T = W.T, i = trackIdx(T, P.s), obs = {
+    t: W.time, lap: P.lap, s: P.s, d: P.d, v: P.v, vx: P.vx, vy: P.vy, yawRate: P.r, heading: _wrapA(P.psi - Math.atan2(T.ty[i], T.tx[i])),
+    widthLeft: T.wl[i], widthRight: T.wr[i], lineD: T.lineD[i], gear: P.gear, rpm: P.rpm, offTrack: P.offTrack, trackLength: T.L,
+    ahead: Array.from({ length: 20 }, (_, k) => { const j = trackIdx(T, P.s + (k + 1) * 10); return { dist: (k + 1) * 10, curvature: T.kappa[j], lineD: T.lineD[j] }; })
+  };
+  let r;
+  try { r = globalThis.ot26Driver(obs); } catch (e) { console.error('ot26Driver threw, control handed back:', e); globalThis.ot26Driver = null; return null; }
+  const f = (x, lo) => clamp(Number.isFinite(+x) ? +x : 0, lo, 1);   // untrusted output: numbers only, inside the input range
+  return { thr: f(r && r.thr, 0), brk: f(r && r.brk, 0), steer: f(r && r.steer, -1) };
+}
 
 function worldStep(W, h, inputs) {
   if (!Array.isArray(inputs)) inputs = [inputs];
