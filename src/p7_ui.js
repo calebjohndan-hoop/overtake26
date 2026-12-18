@@ -724,7 +724,7 @@ class PlayerHUD {
     const tot = S.type === 'race' ? W.cars.length : S.type === 'quali' ? W.entries.length : W.players.length;
     e.pn.textContent = P.pos ? P.pos : '--'; e.pt.textContent = '/' + tot;
     e.lap.textContent = S.type === 'race' ? clamp(P.lap + 1, 1, S.laps) : Math.max(0, P.lap); e.laps.textContent = S.type === 'race' ? '/' + S.laps : S.type === 'quali' ? '/' + S.maxLaps : '';
-    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : S.type === 'quali' ? 'QUALIFYING' : S.type === 'tt' ? 'TIME TRIAL' : 'PRACTICE';
+    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL';
     e.cur.textContent = P.pitState ? (P.pitState === 2 ? `STOP ${Math.max(0, P.pitTimer).toFixed(1)}` : 'PIT LANE') : S.type === 'race' && S.state === 'red' ? 'RED FLAG' : P.timing ? fmtTime(W.time - P.lapStart) : (S.type === 'race' && S.state !== 'race' ? ({ formation: 'FORMATION LAP', preform: 'GRID', red: 'RED FLAG' }[S.state] || 'GRID') : 'OUT LAP');
     e.valid.textContent = P.lapValid ? '' : 'INVALID'; e.cur.classList.toggle('inv', !P.lapValid);
     if (S.type === 'race' && P.penalty > 0) { e.pen.textContent = `+${P.penalty}s PEN`; e.pen.className = 'pen on'; }
@@ -975,7 +975,7 @@ function renderTower(W) {
     }).join('');
   } else {
     const rows = qualiBoard(W);
-    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? 'QUALIFYING' : S.type === 'tt' ? 'TIME TRIAL' : 'PRACTICE'}</span></div>` + rows.map((r, k) => {
+    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL'}</span></div>` + rows.map((r, k) => {
       const e = r.entry, g = !isFinite(r.time) ? 'NO TIME' : k === 0 ? fmtTime(r.time) : '+' + (r.time - rows[0].time).toFixed(3);
       return `<div class="r ${e.human ? 'me' : ''}"><span class="p">${k + 1}</span><i class="c" style="background:${e.team.c1}"></i><span class="code">${e.driver.code}</span><span class="g num">${g}</span><span></span></div>`;
     }).join('');

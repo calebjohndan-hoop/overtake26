@@ -191,7 +191,7 @@ function startSession(type, over, isNet) {
       STATE.mode = 'session'; INPUTS.forEach(I => { I.aeroLatch = false; I.thr = I.brk = I.steer = 0; });
       $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
       $('help').innerHTML = STATE.split ? '<b>P1</b> WASD · Space overtake · R ERS · C cam  ·  <b>P2</b> Arrows · Enter overtake · / ERS · , cam  ·  <b>Esc</b> pause' : '<b>W/S</b> throttle/brake · <b>A/D</b> steer · <b>Space</b> overtake · <b>R</b> ERS · <b>P</b> box · <b>C</b> camera · <b>F</b> flashback · <b>[ ]</b> brake bias · <b>F8</b> AI drive · <b>Esc</b> pause';
-      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING</b> · up to ${W.session.maxLaps} laps` : `<b>${type === 'tt' ? 'TIME TRIAL' : 'PRACTICE'}</b> · ${def.venue}`, '', 4);
+      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING</b> · up to ${W.session.maxLaps} laps` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
       if (W.T.def.layout === 'approximated layout') hudMsg(0, `${def.venue}: approximated layout`, 4);
       $('loading').textContent = 'Preparing shaders';
       await precompileScene();
