@@ -742,7 +742,7 @@ function gapBetween(a, b) {                        // time a is behind b (b ahea
 }
 function overtakeDetection(W, car) {
   car.otActive = false; car.otPool = 0;
-  if (W.session.type !== 'race' || car.lap + 1 < REGS.overtakeFromLap) { car.otArmed = false; return; }
+  if (W.session.type !== 'race' || car.lap + 1 < REGS.overtakeFromLap || W.sc || W.vsc || W.time < (W.otResumeT || 0)) { car.otArmed = false; return; }   // off under SC / VSC and for a lap after a Safety Car restart
   const ahead = W.order ? W.order[W.order.indexOf(car) - 1] : null;
   const g = W.role === 'guest' ? car.interval : ahead ? gapBetween(car, ahead) : NaN;
   const was = car.otArmed;

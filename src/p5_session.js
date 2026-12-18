@@ -355,6 +355,7 @@ function deploySC(W, why) {
   // it leaves the pit exit and is picked up by the leader
   W.sc = { s: (lead.s + 120) % W.T.L, v: 30, d: 0, t: 0, state: 'out', why, scCount: (W.scCount = (W.scCount || 0) + 1) };
   for (const P of W.players) { P.scAhead = null; P.scWarn = 0; }
+  for (const c of W.cars) c.otArmed = c.otActive = false;
   W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> ${why}`);
 }
 function scSpeed(W, i) { const v = W.profile ? W.profile.v[i] : Math.min(88, pmCornerSpeed(W.T.lk[i], TYRE.mu0 * AI_MU_CAL, 800, 4.95)); return Math.max(20, Math.min(v * 0.62, 62)); }
@@ -378,7 +379,7 @@ function stepSC(W, h) {
     if (toEntry < 8 || toEntry > T.L - 30) { C.state = 'gone'; C.goneAt = W.time; }
   }
   if (C.state === 'gone') {                                    // racing resumes when the leader crosses the line
-    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
+    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.otResumeT = W.time + W.T.L / 60; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
   }
   // players: no overtaking under the Safety Car. A pass must be handed back within ~6 s, otherwise 5 s penalty.
   // (A short grace period after deployment covers cars that were already alongside.)
@@ -424,6 +425,7 @@ function deployVSC(W, why) {
   if (W.vsc) { W.vsc.t = Math.max(W.vsc.t, 18); return; }
   W.vsc = { t: rand(26, 38), ending: false }; W.vscCount = (W.vscCount || 0) + 1;
   for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; P.vscDelta = 1.0; P.vscNeg = 0; }
+  for (const c of W.cars) c.otArmed = c.otActive = false;
   W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> ${why}`);
 }
 function stepVSC(W, h) {

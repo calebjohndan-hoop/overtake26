@@ -27,7 +27,7 @@ const REG_ASSUMPTIONS = [
   'Power split ~400 kW ICE + 350 kW MGU-K; no MGU-H. ICE power capped by fuel-energy flow, not rpm.',
   'MGU-K ceiling tapers with speed: 350 kW to 290 km/h, falling to 0 at 345 km/h. Overtake mode keeps 350 kW to 337.5 km/h, falling to 0 at 355 km/h (draft-rule shape; FIA tunes energy limits per event).',
   'Energy store: 4 MJ usable window; harvest limited to 8.5 MJ per lap (circuit-dependent in reality).',
-  'Overtake mode replaces DRS: armed when within 1.0 s of the car ahead at a detection point, usable until the next detection point; adds the extended power curve plus a 0.5 MJ energy pool. Disabled on lap 1.',
+  'Overtake mode replaces DRS: armed when within 1.0 s of the car ahead at a detection point, usable until the next detection point; adds the extended power curve plus a 0.5 MJ energy pool. Disabled on lap 1, under the Safety Car or VSC, and for a lap after a Safety Car restart.',
   'Active aero: Corner mode ClA 4.95 / CdA 0.92, Straight mode ClA 1.9 / CdA 0.78 (scaled by the wing level). Grip is set per circuit from its real 2026 pole, within ±7%, so a qualifying lap by the fastest AI car lands within about 1% of the real pole (1–2.3% at the few circuits where that limit is reached). Straight mode allowed for every car in designated zones, any lap; it closes on braking or steering.',
   'Car: 768 kg minimum with driver, 3.40 m wheelbase, 1.90 m width, narrower 18-inch tyres. Race fuel ~70 kg of sustainable fuel (no refuelling).',
   'Sporting: two different dry compounds required in races of 8+ laps; track-limit warnings x3 then 5 s penalties; 80 km/h pit limit.',
