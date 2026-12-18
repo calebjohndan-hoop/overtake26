@@ -3041,7 +3041,7 @@ function aiFormationStep(car, dt, W) {
   let vCap = Math.min(plan.vHere * 0.72, 50), passBy = null;
   for (const o of W.cars) {                                       // keep station on the car ahead (no overtaking)
     if (o === car || o.retired || o.pitState) continue;
-    const gap = fwdDist(T, car.s, o.s); if (gap > 90 || Math.abs(o.d - car.d) > 3.4) continue;   // 3.4 m: a weaving car still sees the one it is closing on
+    const gap = fwdDist(T, car.s, o.s); if (gap > 90 || Math.abs(o.d - car.d) > 3.4 && (F.dist < 60 || approach)) continue;   // the other grid column only matters leaving or parking: on the lap, weaving cars swing back into line
     const oParked = o.ai ? o.form && o.form.parked : o.formParked;
     if (approach && oParked && gap > toSlot) continue;            // a car already in a slot beyond ours is not in the way
     // a car that started behind us, or one that is crawling / stalled, may be passed to get back into grid order
