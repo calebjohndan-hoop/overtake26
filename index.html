@@ -2677,7 +2677,7 @@ function deploySC(W, why) {
   W.sc = { s: (lead.s + 120) % W.T.L, v: 30, d: 0, t: 0, state: 'out', why, scCount: (W.scCount = (W.scCount || 0) + 1) };
   for (const P of W.players) { P.scAhead = null; P.scWarn = 0; }
   for (const c of W.cars) c.otArmed = c.otActive = false;
-  W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> ${why}`);
+  W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> · ${why}`);
 }
 function scSpeed(W, i) { const v = W.profile ? W.profile.v[i] : Math.min(88, pmCornerSpeed(W.T.lk[i], TYRE.mu0 * AI_MU_CAL, 800, 4.95)); return Math.max(20, Math.min(v * 0.62, 62)); }
 // The queue has closed up: every running car within 80 m of the one in front of it (at most ~3 SC laps, for a straggler).
@@ -2747,7 +2747,7 @@ function deployVSC(W, why) {
   W.vsc = { t: rand(26, 38), ending: false }; W.vscCount = (W.vscCount || 0) + 1;
   for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; P.vscDelta = 1.0; P.vscNeg = 0; }
   for (const c of W.cars) c.otArmed = c.otActive = false;
-  W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> ${why}`);
+  W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> · ${why}`);
 }
 function stepVSC(W, h) {
   if (!W.vsc) return;
@@ -6056,9 +6056,9 @@ function commOnMsg(W, c, raw) {
   const t = String(raw).replace(/<[^>]+>/g, ''), S = W.session;
   const lead = () => W.cars.find(x => x.pos === 1);
   if (/^LIGHTS OUT/.test(t)) commSay(_pick(['Lights out, and away we go!', 'And it\'s lights out — the race is on!', 'Five lights… and they\'re away!']), 3);
-  else if (/SAFETY CAR DEPLOYED/.test(t)) commSay(`The Safety Car is out${t.replace('SAFETY CAR DEPLOYED', '').trim() ? ' — ' + t.replace('SAFETY CAR DEPLOYED', '').trim() : ''}. The field will bunch up behind it.`, 3);
+  else if (/SAFETY CAR DEPLOYED/.test(t)) commSay(`The Safety Car is out${t.replace(/SAFETY CAR DEPLOYED[\s·]*/, '').trim() ? ' — ' + t.replace(/SAFETY CAR DEPLOYED[\s·]*/, '').trim() : ''}. The field will bunch up behind it.`, 3);
   else if (/SAFETY CAR IN THIS LAP/.test(t)) commSay('The Safety Car will come in at the end of this lap. Get ready for the restart!', 2);
-  else if (/VIRTUAL SAFETY CAR/.test(t)) commSay(`Virtual Safety Car${t.replace('VIRTUAL SAFETY CAR', '').trim() ? ' — ' + t.replace('VIRTUAL SAFETY CAR', '').trim() : ''}. Everyone has to slow to the delta.`, 3);
+  else if (/VIRTUAL SAFETY CAR/.test(t)) commSay(`Virtual Safety Car${t.replace(/VIRTUAL SAFETY CAR[\s·]*/, '').trim() ? ' — ' + t.replace(/VIRTUAL SAFETY CAR[\s·]*/, '').trim() : ''}. Everyone has to slow to the delta.`, 3);
   else if (/^GREEN FLAG/.test(t)) commSay(_pick(['Green flag — we are racing again!', 'And we\'re back to racing!']), 3);
   else if (/slowing on track/.test(t)) { const m = t.match(/^(\w+) is slowing on track — (.*)$/); commSay(m ? `Oh no — ${_cname(W.cars.find(x => x.driver.code === m[1]))} is slowing on track. That looks like ${m[2]}.` : t, 3); }
   else if (/stops —/.test(t)) { const m = t.match(/^(\w+) stops — (.*)$/); if (m) commSay(`${_cname(W.cars.find(x => x.driver.code === m[1]))} pulls off and stops. Race over for them.`, 2); }

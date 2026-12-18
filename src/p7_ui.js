@@ -806,9 +806,9 @@ function commOnMsg(W, c, raw) {
   const t = String(raw).replace(/<[^>]+>/g, ''), S = W.session;
   const lead = () => W.cars.find(x => x.pos === 1);
   if (/^LIGHTS OUT/.test(t)) commSay(_pick(['Lights out, and away we go!', 'And it\'s lights out — the race is on!', 'Five lights… and they\'re away!']), 3);
-  else if (/SAFETY CAR DEPLOYED/.test(t)) commSay(`The Safety Car is out${t.replace('SAFETY CAR DEPLOYED', '').trim() ? ' — ' + t.replace('SAFETY CAR DEPLOYED', '').trim() : ''}. The field will bunch up behind it.`, 3);
+  else if (/SAFETY CAR DEPLOYED/.test(t)) commSay(`The Safety Car is out${t.replace(/SAFETY CAR DEPLOYED[\s·]*/, '').trim() ? ' — ' + t.replace(/SAFETY CAR DEPLOYED[\s·]*/, '').trim() : ''}. The field will bunch up behind it.`, 3);
   else if (/SAFETY CAR IN THIS LAP/.test(t)) commSay('The Safety Car will come in at the end of this lap. Get ready for the restart!', 2);
-  else if (/VIRTUAL SAFETY CAR/.test(t)) commSay(`Virtual Safety Car${t.replace('VIRTUAL SAFETY CAR', '').trim() ? ' — ' + t.replace('VIRTUAL SAFETY CAR', '').trim() : ''}. Everyone has to slow to the delta.`, 3);
+  else if (/VIRTUAL SAFETY CAR/.test(t)) commSay(`Virtual Safety Car${t.replace(/VIRTUAL SAFETY CAR[\s·]*/, '').trim() ? ' — ' + t.replace(/VIRTUAL SAFETY CAR[\s·]*/, '').trim() : ''}. Everyone has to slow to the delta.`, 3);
   else if (/^GREEN FLAG/.test(t)) commSay(_pick(['Green flag — we are racing again!', 'And we\'re back to racing!']), 3);
   else if (/slowing on track/.test(t)) { const m = t.match(/^(\w+) is slowing on track — (.*)$/); commSay(m ? `Oh no — ${_cname(W.cars.find(x => x.driver.code === m[1]))} is slowing on track. That looks like ${m[2]}.` : t, 3); }
   else if (/stops —/.test(t)) { const m = t.match(/^(\w+) stops — (.*)$/); if (m) commSay(`${_cname(W.cars.find(x => x.driver.code === m[1]))} pulls off and stops. Race over for them.`, 2); }

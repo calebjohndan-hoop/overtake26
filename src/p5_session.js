@@ -356,7 +356,7 @@ function deploySC(W, why) {
   W.sc = { s: (lead.s + 120) % W.T.L, v: 30, d: 0, t: 0, state: 'out', why, scCount: (W.scCount = (W.scCount || 0) + 1) };
   for (const P of W.players) { P.scAhead = null; P.scWarn = 0; }
   for (const c of W.cars) c.otArmed = c.otActive = false;
-  W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> ${why}`);
+  W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> · ${why}`);
 }
 function scSpeed(W, i) { const v = W.profile ? W.profile.v[i] : Math.min(88, pmCornerSpeed(W.T.lk[i], TYRE.mu0 * AI_MU_CAL, 800, 4.95)); return Math.max(20, Math.min(v * 0.62, 62)); }
 // The queue has closed up: every running car within 80 m of the one in front of it (at most ~3 SC laps, for a straggler).
@@ -426,7 +426,7 @@ function deployVSC(W, why) {
   W.vsc = { t: rand(26, 38), ending: false }; W.vscCount = (W.vscCount || 0) + 1;
   for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; P.vscDelta = 1.0; P.vscNeg = 0; }
   for (const c of W.cars) c.otArmed = c.otActive = false;
-  W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> ${why}`);
+  W.onMessage && W.onMessage(null, `<b>VIRTUAL SAFETY CAR</b> · ${why}`);
 }
 function stepVSC(W, h) {
   if (!W.vsc) return;
