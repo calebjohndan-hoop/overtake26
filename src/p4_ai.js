@@ -625,7 +625,7 @@ function suspensionHit(W, car, wheel, broken) {
     else { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} — suspension damage`); }
     return;
   }
-  if (broken && W.session.type === 'race') { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, `SUSPENSION BROKEN — ${WHEEL_NAME[wheel]} · car retired`); deployVSC(W, 'Car stopped on track'); return; }
+  if (broken && W.session.type === 'race') { car.retired = true; car.retiring = car.d > 0 ? 1 : -1; W.onMessage && W.onMessage(car, `SUSPENSION BROKEN — ${WHEEL_NAME[wheel]} · car retired`); deployVSC(W, 'Car stopped on track'); return; }
   car.suspPull = (wheel % 2 === 0 ? 1 : -1) * 0.012;           // bent track rod: the car pulls toward the damaged corner
   W.onMessage && W.onMessage(car, `SUSPENSION DAMAGE — ${WHEEL_NAME[wheel]} · the car is pulling ${wheel % 2 === 0 ? 'left' : 'right'}`);
 }

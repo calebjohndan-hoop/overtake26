@@ -402,6 +402,7 @@ function autopilot(car, T, world) {
     if (lo <= hi && dPred < lo - 0.1) { dT = Math.max(dT, lo + (lo - dPred)); liftK = Math.min(liftK, 0.8); }
     if (Math.abs(dT - dFree) > 0.4) liftK = Math.min(liftK, Math.abs(dT - dFree) > 1.5 ? 0.9 : 0.95);   // held off our line by a car: lift so we can hold the tighter line
   }
+  if (car.retiring) dT = car.retiring > 0 ? T.wl[ai] + 1.5 : -(T.wr[ai] + 1.5);   // retired at speed: off the racing line, past the white line
   const tx = _ap.x + _ap.nx * dT, ty = _ap.y + _ap.ny * dT;
   const dx = tx - car.x, dy = ty - car.y, c = Math.cos(car.psi), s = Math.sin(car.psi);
   const lx = dx * c + dy * s, ly = -dx * s + dy * c, ld2 = Math.max(1, lx * lx + ly * ly);

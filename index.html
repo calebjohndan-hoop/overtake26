@@ -1379,20 +1379,19 @@ function autopilot(car, T, world) {
   let follow = Infinity, liftK = 1;                              // liftK: fraction of the planned corner speed (never compounds)
   if (world && world.cars && world.cars.length > 1) {
     let blk = null, bg = 1e9; const cands = [];
-    const i = trackIdx(T, car.s), line = T.lineD[i];
-    // no side-by-side moves into a corner: within braking distance of the next apex, fall back onto the line
-    const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((ap - i + T.N) % T.N) * T.ds;
-    const cornerNear = toApex < 90 + car.v * car.v / 40 || Math.abs(T.lk[i]) > 1 / 300;
     for (const o of world.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const ds = fwdDist(T, car.s, o.s);
       const tReach = car.v - o.v > 0.5 ? Math.min(2, ds / (car.v - o.v)) : 0, ddPred = o.d - car.d + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
-      // anything within 3 m sideways (now or by the time we reach it) is "ahead": follow it, don't squeeze past;
-      // going into a corner, anything within 4.5 m: half alongside at the turn-in the lines meet at the apex
+      // anything within 3 m sideways (now or by the time we reach it) is "ahead": follow it, don't squeeze past
       const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(o.d - car.d) && Math.abs(o.d - car.d) < 9;   // lines cross before we get there
-      if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc || (cornerNear && ds < 40 && Math.abs(o.d - car.d) < 4.5))) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
+      if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc)) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
     }
     if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150) { cands.push([world.scCar, ds]); if (ds < bg) { blk = world.scCar; bg = ds; } } }
+    const i = trackIdx(T, car.s), line = T.lineD[i];
+    // no side-by-side moves into a corner: within braking distance of the next apex, fall back onto the line
+    const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((ap - i + T.N) % T.N) * T.ds;
+    const cornerNear = toApex < 90 + car.v * car.v / 40 || Math.abs(T.lk[i]) > 1 / 300;
     if (blk && !cornerNear && !world.sc) {
       const roomL = T.wl[i] - 1.2 - (blk.d + 3.3), roomR = (blk.d - 3.3) + T.wr[i] - 1.2;
       if (!car.apSide || car.apSideT <= 0) { car.apSide = roomL > roomR ? 1 : -1; car.apSideT = 4; }
@@ -1461,6 +1460,7 @@ function autopilot(car, T, world) {
     if (lo <= hi && dPred < lo - 0.1) { dT = Math.max(dT, lo + (lo - dPred)); liftK = Math.min(liftK, 0.8); }
     if (Math.abs(dT - dFree) > 0.4) liftK = Math.min(liftK, Math.abs(dT - dFree) > 1.5 ? 0.9 : 0.95);   // held off our line by a car: lift so we can hold the tighter line
   }
+  if (car.retiring) dT = car.retiring > 0 ? T.wl[ai] + 1.5 : -(T.wr[ai] + 1.5);   // retired at speed: off the racing line, past the white line
   const tx = _ap.x + _ap.nx * dT, ty = _ap.y + _ap.ny * dT;
   const dx = tx - car.x, dy = ty - car.y, c = Math.cos(car.psi), s = Math.sin(car.psi);
   const lx = dx * c + dy * s, ly = -dx * s + dy * c, ld2 = Math.max(1, lx * lx + ly * ly);
@@ -2135,7 +2135,7 @@ function suspensionHit(W, car, wheel, broken) {
     else { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} — suspension damage`); }
     return;
   }
-  if (broken && W.session.type === 'race') { car.retired = true; car.vx = car.vy = car.r = 0; W.onMessage && W.onMessage(car, `SUSPENSION BROKEN — ${WHEEL_NAME[wheel]} · car retired`); deployVSC(W, 'Car stopped on track'); return; }
+  if (broken && W.session.type === 'race') { car.retired = true; car.retiring = car.d > 0 ? 1 : -1; W.onMessage && W.onMessage(car, `SUSPENSION BROKEN — ${WHEEL_NAME[wheel]} · car retired`); deployVSC(W, 'Car stopped on track'); return; }
   car.suspPull = (wheel % 2 === 0 ? 1 : -1) * 0.012;           // bent track rod: the car pulls toward the damaged corner
   W.onMessage && W.onMessage(car, `SUSPENSION DAMAGE — ${WHEEL_NAME[wheel]} · the car is pulling ${wheel % 2 === 0 ? 'left' : 'right'}`);
 }
@@ -2778,7 +2778,14 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.wrongT > 0.8 && W.time - (P.wrongMsgT ?? -9) > 3) { P.wrongMsgT = W.time; W.onMessage(P, 'WRONG WAY — turn the car around'); }
   }
   const T = W.T, prevS = P.s, SS = W.session, form = SS.state === 'formation', red = SS.state === 'red';
-  if (P.retired) return;
+  if (P.retired) {                                            // retired while moving (broken suspension): coast to a stop at the side of the track
+    if (P.retiring && P.vx > 0.5 && !P.pitState) {
+      const raw = autopilot(P, T, W); raw.thr = 0; raw.brk = P.vx > 25 ? 0.4 : 0.08;
+      const ctl = playerControls(P, raw, Object.assign({}, W.assists, { steer: true, abs: true, tc: 1, autoGear: true }), h);
+      for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); playerWalls(W, P); }
+    }
+    return;
+  }
   if (P.pitState) { pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
@@ -6698,7 +6705,7 @@ function showPause() {
     else if (a === 'bc') { const k = t.dataset.k; if (k === 'commentary') toggleCommentary(); else { SETTINGS[k] = k === 'spotter' ? SETTINGS.spotter !== true : SETTINGS.radar === false; saveSettings(); } showPause(); }
     else if (a === 'cam') { R3.views[0].mode = +t.dataset.i; R3.views[0].init = false; SETTINGS.cam = R3.views[0].mode; saveSettings(); showPause(); }
     else if (a === 'restart') startSession(S.type, Object.assign({}, W.cfg, { compiled: null, grid: S.type === 'race' && W.cfg.grid ? W.cfg.grid : undefined }));
-    else if (a === 'retire') { for (const p of W.players) if (!p.finished) p.retired = true; STATE.paused = false; STATE.overlay = false; o.classList.add('hidden'); }
+    else if (a === 'retire') { for (const p of W.players) if (!p.finished) { p.retired = true; p.retiring = p.d > 0 ? 1 : -1; } STATE.paused = false; STATE.overlay = false; o.classList.add('hidden'); }
     else if (a === 'endsess') { STATE.paused = false; endSolo(); }
     else if (a === 'menu') { if (online) netLeave(); toMenu(online ? 'mp' : 'home'); }
   };

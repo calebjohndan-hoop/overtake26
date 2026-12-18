@@ -465,7 +465,14 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.wrongT > 0.8 && W.time - (P.wrongMsgT ?? -9) > 3) { P.wrongMsgT = W.time; W.onMessage(P, 'WRONG WAY — turn the car around'); }
   }
   const T = W.T, prevS = P.s, SS = W.session, form = SS.state === 'formation', red = SS.state === 'red';
-  if (P.retired) return;
+  if (P.retired) {                                            // retired while moving (broken suspension): coast to a stop at the side of the track
+    if (P.retiring && P.vx > 0.5 && !P.pitState) {
+      const raw = autopilot(P, T, W); raw.thr = 0; raw.brk = P.vx > 25 ? 0.4 : 0.08;
+      const ctl = playerControls(P, raw, Object.assign({}, W.assists, { steer: true, abs: true, tc: 1, autoGear: true }), h);
+      for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); playerWalls(W, P); }
+    }
+    return;
+  }
   if (P.pitState) { pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;

@@ -254,7 +254,7 @@ function showPause() {
     else if (a === 'bc') { const k = t.dataset.k; if (k === 'commentary') toggleCommentary(); else { SETTINGS[k] = k === 'spotter' ? SETTINGS.spotter !== true : SETTINGS.radar === false; saveSettings(); } showPause(); }
     else if (a === 'cam') { R3.views[0].mode = +t.dataset.i; R3.views[0].init = false; SETTINGS.cam = R3.views[0].mode; saveSettings(); showPause(); }
     else if (a === 'restart') startSession(S.type, Object.assign({}, W.cfg, { compiled: null, grid: S.type === 'race' && W.cfg.grid ? W.cfg.grid : undefined }));
-    else if (a === 'retire') { for (const p of W.players) if (!p.finished) p.retired = true; STATE.paused = false; STATE.overlay = false; o.classList.add('hidden'); }
+    else if (a === 'retire') { for (const p of W.players) if (!p.finished) { p.retired = true; p.retiring = p.d > 0 ? 1 : -1; } STATE.paused = false; STATE.overlay = false; o.classList.add('hidden'); }
     else if (a === 'endsess') { STATE.paused = false; endSolo(); }
     else if (a === 'menu') { if (online) netLeave(); toMenu(online ? 'mp' : 'home'); }
   };
