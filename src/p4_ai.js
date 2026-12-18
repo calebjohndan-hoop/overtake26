@@ -524,7 +524,6 @@ function playerCarCollisions(W) {
         const sideP = Math.abs(nx * -ps + ny * pc), sideO = Math.abs(nx * -as + ny * ac);
         contactDamage(W, P, hitA, latP, sideP, sev, closing * 1.2);
         if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
-        if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
         // a hard hit to the side or the rear corner of an AI car spins it
         if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
           // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round. A square hit
@@ -536,6 +535,8 @@ function playerCarCollisions(W) {
             o.latV = (o.latV || 0) - (nx * _cc.nx + ny * _cc.ny) * Math.min(4, closing * 0.25);
           }
         }
+        // damage after the spin check: a hit hard enough to break the suspension still spins the car first (it then pulls off)
+        if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
       }
     }
   }
