@@ -22,6 +22,11 @@ function seasonField(team) {
   }
   return out;
 }
+// Drivers' standings: points, then countback (most wins, then most 2nd places, ...), as in F1.
+function seasonTable(s, team) {
+  const fin = k => ((s.fin || {})[k] || []).slice().sort((a, b) => a - b);
+  return seasonField(team).map(f => ({ ...f, p: s.pts[f.key] || 0, f: fin(f.key) })).sort((a, b) => b.p - a.p || (() => { for (let i = 0; i < Math.max(a.f.length, b.f.length); i++) if ((a.f[i] ?? 99) !== (b.f[i] ?? 99)) return (a.f[i] ?? 99) - (b.f[i] ?? 99); return 0; })());
+}
 function seasonApply(W, rows) {
   const s = seasonLoad(); if (!s || W.seasonDone) return null;
   W.seasonDone = true;
@@ -29,6 +34,7 @@ function seasonApply(W, rows) {
   for (const r of rows) {
     const key = r.car.local ? 'PLAYER' : r.car.driver.code, p = r.points || 0;
     s.pts[key] = (s.pts[key] || 0) + p; s.tpts[r.car.team.id] = (s.tpts[r.car.team.id] || 0) + p;
+    (s.fin || (s.fin = {}))[key] = [...(s.fin[key] || []), r.car.dsq || r.dnf ? 99 : r.pos];   // finishing positions, for the countback
     if (top.length < 3) top.push(r.car.local ? SETTINGS.name : r.car.driver.name);
   }
   const me = rows.find(r => r.car.local);
@@ -42,8 +48,8 @@ function seasonHTML() {
     <p class="note">Race all ${CALENDAR.length} rounds in calendar order: qualifying then the Grand Prix at each, with championship points (25-18-15-12-10-8-6-4-2-1) for drivers and constructors. Your progress is saved in this browser. Race length, difficulty, weather and aids come from the Race page.</p>
     <p class="note">You drive for <b>${teamById(SETTINGS.team).name}</b> (change it in the Garage before starting).</p>
     <button class="primary go" data-act="season-new">Start the season <span>›</span></button></div><div class="panel"></div></div>`;
-  const team = s.team || SETTINGS.team, field = seasonField(team), done = s.round >= CALENDAR.length;
-  const drivers = field.map(f => ({ ...f, p: s.pts[f.key] || 0 })).sort((a, b) => b.p - a.p);
+  const team = s.team || SETTINGS.team, done = s.round >= CALENDAR.length;
+  const drivers = seasonTable(s, team);
   const teams = TEAMS.map(t => ({ t, p: s.tpts[t.id] || 0 })).sort((a, b) => b.p - a.p);
   const next = CALENDAR[s.round], myPos = drivers.findIndex(d => d.me) + 1;
   return `<div class="two season"><div class="panel">
@@ -310,7 +316,7 @@ function showRaceResults() {
     ${W.players[0].dsq && !W.players[0].retired ? '<p class="warn">Disqualified: you did not use two different dry tyre compounds (the rule for a dry race).</p>' : ''}
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
-    ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonField(season.team || SETTINGS.team).map(f => ({ ...f, p: season.pts[f.key] || 0 })).sort((a, b) => b.p - a.p).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
+    ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonTable(season, season.team || SETTINGS.team).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
     <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
