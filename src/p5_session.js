@@ -832,10 +832,10 @@ function stepPassRules(W, h) {
       if (o.spinOut || o.failing || o.puncture || o.v < P.v * 0.55) continue;   // passing a stricken car is fair
       const off = W.time - (P.lastOffT ?? -99) < 1.2, why = off ? 'leaving the track and gaining an advantage' : P.flagState === 'yellow' ? 'overtaking under yellow flags' : null;
       if (!why) continue;
-      P.owed = { idx, t: W.time, why, code: o.driver.code };
-      W.onMessage && W.onMessage(P, `${off ? 'You gained a place off the track' : 'Overtake under YELLOW'} — give the place back to ${o.driver.code}`);
-      break;
+      if (P.owed && (W.cars.find(c => c.idx === P.owed.idx) || o).prog <= o.prog) continue;   // several places gained: give them all back (drop behind the last car passed)
+      P.owed = { idx, t: W.time, why, code: o.driver.code, off };
     }
+    if (P.owed && P.owed.t === W.time) W.onMessage && W.onMessage(P, `${P.owed.off ? 'You gained a place off the track' : 'Overtake under YELLOW'} — give the place back to ${P.owed.code}`);
     P.passWatch = near;
   }
 }
