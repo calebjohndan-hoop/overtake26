@@ -1918,6 +1918,7 @@ function doPitService(car, W) {
   car.pitTimer = pen + work; car.lastStopTime = work; car.stops++;
   car.pitPlan = { t0: W.time, pen, total: pen + work, work, wing, wingT, slow, slowT, oldCmp: car.compound };
   car.pitWing = null;
+  if (car.ai && !COMPOUNDS[car.nextCompound || 'M'].wet !== !bestTyreFor(TRACK_WET + (car.wxBias || 0))) car.nextCompound = aiNextCompound(car, W);   // the track went wet / dry since the call: fit what suits it now
   car.fitTyres(car.nextCompound || 'M'); car.wearAtLap = 0; car.puncture = false;
   if (W.session.type !== 'race' && car.fuel0) { car.fuel = Math.max(car.fuel, car.fuel0); car.lowFuelCall = false; }   // no refuelling in races; practice/quali runs refuel in the garage
   if (W.onMessage) W.onMessage(car, `${car.driver.code} pits — ${COMPOUNDS[car.compound].name}${wing ? ' + new front wing' : ''} (${work.toFixed(1)} s)`);
@@ -1933,7 +1934,7 @@ function aiChooseStart(car, W) {
 function aiTyreLife(W, c) { const T = W.T; return 0.7 / (AI_WEAR_PER_M * COMPOUNDS[c].wear * (T.def.tyreSeverity ?? 1) * (W.wearScale || 1) * T.L * 1.05); }   // laps to ~0.7 wear
 function aiNextCompound(car, W) {
   const rem = W.session.laps - car.lap, life = c => aiTyreLife(W, c);
-  const wt = bestTyreFor(TRACK_WET); if (wt) return wt;
+  const wt = bestTyreFor(TRACK_WET + (car.wxBias || 0)); if (wt) return wt;
   let pick = life('M') >= rem * 1.02 ? (life('S') >= rem * 1.1 && rem < 8 ? 'S' : 'M') : 'H';
   if (W.needTwo && car.used.size < 2 && car.used.has(pick)) pick = car.compound === 'H' ? 'M' : 'H';
   return pick;
