@@ -321,19 +321,20 @@ function autopilot(car, T, world) {
   let follow = Infinity, liftK = 1;                              // liftK: fraction of the planned corner speed (never compounds)
   if (world && world.cars && world.cars.length > 1) {
     let blk = null, bg = 1e9; const cands = [];
-    for (const o of world.cars) {
-      if (o === car || o.retired || o.pitState || o.hidden) continue;
-      const ds = fwdDist(T, car.s, o.s);
-      const tReach = car.v - o.v > 0.5 ? Math.min(2, ds / (car.v - o.v)) : 0, ddPred = o.d - car.d + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
-      // anything within 3 m sideways (now or by the time we reach it) is "ahead": follow it, don't squeeze past
-      const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(o.d - car.d) && Math.abs(o.d - car.d) < 9;   // lines cross before we get there
-      if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc)) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
-    }
-    if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150) { cands.push([world.scCar, ds]); if (ds < bg) { blk = world.scCar; bg = ds; } } }
     const i = trackIdx(T, car.s), line = T.lineD[i];
     // no side-by-side moves into a corner: within braking distance of the next apex, fall back onto the line
     const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, toApex = ((ap - i + T.N) % T.N) * T.ds;
     const cornerNear = toApex < 90 + car.v * car.v / 40 || Math.abs(T.lk[i]) > 1 / 300;
+    for (const o of world.cars) {
+      if (o === car || o.retired || o.pitState || o.hidden) continue;
+      const ds = fwdDist(T, car.s, o.s);
+      const tReach = car.v - o.v > 0.5 ? Math.min(2, ds / (car.v - o.v)) : 0, ddPred = o.d - car.d + ((o.dRate || 0) - (car.dRate || 0)) * tReach;
+      // anything within 3 m sideways (now or by the time we reach it) is "ahead": follow it, don't squeeze past;
+      // going into a corner, anything within 4.5 m: half alongside at the turn-in the lines meet at the apex
+      const crossing = tReach > 0 && Math.sign(ddPred) !== Math.sign(o.d - car.d) && Math.abs(o.d - car.d) < 9;   // lines cross before we get there
+      if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc || (cornerNear && ds < 40 && Math.abs(o.d - car.d) < 4.5))) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
+    }
+    if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150) { cands.push([world.scCar, ds]); if (ds < bg) { blk = world.scCar; bg = ds; } } }
     if (blk && !cornerNear && !world.sc) {
       const roomL = T.wl[i] - 1.2 - (blk.d + 3.3), roomR = (blk.d - 3.3) + T.wr[i] - 1.2;
       if (!car.apSide || car.apSideT <= 0) { car.apSide = roomL > roomR ? 1 : -1; car.apSideT = 4; }
@@ -347,8 +348,8 @@ function autopilot(car, T, world) {
       if (room > 0 && !mirror) car.apOffset = clamp(tgtD - line, -8, 8);
     } else if (cornerNear) car.apOffset = (car.apOffset || 0) * 0.985;
     for (const [b, bd] of cands) {                             // every car ahead in (or coming into) our lane limits our speed, not just the nearest
-      const gap = bd - 5.4; let f = Infinity;
-      if (gap < 6 + car.v * 0.25) f = b.v + (gap - 6) * 0.8;   // a proper gap: the car ahead can stop suddenly
+      const gap = bd - 5.4, want = 6 + (cornerNear ? car.v * 0.15 : 0); let f = Infinity;   // into a braking zone drop back: the AI ahead can out-brake us mid-turn
+      if (gap < want + car.v * 0.25) f = b.v + (gap - want) * 0.8;   // a proper gap: the car ahead can stop suddenly
       if (car.v > b.v) {                                     // keep a braking distance to the car ahead
         const dec = 0.75 * pmDecel(car.v, TYRE.mu0 * cmpMu(COMPOUNDS[car.compound]) * AI_MU_CAL * (T.grip || 1), car.mass, sp.ClA_c, sp.CdA_c);
         const aB = Math.max(dec, -(b.accEst || 0));                // the car ahead may already be braking harder than we would
