@@ -380,7 +380,7 @@ function autopilot(car, T, world) {
     if (toE < 340) dT = lerp(dT, T.pit.sign * ((T.pit.sign > 0 ? T.wl[ai] : T.wr[ai]) - 2.1), smooth01((340 - toE) / 220));
   }
   if (world && world.cars) {                                  // side by side: never steer into a car alongside; no room -> lift
-    let lo = -T.wr[ai] + 1.15, hi = T.wl[ai] - 1.15;
+    let lo = -T.wr[ai] + 1.15, hi = T.wl[ai] - 1.15; const lo0 = lo, hi0 = hi;   // the lifts below are for cars; the track edges alone are not a reason to lift
     for (const o of world.cars) {
       if (o === car || o.retired || o.pitState || o.hidden) continue;
       const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
@@ -399,9 +399,9 @@ function autopilot(car, T, world) {
     const dFree = dT;
     dT = lo <= hi ? clamp(dT, lo, hi) : clamp(car.d, -T.wr[ai] + 1.15, T.wl[ai] - 1.15);
     const dPred = car.d + (car.dRate || 0) * 0.8;                                               // where our sideways momentum takes us in ~0.8 s
-    if (lo <= hi && dPred > hi + 0.1) { dT = Math.min(dT, hi - (dPred - hi)); liftK = Math.min(liftK, 0.8); }
-    if (lo <= hi && dPred < lo - 0.1) { dT = Math.max(dT, lo + (lo - dPred)); liftK = Math.min(liftK, 0.8); }
-    if (Math.abs(dT - dFree) > 0.4) liftK = Math.min(liftK, Math.abs(dT - dFree) > 1.5 ? 0.9 : 0.95);   // held off our line by a car: lift so we can hold the tighter line
+    if (lo <= hi && hi < hi0 && dPred > hi + 0.1) { dT = Math.min(dT, hi - (dPred - hi)); liftK = Math.min(liftK, 0.8); }
+    if (lo <= hi && lo > lo0 && dPred < lo - 0.1) { dT = Math.max(dT, lo + (lo - dPred)); liftK = Math.min(liftK, 0.8); }
+    if ((hi < hi0 || lo > lo0) && Math.abs(dT - dFree) > 0.4) liftK = Math.min(liftK, Math.abs(dT - dFree) > 1.5 ? 0.9 : 0.95);   // held off our line by a car: lift so we can hold the tighter line
   }
   if (car.retiring) dT = car.retiring > 0 ? T.wl[ai] + 1.5 : -(T.wr[ai] + 1.5);   // retired at speed: off the racing line, past the white line
   const tx = _ap.x + _ap.nx * dT, ty = _ap.y + _ap.ny * dT;
