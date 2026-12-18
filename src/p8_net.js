@@ -62,6 +62,9 @@ class PeerTransport extends Emitter {
 // ---------------- lobby ----------------
 const NET = { lobby: null };
 const roomCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+// Everything a peer sends is untrusted and names end up in the page as HTML: keep plain text, a known team, nothing else.
+const netTxt = (v, n) => String(v ?? '').replace(/[<>&"'`]/g, '').slice(0, n);
+function netMe(me) { me = me || {}; return { name: netTxt(me.name, 20) || 'Player', code: netTxt(me.code, 3).replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'P', team: TEAMS.some(t => t.id === me.team) ? me.team : TEAMS[0].id }; }
 function lobbyMe() { return { name: (SETTINGS.mp.name || SETTINGS.name || 'Player').slice(0, 20), code: (SETTINGS.code || 'YOU').toUpperCase().slice(0, 3), team: SETTINGS.team }; }
 async function netHost(kind) {
   netLeave();
@@ -83,9 +86,9 @@ function hostMsg(from, m) {
       if (m.ver !== NET_VER) { L.t.send(from, { t: 'deny', why: 'Version mismatch — reload both games' }); return; }
       if (L.started) { L.t.send(from, { t: 'deny', why: 'Race already in progress' }); return; }
       if (L.players.length >= NET_MAX && !p) { L.t.send(from, { t: 'deny', why: 'Lobby is full' }); return; }
-      if (p) Object.assign(p, m.me); else L.players.push(Object.assign({ id: from, ready: false }, m.me));
-      L.chat.push({ sys: true, text: `${m.me.name} joined` }); lobbySync(); break;
-    case 'upd': if (p) { Object.assign(p, m.me); lobbySync(); } break;
+      { const me = netMe(m.me); if (p) Object.assign(p, me); else L.players.push(Object.assign({ id: from, ready: false }, me));
+      L.chat.push({ sys: true, text: `${me.name} joined` }); lobbySync(); break; }
+    case 'upd': if (p) { Object.assign(p, netMe(m.me), { ready: !!(m.me && m.me.ready) }); lobbySync(); } break;
     case 'chat': L.chat.push({ name: p ? p.name : '?', text: String(m.text).slice(0, 140) }); lobbySync(); break;
     case 'ping': L.t.send(from, { t: 'pong', c: m.c }); break;
     case 'st': if (STATE.W && STATE.W.net) STATE.W.net.onState(from, m); break;
@@ -108,13 +111,14 @@ async function netJoin(code, kind) {
 function guestMsg(m) {
   const L = NET.lobby; if (!L) return;
   switch (m.t) {
-    case 'lobby': L.players = m.players; L.cfg = m.cfg; L.chat = m.chat || []; lobbyChanged(); break;
-    case 'deny': L.status = 'Refused: ' + m.why; lobbyChanged(); break;
+    case 'lobby': L.players = (m.players || []).map(p => Object.assign(netMe(p), { id: netTxt(p.id, 64), host: !!p.host, ready: !!p.ready })); L.cfg = m.cfg;
+      L.chat = (m.chat || []).map(c => ({ sys: !!c.sys, name: netTxt(c.name, 20), text: c.sys ? netTxt(c.text, 140) : String(c.text ?? '').slice(0, 140) }));   // chat lines are escaped where shown lobbyChanged(); break;
+    case 'deny': L.status = 'Refused: ' + netTxt(m.why, 80); lobbyChanged(); break;
     case 'pong': L.ping = Math.round(performance.now() - m.c); if (STATE.W && STATE.W.net) STATE.W.net.ping = L.ping; break;
-    case 'start': netBeginRace(m.cfg); break;
+    case 'start': if (m.cfg) m.cfg.humans = (m.cfg.humans || []).map(h => Object.assign(netMe(h), { id: netTxt(h.id, 64) })); netBeginRace(m.cfg); break;
     case 'snap': if (STATE.W && STATE.W.net) STATE.W.net.onSnap(m); break;
-    case 'res': if (STATE.W) STATE.W.netResults = m.rows; break;
-    case 'msg': if (STATE.W) hudBanner(m.text, m.kind || '', 3); break;
+    case 'res': if (STATE.W) STATE.W.netResults = (m.rows || []).map(r => ({ idx: +r.idx, total: +r.total, est: !!r.est, pos: +r.pos, gap: +r.gap || 0, points: +r.points || 0, fastest: !!r.fastest, lapsDown: +r.lapsDown || 0, dnf: !!r.dnf })); break;
+    case 'msg': if (STATE.W) hudBanner(String(m.text ?? '').replace(/<(?!\/?b>)[^>]*>/g, ''), netTxt(m.kind, 12), 3); break;   // host banners: bold only
     case 'end': if (STATE.W && STATE.W.net) netHostGone('The host closed the session'); break;
   }
 }
