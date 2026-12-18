@@ -6516,7 +6516,7 @@ function seasonHTML() {
   return `<div class="two season"><div class="panel">
     <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + CALENDAR.length}</div>
     <h2>${done ? (myPos === 1 ? 'World Champion!' : 'Season complete') : next.event}</h2>
-    <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${(next.lengthM / 1000).toFixed(3)} km · you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts`}</p>
+    <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
     ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — qualifying <span>›</span></button>`}
     <div class="sec"><label>Constructors</label><div class="stand">${teams.map((x, k) => `<div class="sr ${x.t.id === team ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${x.t.c1}"></i><span class="n">${x.t.name}</span><b class="num">${x.p}</b></div>`).join('')}</div></div>
     <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
