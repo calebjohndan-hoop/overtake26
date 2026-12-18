@@ -358,6 +358,11 @@ function deploySC(W, why) {
   W.onMessage && W.onMessage(null, `<b>SAFETY CAR DEPLOYED</b> ${why}`);
 }
 function scSpeed(W, i) { const v = W.profile ? W.profile.v[i] : Math.min(88, pmCornerSpeed(W.T.lk[i], TYRE.mu0 * AI_MU_CAL, 800, 4.95)); return Math.max(20, Math.min(v * 0.62, 62)); }
+// The queue has closed up: every running car within 80 m of the one in front of it (at most ~3 SC laps, for a straggler).
+function scQueued(W) {
+  const T = W.T, C = W.sc, b = W.cars.filter(c => !c.retired && !c.pitState && !c.finished && !c.hidden).map(c => fwdDist(T, c.s, C.s)).sort((x, y) => x - y);
+  return b.every((d, k) => !k || d - b[k - 1] < 80);
+}
 function stepSC(W, h) {
   const C = W.sc; if (!C || W.role === 'guest') return;
   const T = W.T, i = trackIdx(T, C.s); C.t += h;
@@ -367,7 +372,7 @@ function stepSC(W, h) {
   if (C.state === 'out' && gapLead > 80 && gapLead < T.L / 2) vt *= 0.7;        // wait for the leader to catch up
   C.v += clamp(vt - C.v, -12 * h, 6 * h);
   C.s = (C.s + C.v * h) % T.L; C.d = T.lineD[i] * 0.3;
-  if (C.state === 'out' && C.t > 70 && gapLead < 60) { C.state = 'in'; W.onMessage && W.onMessage(null, '<b>SAFETY CAR IN THIS LAP</b>'); }
+  if (C.state === 'out' && C.t > 70 && gapLead < 60 && (scQueued(W) || C.t > 3 * T.L / 40)) { C.state = 'in'; W.onMessage && W.onMessage(null, '<b>SAFETY CAR IN THIS LAP</b>'); }
   if (C.state === 'in') {
     const toEntry = fwdDist(T, C.s, T.pit.sEntry);
     if (toEntry < 8 || toEntry > T.L - 30) { C.state = 'gone'; C.goneAt = W.time; }

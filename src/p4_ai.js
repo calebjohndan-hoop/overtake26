@@ -249,7 +249,10 @@ function aiStep(car, dt, W) {
   let vCap = plan.vHere * (car.yieldT ? 0.97 : 1);
   if (W.vsc || W.redFlag) { vCap = Math.min(vCap, vscSpeed(W, i) * (W.redFlag ? 0.8 : 1)); car.passSide = 0; }
   else if (car.yellow) vCap *= 0.97;
-  if (W.sc && W.sc.state !== 'gone') vCap = Math.min(vCap, plan.vHere * (car.follow ? 0.78 : 0.93));   // close up to the queue quickly, then hold station
+  if (W.sc && W.sc.state !== 'gone') {                          // in the queue: the Safety Car's pace (no accordion); nobody close ahead: close up at 93%
+    const inQ = fwdDist(T, car.s, W.sc.s) < 60 || W.cars.some(o => o !== car && !o.retired && !o.pitState && fwdDist(T, car.s, o.s) < 60);
+    vCap = Math.min(vCap, inQ ? scSpeed(W, i) * 1.1 : plan.vHere * 0.93);
+  }
   if (car.follow) vCap = Math.min(vCap, car.followV);
   if (car.puncture) vCap = Math.min(vCap, 44);                    // a flat tyre: limp back to the pits
   if (car.susp) vCap = Math.min(vCap, 58);

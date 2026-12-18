@@ -335,6 +335,7 @@ function autopilot(car, T, world) {
       if (ds < 90 && (Math.abs(o.d - (car.d + (car.apOffset || 0) * 0.5)) < 3.0 || Math.abs(o.d - car.d) < 2.6 || (ds < 70 && (Math.abs(ddPred) < 3.0 && Math.abs(o.d - car.d) < 5 || crossing)) || world.sc || (cornerNear && ds < 40 && Math.abs(o.d - car.d) < 4.5))) { cands.push([o, ds]); if (ds < bg) { blk = o; bg = ds; } }
     }
     if (world.scCar && !world.scCar.gone) { const ds = fwdDist(T, car.s, world.scCar.s); if (ds < 150) { cands.push([world.scCar, ds]); if (ds < bg) { blk = world.scCar; bg = ds; } } }
+    car.apGap = bg;                                            // nearest car (or Safety Car) ahead in our lane
     if (blk && !cornerNear && !world.sc) {
       const roomL = T.wl[i] - 1.2 - (blk.d + 3.3), roomR = (blk.d - 3.3) + T.wr[i] - 1.2;
       if (!car.apSide || car.apSideT <= 0) { car.apSide = roomL > roomR ? 1 : -1; car.apSideT = 4; }
@@ -429,7 +430,7 @@ function autopilot(car, T, world) {
   car.apNearT = Math.max(0, (car.apNearT || 0) - 1 / SIM_HZ);                    // clear air: use 98% of the grip; in traffic 95%
   const tgt = aiSpeedPlan(T, car.s, car.v, muEst * (car.apMargin || ((car.apNearT || 0) > 0 ? 0.95 : 0.98) - 0.16 * TRACK_WET) * (1 - offLine) * crest, sp, car.mass, -(12 + 0.22 * car.v), null, car.apLearn);
   let thr = 0, brk = 0;
-  const vHere = Math.min(tgt.vHere * liftK * (1 - 0.03 * (car.apBlue || 0)), follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? tgt.vHere * (follow < 1e8 ? 0.78 : 0.93) : 1e9);
+  const vHere = Math.min(tgt.vHere * liftK * (1 - 0.03 * (car.apBlue || 0)), follow, world && world.vsc ? vscSpeed(world, trackIdx(T, car.s)) : 1e9, world && world.sc && world.sc.state !== 'gone' ? (car.apGap < 60 ? scSpeed(world, trackIdx(T, car.s)) * 1.1 : tgt.vHere * 0.93) : 1e9);
   if (tgt.brake) brk = 1;
   else if (car.v > vHere + 0.5) { brk = clamp((car.v - vHere) * 0.25, 0, car.v - vHere > 4 ? 1 : 0.6); }   // well over the safe speed: full braking
   else thr = clamp((vHere - car.v) * 0.5 + 0.5 - Math.max(0, Math.abs(u) - 0.85) * 2, 0, 1);
