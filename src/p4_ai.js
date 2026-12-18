@@ -411,11 +411,13 @@ function doPitService(car, W) {
 // ---------------- strategy ----------------
 function aiChooseStart(car, W) {
   const wt = bestTyreFor(TRACK_WET); if (wt) return wt;
-  const r = Math.random(); return r < 0.5 ? 'M' : r < 0.8 ? 'S' : 'H';
+  const r = Math.random(); let c = r < 0.5 ? 'M' : r < 0.8 ? 'S' : 'H';
+  if (!W.needTwo) while (c !== 'H' && aiTyreLife(W, c) * 1.2 < W.session.laps) c = c === 'S' ? 'M' : 'H';   // no compulsory stop: start on a tyre that lasts the race (usable to ~0.86 wear)
+  return c;
 }
+function aiTyreLife(W, c) { const T = W.T; return 0.7 / (AI_WEAR_PER_M * COMPOUNDS[c].wear * (T.def.tyreSeverity ?? 1) * (W.wearScale || 1) * T.L * 1.05); }   // laps to ~0.7 wear
 function aiNextCompound(car, W) {
-  const T = W.T, rem = W.session.laps - car.lap, sev = T.def.tyreSeverity ?? 1, ws = W.wearScale || 1;
-  const life = c => 0.7 / (AI_WEAR_PER_M * COMPOUNDS[c].wear * sev * ws * T.L * 1.05);
+  const rem = W.session.laps - car.lap, life = c => aiTyreLife(W, c);
   const wt = bestTyreFor(TRACK_WET); if (wt) return wt;
   let pick = life('M') >= rem * 1.02 ? (life('S') >= rem * 1.1 && rem < 8 ? 'S' : 'M') : 'H';
   if (W.needTwo && car.used.size < 2 && car.used.has(pick)) pick = car.compound === 'H' ? 'M' : 'H';
