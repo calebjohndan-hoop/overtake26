@@ -427,19 +427,28 @@ function aiNextCompound(car, W) {
   if (W.needTwo && car.used.size < 2 && car.used.has(pick)) pick = car.compound === 'H' ? 'M' : 'H';
   return pick;
 }
+// Weather calls (each driver reads the crossover a little differently).
+function aiWeatherCall(car, W, rem) {
+  const bias = car.wxBias ?? (car.wxBias = rand(-0.05, 0.05)), wetNow = TRACK_WET + bias, want = bestTyreFor(wetNow), isWet = COMPOUNDS[car.compound].wet;
+  const box = c => { car.wantPit = true; car.nextCompound = c; return true; };
+  if (want && !isWet) return box(want);
+  if (want === 'W' && car.compound === 'I' && wetNow > 0.74) return box('W');
+  if (want === 'I' && car.compound === 'W' && wetNow < 0.55) return box('I');
+  if (!want && isWet && wetNow < 0.13) return box(rem > 14 ? 'M' : 'S');
+  return false;
+}
+// The weather call is also made before the pit entry (not only at the line, just after it), so a change in the conditions costs part of a lap, not a whole one.
+function aiWeatherHook(W, car) {
+  if (W.role === 'guest' || W.session.type !== 'race' || W.session.state !== 'race' || car.pitState || car.wantPit || car.retired || car.finished || W.flag || W.session.laps - car.lap <= 1) return;
+  if (car.ai) aiWeatherCall(car, W, W.session.laps - car.lap); else if (W.players && W.players.includes(car)) playerPitWall(W, car, true);
+}
 function aiPitDecision(car, W) {
   if (car.pitState || car.wantPit || W.session.type !== 'race' || W.flag) return;
   const rem = W.session.laps - car.lap;
   if (rem <= 1) return;
   if (car.wingD && Math.max(car.wingD[0], car.wingD[1]) >= 0.3 && !W.vsc) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // box for a new front wing
   if (W.sc && W.sc.state === 'out' && car.avgWear() > 0.28 && rem > 3) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); return; }   // a cheap stop under the Safety Car
-  {                                                       // weather calls (each driver reads the crossover a little differently)
-    const bias = car.wxBias ?? (car.wxBias = rand(-0.05, 0.05)), wetNow = TRACK_WET + bias, want = bestTyreFor(wetNow), isWet = COMPOUNDS[car.compound].wet;
-    if (want && !isWet) { car.wantPit = true; car.nextCompound = want; return; }
-    if (want === 'W' && car.compound === 'I' && wetNow > 0.74) { car.wantPit = true; car.nextCompound = 'W'; return; }
-    if (want === 'I' && car.compound === 'W' && wetNow < 0.55) { car.wantPit = true; car.nextCompound = 'I'; return; }
-    if (!want && isWet && wetNow < 0.13) { car.wantPit = true; car.nextCompound = rem > 14 ? 'M' : 'S'; return; }
-  }
+  if (aiWeatherCall(car, W, rem)) return;
   const wear = car.avgWear();
   // The two-compound rule: a lapped car takes the flag when the leader does, so count the laps the leader has left.
   // Teams plan the stop well before that: a window that depends on the starting tyre (softs come in earliest).
@@ -713,6 +722,7 @@ function updateTiming(W, car, prevS, dt) {
     if (tc >= 0 && car.cp === k) { if (car.timing) { car.secTimes[k] = tc - car.secStart; W.onSector && W.onSector(car, k, car.secTimes[k]); } car.secStart = tc; car.cp = k + 1; }
   }
   for (const f of T.detect) { const tc = at(f * L); if (tc >= 0) overtakeDetection(W, car); }
+  if (T.pit && at((T.pit.sEntry - 600 + L) % L) >= 0) aiWeatherHook(W, car);
   const tl = at(0.0001);
   if (tl >= 0 && car.cp === 2) {
     if (car.timing) {

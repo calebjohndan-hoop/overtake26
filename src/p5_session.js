@@ -230,16 +230,17 @@ function givePenalty(W, P, sec, why) {
 }
 // The pit wall for a player's car, called as it crosses the line. With the AI driving, the engineer runs the strategy
 // with the same calls as the AI teams; driving yourself, the radio reminds you of the two-compound rule in time.
-function playerPitWall(W, P) {
+function playerPitWall(W, P, wxOnly) {
   if (W.role === 'guest' || W.session.type !== 'race' || W.session.state !== 'race' || P.retired || P.finished || P.pitState || W.flag) return;
   const msg = t => W.onMessage && W.onMessage(P, t);
   if (W.autopilot && P === W.players[0] || P.autopilot) {
     if (P.pitRequest) return;
     if (P.pitThr == null) P.pitThr = 0.7;
-    P.wantPit = false; aiPitDecision(P, W);
+    P.wantPit = false; if (wxOnly) aiWeatherCall(P, W, W.session.laps - P.lap); else aiPitDecision(P, W);
     if (P.wantPit) { P.wantPit = false; P.pitRequest = P.nextCompound; msg(`BOX THIS LAP — ${COMPOUNDS[P.pitRequest].name.toUpperCase()}`); }
     return;
   }
+  if (wxOnly) return;
   if (!W.needTwo || P.used.size >= 2 || [...P.used].some(c => COMPOUNDS[c].wet)) return;
   const lead = W.cars.reduce((m, c) => c.retired ? m : Math.max(m, c.lap), 0), rem = Math.min(W.session.laps - P.lap, W.session.laps - lead);
   if (rem <= 10 && !P.twoSaid) { P.twoSaid = true; msg('You still have to run a second dry compound — box before the flag or you will be disqualified'); }
