@@ -522,6 +522,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
       const rel = T.pit.rel(trackIdx(T, P.s));
       if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.rampIn * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
         P.nextCompound = P.pitRequest; P.v = Math.max(5, P.vx); enterPit(P, W);
+        if ((W.autopilot && P === W.players[0] || P.autopilot) && !COMPOUNDS[P.nextCompound].wet !== !bestTyreFor(TRACK_WET + (P.wxBias || 0))) P.nextCompound = aiNextCompound(P, W);   // AI-driven: the track changed since the call
         P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); P.pitRequest = null; };
       }
     }
