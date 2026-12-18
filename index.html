@@ -6950,10 +6950,10 @@ function mpHTML(def) {
 }
 function lobbyChanged() { if (STATE.mode === 'menu' && MENU.page === 'mp') { const ch = document.activeElement && document.activeElement.id; const v = ch && $(ch) ? $(ch).value : null; renderMenu('mp'); if (ch && $(ch)) { $(ch).value = v; $(ch).focus(); } } }
 function menuInput(e) {
-  if (e.target.id === 'inName') { SETTINGS.name = e.target.value.trim() || 'Player'; SETTINGS.mp.name = SETTINGS.name; saveSettings(); }
-  if (e.target.id === 'inCode') { SETTINGS.code = (e.target.value.trim().toUpperCase().slice(0, 3)) || 'YOU'; saveSettings(); }
-  if (e.target.id === 'inP2') { SETTINGS.p2.name = e.target.value.trim() || 'Player 2'; SETTINGS.p2.code = SETTINGS.p2.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'P2'; saveSettings(); }
-  if (e.target.id === 'inJoin') MENU.joinCode = e.target.value.toUpperCase();
+  if (e.target.id === 'inName') { SETTINGS.name = netTxt(e.target.value.trim(), 20) || 'Player'; SETTINGS.mp.name = SETTINGS.name; saveSettings(); }
+  if (e.target.id === 'inCode') { SETTINGS.code = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3) || 'YOU'; saveSettings(); }
+  if (e.target.id === 'inP2') { SETTINGS.p2.name = netTxt(e.target.value.trim(), 20) || 'Player 2'; SETTINGS.p2.code = SETTINGS.p2.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'P2'; saveSettings(); }
+  if (e.target.id === 'inJoin') MENU.joinCode = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   if (e.target.id === 'inPeerHost') { SETTINGS.mp.peerHost = e.target.value.trim(); saveSettings(); }
   if (e.target.id === 'selTrack' && NET.lobby) { NET.lobby.cfg.track = e.target.value; SETTINGS.track = e.target.value; lobbySync(); }
 }
