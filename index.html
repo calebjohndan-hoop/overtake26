@@ -6804,13 +6804,16 @@ const MENU = { page: 'home', raceMode: 'weekend', mpTab: 'online', joinCode: '' 
 function menuShowCar(teamId) { const t = teamById(teamId || SETTINGS.team); showroomCars([{ team: t, driver: t.drivers[1], second: true, pos: [0, 0.08, 0], yaw: 0.6 }]); STATE.view = 'menu'; }
 function renderMenu(page) {
   MENU.page = page || MENU.page;
-  const team = teamById(SETTINGS.team), m = $('menu');
+  const team = teamById(SETTINGS.team), m = $('menu'), SCR = '.panel, .rounds, .stand, .garage .teams';
+  const keep = !page || page === MENU.prevPage ? [m.scrollTop, ...[...m.querySelectorAll(SCR)].map(e => e.scrollTop)] : null;   // re-rendering the same page (an option clicked): keep every list where it was
+  MENU.prevPage = MENU.page;
   const tabs = [['home', 'Home'], ['race', 'Race'], ['season', 'Season'], ['mp', 'Multiplayer'], ['garage', 'Garage'], ['settings', 'Settings'], ['rules', 'Rulebook']];
   m.innerHTML = `<header class="topbar"><div class="logo">OVERTAKE<b>26</b><small>GRAND PRIX SIMULATOR</small></div>
     <nav>${tabs.map(([k, n]) => `<a class="${MENU.page === k ? 'on' : ''}" data-page="${k}">${n}</a>`).join('')}</nav>
     <div class="profile"><i style="background:linear-gradient(135deg,${team.c1} 60%,${team.c2} 60%)"></i><div><b>${SETTINGS.name}</b><small>${team.name} · #${team.drivers[1].num}</small></div>${STATE.pads ? '<span class="pad">🎮 ' + STATE.pads + '</span>' : ''}</div></header>
     <section class="page">${pageHTML(MENU.page)}</section>`;
   m.onclick = menuClick; m.oninput = menuInput;
+  if (keep) { m.scrollTop = keep[0]; m.querySelectorAll(SCR).forEach((e, k) => { if (keep[k + 1]) e.scrollTop = keep[k + 1]; }); }
   if (MENU.page === 'race') drawPreview(CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]);
   if (MENU.page === 'mp' && NET.lobby) { const c = $('chatlog'); if (c) c.scrollTop = 1e6; }
 }
