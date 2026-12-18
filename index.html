@@ -6489,10 +6489,15 @@ function seasonField(team) {
   }
   return out;
 }
-// Drivers' standings: points, then countback (most wins, then most 2nd places, ...), as in F1.
+// Standings: points, then countback (most wins, then most 2nd places, ...), as in F1.
+const seasonCb = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 99) !== (b[i] ?? 99)) return (a[i] ?? 99) - (b[i] ?? 99); return 0; };
 function seasonTable(s, team) {
   const fin = k => ((s.fin || {})[k] || []).slice().sort((a, b) => a - b);
-  return seasonField(team).map(f => ({ ...f, p: s.pts[f.key] || 0, f: fin(f.key) })).sort((a, b) => b.p - a.p || (() => { for (let i = 0; i < Math.max(a.f.length, b.f.length); i++) if ((a.f[i] ?? 99) !== (b.f[i] ?? 99)) return (a.f[i] ?? 99) - (b.f[i] ?? 99); return 0; })());
+  return seasonField(team).map(f => ({ ...f, p: s.pts[f.key] || 0, f: fin(f.key) })).sort((a, b) => b.p - a.p || seasonCb(a.f, b.f));
+}
+function seasonTeams(s, team) {
+  const field = seasonField(team);
+  return TEAMS.map(t => ({ t, p: s.tpts[t.id] || 0, f: field.filter(d => d.team === t).flatMap(d => (s.fin || {})[d.key] || []).sort((a, b) => a - b) })).sort((a, b) => b.p - a.p || seasonCb(a.f, b.f));
 }
 function seasonApply(W, rows) {
   const s = seasonLoad(); if (!s || W.seasonDone) return null;
@@ -6517,7 +6522,7 @@ function seasonHTML() {
     <button class="primary go" data-act="season-new">Start the season <span>›</span></button></div><div class="panel"></div></div>`;
   const team = s.team || SETTINGS.team, done = s.round >= CALENDAR.length;
   const drivers = seasonTable(s, team);
-  const teams = TEAMS.map(t => ({ t, p: s.tpts[t.id] || 0 })).sort((a, b) => b.p - a.p);
+  const teams = seasonTeams(s, team);
   const next = CALENDAR[s.round], myPos = drivers.findIndex(d => d.me) + 1;
   return `<div class="two season"><div class="panel">
     <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + CALENDAR.length}</div>
