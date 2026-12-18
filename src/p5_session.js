@@ -636,7 +636,7 @@ function worldStep(W, h, inputs) {
     const prevS = c.s;
     if ((W.tick + c.idx) % 3 === 0) aiTraffic(c, W, h * 3);
     aiStep(c, h, W);
-    if (c.otArmed && c.passSide && T.aero[trackIdx(T, c.s)]) activateOvertake(c);
+    if (c.otArmed && T.aero[trackIdx(T, c.s)]) activateOvertake(c);   // within 1 s at detection: use it to close the gap, not only once already alongside
     if (c.wantPit && !c.pitState) { const f = fwdDist(T, prevS, T.pit.sEntry); if (f > 0 && f <= fwdDist(T, prevS, c.s) + 0.01) enterPit(c, W); }
     updateTiming(W, c, prevS, h);
     trackPose(c, T, h);
