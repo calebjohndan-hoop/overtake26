@@ -12,7 +12,7 @@ eval(['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5
   let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
   const corr = (x, y) => { const n = x.length, mx = x.reduce((a, b) => a + b) / n, my = y.reduce((a, b) => a + b) / n; let sxy = 0, sxx = 0, syy = 0; for (let k = 0; k < n; k++) { sxy += (x[k] - mx) * (y[k] - my); sxx += (x[k] - mx) ** 2; syy += (y[k] - my) ** 2; } return sxy / Math.sqrt(sxx * syy); };
   for (const id of ['monza', 'suzuka']) {
-    const T = compileTrack(cal.find(t => t.id === id)), team = TEAMS[0], rows = [];
+    const T = compileTrack(cal.find(t => t.id === id)), team = Object.assign({}, TEAMS[0], { power: 1, aero: 1, drag: 1 }), rows = [];   // one neutral car for all: only the style differs
     const apexes = Array.from(T.apex).filter(a => Math.abs(T.lk[a]) > 1 / 300), slow = apexes.reduce((a, b) => Math.abs(T.lk[b]) > Math.abs(T.lk[a]) ? b : a);
     for (const t of TEAMS) for (const drv of t.drivers) {
       const car = new AICar(team, drv, -1); car.skill = 0.99; car.fitTyres('M'); car.fuel = 30;

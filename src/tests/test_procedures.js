@@ -90,7 +90,7 @@ if (!ONLY || ONLY === 'bo') {
 // 5. Passing off the track: told to give the place back, else a 5 s penalty
 if (!ONLY || ONLY === 'pass') {
   const W = mk('barcelona', { laps: 8 }); run(W, 60); const P = W.player, T = W.T;
-  const A = W.cars.filter(c => c.ai && !c.pitState && c.prog > P.prog).sort((a, b) => a.prog - b.prog)[0];
+  const A = W.cars.filter(c => c.ai && !c.pitState && c.prog > P.prog && !W.cars.some(o => o !== c && o !== P && Math.abs(o.prog - c.prog) < 40)).sort((a, b) => a.prog - b.prog)[0];   // a car with no other within the 60 m jump
   P.placeAt(T, A.s - 30, A.d, A.v); run(W, 0.3);
   P.lastOffT = W.time; P.placeAt(T, A.s + 30, A.d, A.v + 1); run(W, 0.5);
   check(P.owed && P.owed.idx === A.idx, 'gaining a place off the track: told to give it back to ' + A.driver.code);
