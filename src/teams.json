@@ -1,8 +1,8 @@
 [
 {"id":"meridian","name":"Meridian Apex Racing","short":"MERIDIAN","c1":"#1d3fbf","c2":"#ffc21a","c3":"#ffffff","pattern":"sweep","finish":"gloss","power":1.000,"aero":1.000,"drag":1.000,
  "drivers":[{"name":"Mateo Varela","code":"VAR","num":7,"skill":0.998,"nat":"ARG"},{"name":"Jonas Ekholm","code":"EKH","num":21,"skill":0.988,"nat":"SWE"}]},
-{"id":"halcyon","name":"Halcyon Dynamics","short":"HALCYON","c1":"#0ea5a0","c2":"#f4f6f8","c3":"#14213d","pattern":"split","finish":"gloss","power":0.998,"aero":0.995,"drag":0.995,
- "drivers":[{"name":"Aiko Tanabe","code":"TAN","num":9,"skill":0.995,"nat":"JPN"},{"name":"Rafael Duarte","code":"DUA","num":15,"skill":0.990,"nat":"POR"}]},
+{"id":"halcyon","name":"Halcyon Dynamics","short":"HALCYON","c1":"#c9ced4","c2":"#00a19c","c3":"#14171a","pattern":"split","finish":"gloss","power":1.000,"aero":1.000,"drag":0.995,
+ "drivers":[{"name":"Aiko Tanabe","code":"TAN","num":9,"skill":0.998,"nat":"JPN"},{"name":"Rafael Duarte","code":"DUA","num":15,"skill":0.984,"nat":"POR"}]},
 {"id":"corvane","name":"Corvane Grand Prix","short":"CORVANE","c1":"#7a0f2e","c2":"#e8c37a","c3":"#ffffff","pattern":"arrow","finish":"gloss","power":1.000,"aero":0.990,"drag":1.000,
  "drivers":[{"name":"Luca Benedetti","code":"BEN","num":17,"skill":0.994,"nat":"ITA"},{"name":"Theo Marchand","code":"MAR","num":25,"skill":0.989,"nat":"FRA"}]},
 {"id":"solenne","name":"Solenne Automotive","short":"SOLENNE","c1":"#f2f2f0","c2":"#ff5a1f","c3":"#1a1a1a","pattern":"stripes","finish":"gloss","power":0.996,"aero":0.995,"drag":1.000,
