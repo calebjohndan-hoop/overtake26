@@ -136,10 +136,11 @@ function createWorld(cfg) {
     aiMul: AI_DIFF[cfg.difficulty ?? 1], damageMode: cfg.damage || 'on', vsc: null, wearScale: 1, needTwo: false, autopilot: false,
     onMessage: null, onLap: null, onSector: null, impact: 0, raceStart: 0, net: null, netResults: null,
   };
-  const fullLaps = cfg.trackDef.laps || 50;
+  W.sprint = cfg.type === 'race' && !!cfg.sprint;
+  const fullLaps = W.sprint ? sprintFullLaps(cfg.trackDef) : cfg.trackDef.laps || 50;
   if (cfg.type === 'race') {
     W.wearScale = cfg.wearMode === 'real' ? 1 : clamp(fullLaps / Math.max(1, cfg.laps), 1, 8);
-    W.needTwo = cfg.laps >= 8 && TRACK_WET === 0 && cfg.weather !== 'changing';   // the two-compound rule does not apply in a wet race
+    W.needTwo = !W.sprint && cfg.laps >= 8 && TRACK_WET === 0 && cfg.weather !== 'changing';   // the two-compound rule does not apply in a wet race, nor in a Sprint
   }
   if (cfg.weather === 'changing') W.wx = makeWeatherPlan(W, cfg);
   W.entries = buildEntries(cfg);
@@ -723,7 +724,7 @@ function raceClassification(W) {
   const out = r => r.car.dsq ? 2 : r.dnf ? 1 : 0;
   rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
   const lead = rows[0].total, leadLaps = rows[0].laps;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : (POINTS[k] || 0); });
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : ((W.sprint ? SPRINT_POINTS : POINTS)[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;

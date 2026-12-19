@@ -436,6 +436,8 @@ TYRE.B = Math.tan(Math.PI / (2 * TYRE.C));
 const SURF_MU = [1.0, 0.92, 0.55, 0.45, 0.95];          // asphalt, kerb, grass, gravel, run-off asphalt
 const SURF_DRAG = [0, 0, 0.22, 0.95, 0];                 // extra rolling drag in g
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1];             // the Sprint: top 8 score
+const sprintFullLaps = def => Math.ceil(100000 / (def.lengthM || 5000));   // the fewest laps that pass 100 km
 
 function tyreTempGrip(T, c) {
   const lo = c.opt - c.win, hi = c.opt + c.win;
@@ -2469,10 +2471,11 @@ function createWorld(cfg) {
     aiMul: AI_DIFF[cfg.difficulty ?? 1], damageMode: cfg.damage || 'on', vsc: null, wearScale: 1, needTwo: false, autopilot: false,
     onMessage: null, onLap: null, onSector: null, impact: 0, raceStart: 0, net: null, netResults: null,
   };
-  const fullLaps = cfg.trackDef.laps || 50;
+  W.sprint = cfg.type === 'race' && !!cfg.sprint;
+  const fullLaps = W.sprint ? sprintFullLaps(cfg.trackDef) : cfg.trackDef.laps || 50;
   if (cfg.type === 'race') {
     W.wearScale = cfg.wearMode === 'real' ? 1 : clamp(fullLaps / Math.max(1, cfg.laps), 1, 8);
-    W.needTwo = cfg.laps >= 8 && TRACK_WET === 0 && cfg.weather !== 'changing';   // the two-compound rule does not apply in a wet race
+    W.needTwo = !W.sprint && cfg.laps >= 8 && TRACK_WET === 0 && cfg.weather !== 'changing';   // the two-compound rule does not apply in a wet race, nor in a Sprint
   }
   if (cfg.weather === 'changing') W.wx = makeWeatherPlan(W, cfg);
   W.entries = buildEntries(cfg);
@@ -3056,7 +3059,7 @@ function raceClassification(W) {
   const out = r => r.car.dsq ? 2 : r.dnf ? 1 : 0;
   rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
   const lead = rows[0].total, leadLaps = rows[0].laps;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : (POINTS[k] || 0); });
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : ((W.sprint ? SPRINT_POINTS : POINTS)[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;
@@ -6713,7 +6716,7 @@ function startSession(type, over, isNet) {
       STATE.mode = 'session'; INPUTS.forEach(I => { I.aeroLatch = false; I.thr = I.brk = I.steer = 0; });
       $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
       $('help').innerHTML = STATE.split ? '<b>P1</b> WASD · Space overtake · R ERS · C cam  ·  <b>P2</b> Arrows · Enter overtake · / ERS · , cam  ·  <b>Esc</b> pause' : '<b>W/S</b> throttle/brake · <b>A/D</b> steer · <b>Space</b> overtake · <b>R</b> ERS · <b>P</b> box · <b>C</b> camera · <b>F</b> flashback · <b>[ ]</b> brake bias · <b>F8</b> AI drive · <b>Esc</b> pause';
-      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
+      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
       if (W.T.def.layout === 'approximated layout') hudMsg(0, `${def.venue}: approximated layout`, 4);
       $('loading').textContent = 'Preparing shaders';
       await precompileScene();
@@ -6825,7 +6828,7 @@ function showRaceResults() {
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
   const fmtR = r => r.car.dsq ? 'DSQ' : r.dnf ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : r.lapsDown ? `+${r.lapsDown} lap${r.lapsDown > 1 ? 's' : ''}` : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
-  o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
+  o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">${W.sprint ? 'SPRINT' : 'RACE'} RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
     <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>

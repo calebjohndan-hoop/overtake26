@@ -204,7 +204,7 @@ function startSession(type, over, isNet) {
       STATE.mode = 'session'; INPUTS.forEach(I => { I.aeroLatch = false; I.thr = I.brk = I.steer = 0; });
       $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
       $('help').innerHTML = STATE.split ? '<b>P1</b> WASD · Space overtake · R ERS · C cam  ·  <b>P2</b> Arrows · Enter overtake · / ERS · , cam  ·  <b>Esc</b> pause' : '<b>W/S</b> throttle/brake · <b>A/D</b> steer · <b>Space</b> overtake · <b>R</b> ERS · <b>P</b> box · <b>C</b> camera · <b>F</b> flashback · <b>[ ]</b> brake bias · <b>F8</b> AI drive · <b>Esc</b> pause';
-      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
+      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
       if (W.T.def.layout === 'approximated layout') hudMsg(0, `${def.venue}: approximated layout`, 4);
       $('loading').textContent = 'Preparing shaders';
       await precompileScene();
@@ -316,7 +316,7 @@ function showRaceResults() {
   showroomPodium(rows.slice(0, 3).map(r => ({ team: r.car.team, driver: r.car.driver })));
   const me = rows.find(r => r.car.local);
   const fmtR = r => r.car.dsq ? 'DSQ' : r.dnf ? 'DNF' : r.pos === 1 ? fmtTime(r.total) : r.lapsDown ? `+${r.lapsDown} lap${r.lapsDown > 1 ? 's' : ''}` : `+${r.gap.toFixed(3)}${r.est ? '*' : ''}`;
-  o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">RACE RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
+  o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">${W.sprint ? 'SPRINT' : 'RACE'} RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
     <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>

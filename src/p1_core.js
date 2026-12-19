@@ -71,6 +71,8 @@ TYRE.B = Math.tan(Math.PI / (2 * TYRE.C));
 const SURF_MU = [1.0, 0.92, 0.55, 0.45, 0.95];          // asphalt, kerb, grass, gravel, run-off asphalt
 const SURF_DRAG = [0, 0, 0.22, 0.95, 0];                 // extra rolling drag in g
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1];             // the Sprint: top 8 score
+const sprintFullLaps = def => Math.ceil(100000 / (def.lengthM || 5000));   // the fewest laps that pass 100 km
 
 function tyreTempGrip(T, c) {
   const lo = c.opt - c.win, hi = c.opt + c.win;
