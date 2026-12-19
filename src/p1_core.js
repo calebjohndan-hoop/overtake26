@@ -148,4 +148,5 @@ let _seed = 12345; const srand = () => ((_seed = (_seed * 16807) % 2147483647) /
 
 // Data loaded from the JSON blocks at start-up (see <script type="application/json"> in the page head)
 const TEAMS = [];
+const teamGap = t => 20 * (1 - t.power) + 12 * (1 - t.aero);   // % of lap time the car loses to a 1.0/1.0 car (fitted to simulated flying laps; drag barely matters)
 const CALENDAR = [];

@@ -109,8 +109,8 @@ function buildEntries(cfg) {
 }
 // Grid by car pace, with humans placed according to the host's choice.
 function makeGrid(cfg, entries) {
-  const pace = e => e.team.power + e.team.aero - e.team.drag + (e.human ? 0.985 : e.driver.skill);
-  const order = entries.slice().sort((a, b) => pace(b) - pace(a) + (Math.random() - 0.5) * 0.012);
+  const pace = e => -teamGap(e.team) - 37 * (1 - (e.human ? 0.985 : e.driver.skill));   // % behind, as the flying lap measures it (1 skill point ≈ 0.37%)
+  const order = entries.slice().sort((a, b) => pace(b) - pace(a) + (Math.random() - 0.5) * 0.44);
   const hum = order.filter(e => e.human), ai = order.filter(e => !e.human);
   const mode = cfg.humanGrid || (cfg.startPos ? 'fixed' : 'pace');
   if (mode === 'pace') return order.map(e => e.idx);
