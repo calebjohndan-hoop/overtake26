@@ -1730,7 +1730,8 @@ function aiTraffic(car, W, dt) {
     const ds = fwdDist(T, car.s, o.s), sd = ds < L / 2 ? ds : ds - L;
     const sbs = 2.75 + Math.min(0.7, Math.abs(T.kappa[i]) * 110) + (o.ai ? 0 : 0.5);         // side by side: more room in corners / next to a human
     const closeLat = Math.max(0, Math.sign(o.d - car.d) * ((car.dRate || 0) - (o.dRate || 0)));   // converging sideways: act early
-    if (Math.abs(sd) < 7.5 && Math.abs(car.d - o.d) < sbs + closeLat * 0.8) want = o.d + (car.d >= o.d ? 1 : -1) * sbs;
+    const od = o.ai ? o.d : o.d + clamp((o.dRate || 0) * 0.5, -2.5, 2.5);                    // a human: where they are steering to in half a second
+    if (Math.abs(sd) < (o.ai ? 7.5 : 9) && Math.abs(car.d - od) < sbs + closeLat * 0.8) want = od + (car.d >= o.d ? 1 : -1) * sbs;
   }
   // heading for the pit entry
   if (car.wantPit) { const toEntry = fwdDist(T, car.s, T.pit.sEntry); if (toEntry < 300) want = T.pit.sign * ((T.pit.sign > 0 ? T.wl[i] : T.wr[i]) - 1.6); }
@@ -1831,10 +1832,11 @@ function aiStep(car, dt, W) {
   for (const o of W.cars) {                       // ...and never move sideways into a car alongside; if one is coming across at us, give way
     if (o === car || o.retired || o.pitState || o.hidden) continue;
     const ds = fwdDist(T, car.s, o.s), sd = ds < T.L / 2 ? ds : ds - T.L, dd = o.d - car.d;
-    if (Math.abs(sd) > 6.0 || Math.abs(dd) > 2.9) continue;
+    const hu = !o.ai, win = hu ? 3.8 : 2.9;                                     // a human may swerve at us: see it coming a little earlier
+    if (Math.abs(sd) > (hu ? 7.0 : 6.0) || Math.abs(dd) > win) continue;
     const toward = Math.sign(dd) * car.latV, comes = -Math.sign(dd) * ((o.dRate || 0) - car.latV);
     if (toward > 0 && Math.abs(dd) < 2.6) car.latV = 0;
-    if (comes > 0.6 && Math.abs(dd) < 2.9) { const away = -Math.sign(dd), edge = away > 0 ? T.wl[i] - 1.05 - car.d : car.d + T.wr[i] - 1.05; if (edge > 0.2) car.latV = away * Math.min(maxLat, Math.max(Math.abs(car.latV), comes)); }
+    if (comes > 0.6 && Math.abs(dd) < win) { const away = -Math.sign(dd), edge = away > 0 ? T.wl[i] - 1.05 - car.d : car.d + T.wr[i] - 1.05; if (edge > 0.2) car.latV = away * Math.min(maxLat * (hu ? 1.6 : 1), Math.max(Math.abs(car.latV), comes)); if (hu && edge < 1.0 && sd > -3) { car.v = Math.max(0, car.v - 11 * dt); car.brk = 1; car.brkLight = 1; } }   // out of road: brake and drop in behind
   }
   car.d += car.latV * dt;
   const kc = T.kappa[i], fac = Math.hypot(1 - kc * car.d, car.latV / Math.max(car.v, 1));
