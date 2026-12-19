@@ -6493,8 +6493,9 @@ const pbKey = id => 'ot26.pb.' + id;
 const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 
 
-// ---------------- Season: all 24 rounds in order, championship points kept between visits ----------------
+// ---------------- Season: every championship round in order, championship points kept between visits ----------------
 const SEASON_KEY = 'ot26.season';
+const seasonRounds = () => CALENDAR.filter(t => t.round != null && !t.custom);   // championship rounds only: no imported circuits, no circuits off the 2026 calendar
 function seasonLoad() { try { const s = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null'); if (s && s.pts) return s; } catch (e) {} return null; }
 function seasonSave(s) { try { localStorage.setItem(SEASON_KEY, JSON.stringify(s)); } catch (e) {} }
 function seasonNew() { const s = { round: 0, pts: {}, tpts: {}, races: [], team: SETTINGS.team, started: Date.now() }; seasonSave(s); return s; }
@@ -6529,21 +6530,21 @@ function seasonApply(W, rows) {
   }
   const me = rows.find(r => r.car.local);
   s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : me.pos) : '-', pts: me ? me.points || 0 : 0 });
-  s.round = Math.min(CALENDAR.length, s.round + 1); seasonSave(s);
+  s.round = Math.min(seasonRounds().length, s.round + 1); seasonSave(s);
   return s;
 }
 function seasonHTML() {
   const s = seasonLoad();
   if (!s) return `<div class="two"><div class="panel"><div class="kicker">2026 WORLD CHAMPIONSHIP</div><h2>Season mode</h2>
-    <p class="note">Race all ${CALENDAR.length} rounds in calendar order: qualifying then the Grand Prix at each, with championship points (25-18-15-12-10-8-6-4-2-1) for drivers and constructors. Your progress is saved in this browser. Race length, difficulty, weather and aids come from the Race page.</p>
+    <p class="note">Race all ${seasonRounds().length} rounds in calendar order: qualifying then the Grand Prix at each, with championship points (25-18-15-12-10-8-6-4-2-1) for drivers and constructors. Your progress is saved in this browser. Race length, difficulty, weather and aids come from the Race page.</p>
     <p class="note">You drive for <b>${teamById(SETTINGS.team).name}</b> (change it in the Garage before starting).</p>
     <button class="primary go" data-act="season-new">Start the season <span>›</span></button></div><div class="panel"></div></div>`;
-  const team = s.team || SETTINGS.team, done = s.round >= CALENDAR.length;
+  const team = s.team || SETTINGS.team, done = s.round >= seasonRounds().length;
   const drivers = seasonTable(s, team);
   const teams = seasonTeams(s, team);
-  const next = CALENDAR[s.round], myPos = drivers.findIndex(d => d.me) + 1;
+  const next = seasonRounds()[s.round], myPos = drivers.findIndex(d => d.me) + 1;
   return `<div class="two season"><div class="panel">
-    <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + CALENDAR.length}</div>
+    <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + seasonRounds().length}</div>
     <h2>${done ? (myPos === 1 ? 'World Champion!' : 'Season complete') : next.event}</h2>
     <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
     ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — qualifying <span>›</span></button>`}
@@ -6868,11 +6869,11 @@ function trackStrip(sel) {
 }
 function pageHTML(p) {
   const def = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0], A = SETTINGS.assists;
-  if (p === 'home') return `<div class="hero"><div class="kicker">2026 SEASON · ${CALENDAR.length} ROUNDS · NEW-ERA RULES</div><h1>Active aero.<br>Electric punch.<br><span>Overtake mode.</span></h1>
+  if (p === 'home') return `<div class="hero"><div class="kicker">2026 SEASON · ${seasonRounds().length} ROUNDS · NEW-ERA RULES</div><h1>Active aero.<br>Electric punch.<br><span>Overtake mode.</span></h1>
       <p>A physics-first Grand Prix simulator: 750 kW hybrid power units, Straight and Corner aero modes, tyre temperature and wear, and full race weekends.</p></div>
     <div class="tiles">
       <div class="tile big" data-go="weekend"><small>RACE WEEKEND</small><b>Grand Prix</b><span>Qualifying then the race at ${def.venue}</span></div>
-      <div class="tile" data-page="season"><small>CHAMPIONSHIP</small><b>Season</b><span>${(s => s ? (s.round >= CALENDAR.length ? 'Season complete' : 'Round ' + (s.round + 1) + ' · ' + CALENDAR[s.round].venue) : 'All 24 rounds, points & standings')(seasonLoad())}</span></div>
+      <div class="tile" data-page="season"><small>CHAMPIONSHIP</small><b>Season</b><span>${((s, R) => s ? (s.round >= R.length ? 'Season complete' : 'Round ' + (s.round + 1) + ' · ' + R[s.round].venue) : 'All ' + R.length + ' rounds, points & standings')(seasonLoad(), seasonRounds())}</span></div>
       <div class="tile" data-go="quick"><small>JUMP IN</small><b>Quick race</b><span>Straight to the grid</span></div>
       <div class="tile" data-go="tt"><small>SOLO</small><b>Time trial</b><span>Chase your best lap</span></div>
       <div class="tile accent" data-page="mp"><small>WITH FRIENDS</small><b>Multiplayer</b><span>Online lobby or split-screen</span></div>
@@ -6929,7 +6930,7 @@ function pageHTML(p) {
     <p class="note"><b>Replay, mirror, rumble.</b> The pause menu has an instant replay of the last 90 s (TV, chase, T-cam, helicopter, onboard and rear cameras, 1×/0.5×/0.25×, any car). Onboard cameras show a rear-view mirror. Gamepads rumble on kerbs, lock-ups, wheelspin and impacts (browsers cannot drive wheel force feedback). Mirror, rumble and ghost can be switched off in Settings.</p>
     <p class="note"><b>Damage.</b> Heavy contact damages the front wing (less downforce, understeer); a new wing at your next stop costs a few seconds. A very hard impact ends your race. Damage can be switched off on the Race page.</p>
     <p class="note"><b>Changeable weather.</b> A shower arrives during the session: listen to the radio, watch the crossover (intermediates beat slicks above ~22% track water, full wets above ~66%) and time your stops. The track dries slower than it gets wet.</p>
-    <p class="note"><b>Flashback</b> (F, offline only) rewinds the last ~4 s. In practice and qualifying it invalidates the lap. <b>Brake bias</b> ([ and ]) moves the front share of braking 0.5% at a time. <b>Season</b>: all 24 rounds in order with drivers' and constructors' standings saved in your browser. <b>Time trial ghost</b>: your best lap per circuit is replayed as a translucent car.</p>
+    <p class="note"><b>Flashback</b> (F, offline only) rewinds the last ~4 s. In practice and qualifying it invalidates the lap. <b>Brake bias</b> ([ and ]) moves the front share of braking 0.5% at a time. <b>Season</b>: every round of the calendar in order with drivers' and constructors' standings saved in your browser. <b>Time trial ghost</b>: your best lap per circuit is replayed as a translucent car.</p>
     <p class="note">Photographic sky and ground textures from Poly Haven (CC0), loaded at runtime from dl.polyhaven.org; the game falls back to procedural textures offline.</p>
     <p class="note">Detailed car model: "Open-Wheel Formula Car" by tevy (tevy.dev), CC0 public domain, loaded at runtime and re-painted per team; the built-in procedural car is used offline or with Car model: Classic.</p>
     <div class="btns"><button data-act="export">Export ${def.venue} JSON</button><button data-act="import">Load track JSON…</button></div>
@@ -7020,8 +7021,8 @@ function menuClick(e) {
     case 'reload': location.reload(); break;
     case 'season-new': seasonNew(); renderMenu('season'); break;
     case 'season-reset': if (confirmReset()) { localStorage.removeItem(SEASON_KEY); renderMenu('season'); } break;
-    case 'season-go': { const s = seasonLoad(); if (!s || s.round >= CALENDAR.length) break; if (s.team && s.team !== SETTINGS.team) { SETTINGS.team = s.team; saveSettings(); }
-      SETTINGS.track = CALENDAR[s.round].id; STATE.season = true; STATE.weekend = true; MENU.raceMode = 'weekend'; saveSettings(); startSession('quali'); break; }
+    case 'season-go': { const s = seasonLoad(); if (!s || s.round >= seasonRounds().length) break; if (s.team && s.team !== SETTINGS.team) { SETTINGS.team = s.team; saveSettings(); }
+      SETTINGS.track = seasonRounds()[s.round].id; STATE.season = true; STATE.weekend = true; MENU.raceMode = 'weekend'; saveSettings(); startSession('quali'); break; }
     case 'wheeloff': SETTINGS.wheel.on = false; saveSettings(); renderMenu(); break;
     case 'wheelcal': wheelWizard(); break;
     case 'host': netHost(SETTINGS.mp.transport); break;
