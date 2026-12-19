@@ -111,11 +111,13 @@ class AICar extends CarBase {
 
 function aiTraffic(car, W, dt) {
   const T = W.T, L = T.L, i = trackIdx(T, car.s);
-  if (car.style && car.styleLap !== car.lap) { car.styleLap = car.lap; car.jitD = (Math.random() - 0.5) * 0.7; car.late = 3 * car.style.brake + (Math.random() - 0.5) * 3; }   // this lap's line and braking points
+  if (car.style && car.styleLap !== car.lap) { car.styleLap = car.lap; car.jitD = (Math.random() - 0.5) * 0.7; car.laneOwn = (((Math.sin((car.lap + 1) * 12.9898 + car.style.racer * 78.233) * 43758.5453) % 1 + 1) % 1 - 0.5) * 3.2; car.late = 3 * car.style.brake + (Math.random() - 0.5) * 3; }   // this lap's line and braking points
   // the line that suits this driver and this car: a car with power but little downforce is best on a tight, V-shaped line (square
   // the corner off, straight-line the exit), a high-downforce car on a wide, flowing one carrying speed through the middle
   const carLine = car.team ? clamp(((car.team.power ?? 1) - (car.team.aero ?? 1)) * 10, -1, 1) : 0;
   car.lineOwn = car.style ? car.jitD + clamp(car.style.line * 0.8 + carLine * 0.6, -1, 1) * Math.sign(T.lk[i]) * Math.min(1.3, Math.abs(T.lk[i]) * 170) : 0;
+  // on the straights each driver picks their own lane this lap, back on to their line in good time for the next corner
+  if (car.style) { const ap = T.apex.length ? T.apex[T.nextApex[i]] : i, toAp = ((ap - i + T.N) % T.N) * T.ds; car.lineOwn += (car.laneOwn || 0) * smooth01((toAp - 150 - car.v * 3) / 150) * smooth01(1 - Math.abs(T.lk[i]) * 400); }
   let want = T.lineD[i] + car.lineOwn;
   if (W.session.type === 'race' && car.prog < 650) want = lerp(car.startD, want, smooth01(car.prog / 650));   // hold grid lane at the start
   let blocker = null, bGap = 1e9; const cands = []; car.follow = false; let yieldNow = false;
@@ -198,6 +200,9 @@ function aiTraffic(car, W, dt) {
       if (back > 5 && back < 22 + 8 * (car.style ? car.style.racer : 0) && o.v > car.v + 0.5 && o.prog <= car.prog + 1) { want = T.lk[ap] > 0 ? T.wl[i] - 1.6 : -(T.wr[i] - 1.6); car.defending = true; break; }
     }
   }
+  if (W.session.type === 'race' && !car.passSide && !car.defending && !W.sc && blocker && !blocker.isSC && bGap < 35 && Math.abs(blocker.d - car.d) < 1.6 && Math.abs(T.lk[i]) < 1 / 500) {
+    const s = car.wakeSide || (car.wakeSide = T.apex.length && T.lk[T.apex[T.nextApex[i]]] > 0 ? 1 : -1); want = blocker.d + s * 1.2;
+  } else car.wakeSide = 0;
   if (car.wideT > 0) { car.wideT -= dt; want = T.lk[i] > 0 ? -(T.wr[i] - 1.3) : T.wl[i] - 1.3; }   // ran wide after a mistake
   if (yieldNow) want = T.lineD[i] + (T.lineD[i] > 0 ? -3.5 : 3.5);
   car.yieldT = yieldNow ? 1 : 0;
