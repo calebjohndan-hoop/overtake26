@@ -723,8 +723,9 @@ class PlayerHUD {
     // position / laps
     const tot = S.type === 'race' ? W.cars.length : S.type === 'quali' ? W.entries.length : W.players.length;
     e.pn.textContent = P.pos ? P.pos : '--'; e.pt.textContent = '/' + tot;
-    e.lap.textContent = S.type === 'race' ? clamp(P.lap + 1, 1, S.laps) : Math.max(0, P.lap); e.laps.textContent = S.type === 'race' ? '/' + S.laps : S.type === 'quali' ? '/' + S.maxLaps : '';
-    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL';
+    const qk = S.type === 'quali' && W.qk;
+    e.lap.textContent = S.type === 'race' ? clamp(P.lap + 1, 1, S.laps) : qk ? clamp(P.lap - Math.min(qk.part, 2) * QK_LAPS, 0, QK_LAPS) : Math.max(0, P.lap); e.laps.textContent = S.type === 'race' ? '/' + S.laps : S.type === 'quali' ? '/' + (qk ? QK_LAPS : S.maxLaps) : '';
+    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : qk ? (qk.out[P.entry.idx] != null ? 'QUALIFYING · OUT' : 'QUALIFYING · Q' + Math.min(qk.part + 1, 3)) : S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL';
     e.cur.textContent = P.pitState ? (P.pitState === 2 ? `STOP ${Math.max(0, P.pitTimer).toFixed(1)}` : 'PIT LANE') : S.type === 'race' && S.state === 'red' ? 'RED FLAG' : P.timing ? fmtTime(W.time - P.lapStart) : (S.type === 'race' && S.state !== 'race' ? ({ formation: 'FORMATION LAP', preform: 'GRID', red: 'RED FLAG' }[S.state] || 'GRID') : 'OUT LAP');
     e.valid.textContent = P.lapValid ? '' : 'INVALID'; e.cur.classList.toggle('inv', !P.lapValid);
     if (S.type === 'race' && P.penalty > 0) { e.pen.textContent = `+${P.penalty}s PEN`; e.pen.className = 'pen on'; }
@@ -975,19 +976,14 @@ function renderTower(W) {
     }).join('');
   } else {
     const rows = qualiBoard(W);
-    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL'}</span></div>` + rows.map((r, k) => {
-      const e = r.entry, g = !isFinite(r.time) ? 'NO TIME' : k === 0 ? fmtTime(r.time) : '+' + (r.time - rows[0].time).toFixed(3);
-      return `<div class="r ${e.human ? 'me' : ''}"><span class="p">${k + 1}</span><i class="c" style="background:${e.team.c1}"></i><span class="code">${e.driver.code}</span><span class="g num">${g}</span><span></span></div>`;
+    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? (W.qk ? 'QUALIFYING · Q' + Math.min(W.qk.part + 1, 3) : 'QUALIFYING') : 'TIME TRIAL'}</span></div>` + rows.map((r, k) => {
+      const e = r.entry, out = W.qk && S.type === 'quali' && r.part < Math.min(W.qk.part, 2), g = !isFinite(r.time) ? 'NO TIME' : k === 0 || out ? fmtTime(r.time) : '+' + (r.time - rows[0].time).toFixed(3);
+      return `<div class="r ${e.human ? 'me' : ''}"${out ? ' style="opacity:.5"' : ''}><span class="p">${k + 1}</span><i class="c" style="background:${e.team.c1}"></i><span class="code">${e.driver.code}</span><span class="g num">${g}</span><span></span></div>`;
     }).join('');
   }
   $('tower').innerHTML = html;
 }
-function qualiBoard(W) {                                       // display only: positions come from computeOrder (one source of truth)
-  const carOf = e => W.cars.find(c => c.entry === e);
-  const rows = W.entries.filter(e => W.session.type === 'quali' || e.human).map(e => { const c = e.human && carOf(e); return { entry: e, time: e.human ? (c ? c.qualiTime ?? c.bestLap : Infinity) : (W.aiQuali ? W.aiQuali[e.idx] : Infinity) }; });
-  rows.sort((a, b) => (isFinite(a.time) ? a.time : 1e9) - (isFinite(b.time) ? b.time : 1e9));
-  return rows;
-}
+function qualiBoard(W) { return qualiRows(W); }               // display only: positions come from computeOrder (one source of truth)
 function updateHud(W, dt) {
   if (TOUCH.el) TOUCH.el.classList.toggle('hidden', STATE.mode !== 'session' || STATE.paused || STATE.resultsShown || W.players.length > 1);
   W.players.forEach((P, k) => HUD.players[k] && HUD.players[k].update(W, P, dt));

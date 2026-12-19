@@ -168,7 +168,7 @@ function createWorld(cfg) {
 function setupSolo(W) {
   const T = W.T, P = W.players[0];
   P.fitTyres(W.cfg.startCompound || 'S'); P.tyreT = [TYRE.blanketC, TYRE.blanketC, TYRE.blanketC, TYRE.blanketC];
-  P.fuel = P.fuel0 = W.session.type === 'quali' ? Math.max(4, W.fuelPerLap * 3.2) : Math.max(12, W.fuelPerLap * 10);
+  P.fuel = P.fuel0 = W.session.type === 'quali' ? Math.max(4, W.fuelPerLap * (QK_LAPS + 2)) : Math.max(12, W.fuelPerLap * 10);
   P.soc = REGS.esCapacityMJ * 1e6;
   P.boxRel = T.pit.boxStart + P.boxIndex * T.pit.boxSpacing;           // start in the garage, roll out along the pit lane
   P.s = (T.pit.sEntry + P.boxRel) % T.L; P.d = T.pit.sign * (T.pit.laneOff + 3.4); P.v = 0; P.pitState = 3; P.pitD0 = P.d;
@@ -176,19 +176,61 @@ function setupSolo(W) {
   P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); };
   trackPose(P, T, 0); P.savePose();
   W.session.state = 'running'; W.session.maxLaps = W.session.type === 'quali' ? 6 : 999;
-  if (W.session.type === 'quali') { W.aiQuali = null; W.aiQ = null; }
+  if (W.session.type === 'quali') { W.aiQuali = null; W.aiQ = null; W.qk = null; }
 }
 // Qualifying is live: each AI driver's flying lap is simulated in the background (one every few ticks) and posted on
-// the timing board during the session - a first run, then an improved second run - as in a real qualifying hour.
+// the timing board during the session - a first run, then an improved one.
+// Knockout, as in 2026 with 22 cars: Q1 and Q2 each drop the slowest 6, the top 10 fight for pole in Q3.
+// shortcut: a part is the player's next 2 timed laps, with no clock or garage stop between parts; add session timers if wanted.
+const QK_LEFT = [16, 10], QK_LAPS = 2, QK_EVO = [0.006, 0.003, 0];   // cars through after Q1/Q2, timed laps per part, track evolution
+const aiQualiLap = (W, e) => { const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill; return simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004); };
 function stepAiQuali(W) {
-  const Q = W.aiQ || (W.aiQ = { todo: W.entries.filter(e => !e.human), final: {}, plan: {}, show: {} });
+  const Q = W.aiQ || (W.aiQ = { todo: W.entries.filter(e => !e.human), final: {}, show: {} });
+  const K = W.qk || (W.qk = { part: 0, t0: W.time, out: {}, times: [{}, {}, {}], plan: {} });
   W.aiQuali = Q.show;
-  if (Q.todo.length && W.tick % 20 === 0) {
-    const e = Q.todo.shift(), c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill;
-    const t = simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004), ref = W.T.L / 52;
-    Q.final[e.idx] = t; Q.plan[e.idx] = [ref * (1.3 + srand() * 2.2), ref * (4.2 + srand() * 2.3), t * (1.003 + srand() * 0.007)];
+  if (Q.todo.length && W.tick % 20 === 0) { const e = Q.todo.shift(); Q.final[e.idx] = aiQualiLap(W, e); }
+  if (W.tick % 30 !== 0 || K.part > 2) return;
+  const ref = W.T.L / 52, el = W.time - K.t0 - (K.part === 0 ? ref : 0);   // Q1 starts with an out-lap
+  for (const k in Q.final) {
+    if (K.out[k] != null) continue;
+    const t = K.times[K.part][k] ?? (K.times[K.part][k] = Q.final[k] * (1 + QK_EVO[K.part] + (srand() - 0.5) * 0.003));
+    const [a, b, first] = K.plan[k] || (K.plan[k] = [ref * (0.4 + srand() * 0.8), ref * (1.3 + srand() * 0.6), t * (1.002 + srand() * 0.006)]);
+    if (el > b) Q.show[k] = t; else if (el > a) Q.show[k] = first;
   }
-  if (W.tick % 30 === 0) for (const k in Q.plan) { const [a, b, first] = Q.plan[k]; if (W.time > b) Q.show[k] = Q.final[k]; else if (W.time > a) Q.show[k] = first; }
+}
+function qkHumanTime(W, e, p) {                                  // a human's best valid lap in part p
+  const c = W.cars.find(x => x.entry === e); if (!c) return Infinity;
+  const v = c.lapTimes.slice(p * QK_LAPS, (p + 1) * QK_LAPS).filter(l => l.valid).map(l => l.t);
+  return v.length ? Math.min(...v) : Infinity;
+}
+// The timing board: cars still running first (by their time in the current part), then the knocked-out cars by their last time.
+function qualiRows(W) {
+  const K = W.qk, quali = W.session.type === 'quali', show = W.aiQuali || {};
+  const rows = W.entries.filter(e => quali || e.human).map(e => {
+    const part = K && quali ? (K.out[e.idx] ?? Math.min(K.part, 2)) : 0, c = e.human && W.cars.find(x => x.entry === e);
+    const time = e.human ? (K && quali ? qkHumanTime(W, e, part) : c ? c.qualiTime ?? c.bestLap : Infinity) : (K && part < K.part ? K.times[part][e.idx] : show[e.idx]) ?? Infinity;
+    return { entry: e, time, part };
+  });
+  rows.sort((a, b) => b.part - a.part || (isFinite(a.time) ? a.time : 1e9) - (isFinite(b.time) ? b.time : 1e9));
+  return rows;
+}
+function qkEndPart(W, quiet) {
+  const K = W.qk, p = K.part, Q = W.aiQ;
+  for (const e of W.entries) if (!e.human) {
+    if (Q.final[e.idx] == null) Q.final[e.idx] = aiQualiLap(W, e);
+    if (K.out[e.idx] == null && K.times[p][e.idx] == null) K.times[p][e.idx] = Q.final[e.idx] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003);
+  }
+  for (const k in K.times[p]) Q.show[k] = K.times[p][k];       // close the part: every car's time in it stands
+  const rows = qualiRows(W).filter(r => r.part === p);
+  if (p < 2) rows.slice(QK_LEFT[p]).forEach(r => { K.out[r.entry.idx] = p; });
+  K.part = p + 1;
+  for (const P of W.players) if (K.out[P.entry.idx] == null) { P.fuel = Math.max(P.fuel, P.fuel0); P.tyreW = [0, 0, 0, 0]; }   // as after a stop in the garage: fuel and a fresh set
+  if (!quiet && W.onMessage) for (const P of W.players) {
+    const k = rows.findIndex(r => r.entry === P.entry) + 1;
+    W.onMessage(P, p === 2 ? `END OF Q3 — P${k}` : K.out[P.entry.idx] != null ? `KNOCKED OUT IN Q${p + 1} — P${k}` : `END OF Q${p + 1} — P${k}, through to Q${p + 2}`);
+  }
+  K.t0 = W.time; K.plan = {}; Q.show = {}; W.aiQuali = Q.show;
+  if (K.part > 2 || W.players.every(P => K.out[P.entry.idx] != null)) W.session.state = 'ended';
 }
 
 function setupRace(W) {
@@ -517,7 +559,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
       const rel = T.pit.rel(trackIdx(T, P.s));
       if (!P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
     }
-    if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * 1.25) {   // practice/quali: called in to refuel
+    if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * (W.qk && SS.type === 'quali' ? (Math.min(W.qk.part, 2) + 1) * QK_LAPS + 1 - P.lap : 1.25)) {   // practice/quali: called in to refuel (knockout: only if the part's laps would not be covered)
       P.lowFuelCall = true; if (!P.pitRequest) P.pitRequest = P.compound; W.onMessage && W.onMessage(P, 'BOX THIS LAP — fuel low, refuel in the garage');
     }
     if (P.pitRequest && !form && !red) {
@@ -655,7 +697,7 @@ function worldStep(W, h, inputs) {
   if (S.type === 'race' && S.state === 'race' && W.players.length && W.players.every(P => P.finished || P.retired)) { S.state = 'finished'; S.endT = W.time; }
   const P0 = W.players[0];
   if (S.type === 'quali' && S.state === 'running' && W.role !== 'guest') stepAiQuali(W);
-  if (S.type === 'quali' && P0 && P0.lap > S.maxLaps && S.state === 'running') S.state = 'ended';
+  if (S.type === 'quali' && W.qk && P0 && P0.lap > (W.qk.part + 1) * QK_LAPS && S.state === 'running' && W.role !== 'guest') qkEndPart(W);
   for (const c of W.cars) {                                    // measured motion of every car (what a driver sees ahead of them)
     c.dRate = c._dPrev == null ? 0 : (c.d - c._dPrev) / h; c._dPrev = c.d;
     const acc = c._vPrev == null ? 0 : (c.v - c._vPrev) / h; c._vPrev = c.v; c.accEst = (c.accEst || 0) + (acc - (c.accEst || 0)) * 0.25;
@@ -687,24 +729,9 @@ function raceClassification(W) {
   return rows;
 }
 function qualiClassification(W) {
-  if (W.aiQ) {                                                  // session over: everyone's best (final) lap counts
-    const Q = W.aiQ; W.aiQ = null; W.aiQuali = {};
-    for (const e of W.entries) if (!e.human) {
-      if (Q.final[e.idx] == null) { const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill; Q.final[e.idx] = simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004); }
-      W.aiQuali[e.idx] = Q.final[e.idx];
-    }
-  }
-  if (!W.aiQuali) {
-    W.aiQuali = {};
-    for (const e of W.entries) if (!e.human) {
-      const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill;
-      W.aiQuali[e.idx] = simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004);
-    }
-  }
-  const P = W.players[0];
-  const rows = W.entries.map(e => ({ entry: e, time: e.human ? P.bestLap : W.aiQuali[e.idx] }));
-  rows.sort((a, b) => (isFinite(a.time) ? a.time : 1e9) - (isFinite(b.time) ? b.time : 1e9));
-  const best = rows[0].time;
+  if (W.qk && W.aiQ) { while (W.qk.part <= 2) qkEndPart(W, true); }   // ended early: the parts still to run are decided by the AI times
+  else if (!W.aiQuali) { W.aiQuali = {}; for (const e of W.entries) if (!e.human) W.aiQuali[e.idx] = aiQualiLap(W, e); }
+  const rows = qualiRows(W), best = rows[0].time;
   rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.time - best; });
   return rows;
 }

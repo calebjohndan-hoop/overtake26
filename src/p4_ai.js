@@ -796,6 +796,7 @@ function computeOrder(W) {
     // position on the full timing board (simulated AI flying laps + every human's best lap); no lap yet -> no position
     const times = sessionBoardTimes(W);
     for (const c of cars) { const t = c.qualiTime ?? c.bestLap; c.pos = isFinite(t) ? 1 + times.filter(x => x < t).length : 0; }
+    if (W.qk && W.session.type === 'quali') { const rows = qualiRows(W); for (const c of cars) { const k = rows.findIndex(r => r.entry === c.entry); c.pos = k >= 0 && isFinite(rows[k].time) ? k + 1 : 0; } }   // knockout: the board's order
   }
   W.order = cars;
 }
