@@ -461,7 +461,9 @@ function stepFailures(W, h) {
   if (!W.failAt.length || W.time < W.failAt[0]) return;
   W.failAt.shift();
   const pool = W.cars.filter(c => c.ai && !c.retired && !c.pitState && !c.finished); if (!pool.length) return;
-  const c = pool[Math.floor(Math.random() * pool.length)], i = trackIdx(W.T, c.s), side = c.d > 0 ? 1 : -1;
+  let u = Math.random() * pool.reduce((a, o) => a + (o.team.rel ?? 1), 0), c = pool[pool.length - 1];   // teams with newer power units break down more often
+  for (const o of pool) if ((u -= o.team.rel ?? 1) < 0) { c = o; break; }
+  const i = trackIdx(W.T, c.s), side = c.d > 0 ? 1 : -1;
   const why = ['power unit failure', 'hydraulics', 'gearbox failure', 'electrical problem'][Math.floor(Math.random() * 4)];
   c.failing = { side, why };                                     // loses drive: coasts down with brake lights, pulls off the line, then stops
   W.onMessage && W.onMessage(null, `<b>${c.driver.code}</b> is slowing on track — ${why}`);
