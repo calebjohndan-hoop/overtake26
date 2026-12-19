@@ -984,24 +984,59 @@ function addFigure(K, pose, base, look) {
 }
 const SKIN = ['#e3bb98', '#c8936d', '#8f5b3c', '#f0cdb0', '#a8714d', '#6e4429'];
 // the pit-exit road through its tunnel (Yas Marina): floor, walls, the roof under the track with a line of lights, portals
+// the exit road's own centre line every 0.5 m of lap distance, with the road's own normal: built across the road, not across
+// the track, so where it dives diagonally under the track it keeps its full width instead of being squeezed and folded
+function tunnelPath(T) {
+  if (T._tunPath) return T._tunPath;
+  const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, o = {}, C = [];
+  for (let r = ex - 2; r <= P.len + 0.01; r += 0.5) { sampleTrack(T, P.sEntry + r, o); const d = X.d(Math.min(r, P.len)), dep = X.depth(r); C.push({ x: o.x + o.nx * d, y: o.y + o.ny * d, g: o.h, h: o.h - dep, dep, top: o.h + Math.min(0, -dep + X.roof) }); }
+  let len = 0;
+  C.forEach((c, k) => { const a = C[Math.max(0, k - 2)], b = C[Math.min(C.length - 1, k + 2)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; c.nx = -dy / l; c.ny = dx / l; if (k) len += Math.hypot(c.x - C[k - 1].x, c.y - C[k - 1].y); c.len = len; });
+  return (T._tunPath = C);
+}
 function tunnelOutline(T, hw) {                                   // the trench footprint (where the road is below ground), as a polygon
-  const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, L = [], R = [], o = {};
-  for (let r = ex; r <= P.len; r += 1) { if (X.depth(r) < 0.02) continue; sampleTrack(T, P.sEntry + r, o); const d = X.d(r); L.push([o.x + o.nx * (d + hw), o.y + o.ny * (d + hw)]); R.push([o.x + o.nx * (d - hw), o.y + o.ny * (d - hw)]); }
+  const L = [], R = [];
+  for (const c of tunnelPath(T)) { if (c.dep < 0.02) continue; L.push([c.x + c.nx * hw, c.y + c.ny * hw]); R.push([c.x - c.nx * hw, c.y - c.ny * hw]); }
   return L.concat(R.reverse());
 }
+// the pit-exit road through its tunnel (Yas Marina): tarmac as in the pit lane with white edge lines, white walls with a red
+// band, LED strips along the walls and the roof under the track, a parapet and debris fence along the open trench, portals
 function buildPitTunnel(T, std, add) {
-  const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, rel = i => P.rel(i), on = i => rel(i) >= ex - 2 && rel(i) <= P.len;
-  const d = i => X.d(Math.min(rel(i), P.len)), dep = i => X.depth(rel(i)), top = i => Math.min(0, -dep(i) + X.roof), roofed = i => on(i) && top(i) < -0.2;
-  const road = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.85 }), conc = std({ color: 0x8b8e93, roughness: 0.95 });
-  add(strip(T, { mask: on, a: i => d(i) - X.hw, b: i => d(i) + X.hw, ha: i => -dep(i) - 0.01, hb: i => -dep(i) - 0.01, uMeters: 7, vLen: 7 }), road);
-  for (const e of [-1, 1]) add(strip(T, { mask: i => on(i) && dep(i) > 0.02, a: i => d(i) + e * X.hw, b: i => d(i) + e * X.hw, ha: i => -dep(i) - 0.05, hb: top, vLen: 6 }), conc, true, true);
-  add(strip(T, { mask: roofed, a: i => d(i) - X.hw, b: i => d(i) + X.hw, ha: i => top(i), hb: i => top(i) }), conc, true, true);
-  add(strip(T, { mask: roofed, a: i => d(i) - 0.25, b: i => d(i) + 0.25, ha: i => top(i) - 0.02, hb: i => top(i) - 0.02 }), new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, toneMapped: false }));
+  const P = T.pit, X = P.tunnel, C = tunnelPath(T), hw = X.hw, roofed = c => c.dep > 0.02 && c.top - c.g < -0.2;
+  // a ribbon along the road: cross-section from (qa, ha) to (qb, hb), q across the road from its centre, heights absolute
+  const rib = (mask, qa, qb, ha, hb, uv) => {
+    const pos = [], uvs = [], idx = []; let prev = false;
+    for (const c of C) {
+      if (!mask(c)) { prev = false; continue; }
+      const n = pos.length / 3;
+      for (const [q, hh, t] of [[qa, ha(c), 0], [qb, hb(c), 1]]) { pos.push(c.x + c.nx * q, hh, -(c.y + c.ny * q)); uvs.push(...uv(c, q, hh, t)); }
+      if (prev) idx.push(n - 2, n, n - 1, n - 1, n, n + 1);
+      prev = true;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const road = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(road, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557);
+  const wall = std({ map: TEX.concrete, color: 0xe4e6e9, roughness: 0.85 }), band = std({ color: 0xc9171e, roughness: 0.7 }), conc = std({ color: 0x8b8e93, roughness: 0.95 }), white = std({ color: 0xf2f2f2 });
+  const led = new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, toneMapped: false });
+  const inTrench = c => c.dep > 0.02, flat = (c, q) => [q / 7, c.len / 7], wallTop = c => roofed(c) ? c.top : c.g + 1.0;
+  const all = () => true;
+  add(rib(all, -hw, hw, c => c.h - 0.01, c => c.h - 0.01, flat), road);
+  for (const e of [-1, 1]) {
+    add(rib(all, e * (hw - 0.5), e * (hw - 0.38), c => c.h + 0.005, c => c.h + 0.005, flat), white);                      // edge line
+    add(rib(inTrench, e * hw, e * hw, c => c.h - 0.05, wallTop, (c, q, hh) => [c.len / 6, hh / 6]), wall, true, true);
+    add(rib(c => inTrench(c) && wallTop(c) - c.h > 0.9, e * (hw - 0.01), e * (hw - 0.01), c => wallTop(c) - 0.45, c => wallTop(c) - 0.1, flat), band);   // red band along the top
+    add(rib(roofed, e * (hw - 0.02), e * (hw - 0.02), c => c.h + 2.3, c => c.h + 2.42, flat), led);                          // LED strip on the wall
+    add(rib(c => inTrench(c) && !roofed(c), e * hw, e * (hw + 0.4), c => c.g + 1.0, c => c.g + 1.0, flat), conc, true, true); // parapet cap
+    add(rib(c => c.dep > 0.4 && !roofed(c), e * (hw + 0.2), e * (hw + 0.2), c => c.g + 1.0, c => c.g + 3.2, (c, q, hh) => [c.len / 3, (hh - c.g) / 3]),
+      std({ map: TEX.fence, transparent: true, alphaTest: 0.35, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }));   // debris fence
+  }
+  add(rib(roofed, -hw - 0.3, hw + 0.3, c => c.top, c => c.top, flat), conc, true, true);
+  add(rib(roofed, -0.25, 0.25, c => c.top - 0.02, c => c.top - 0.02, flat), led);
   const K = new Kit();                                            // portal headwalls: from the roof up to a parapet above ground
-  for (const r of [X.cross - 1, X.cross + 1]) {
-    let a = r; const st = r < X.cross ? -0.5 : 0.5; while (X.depth(a) > 0 && Math.min(0, -X.depth(a) + X.roof) < -0.2) a += st;
-    const o = sampleTrack(T, P.sEntry + a, {}), dd = X.d(a), y0 = Math.min(0, -X.depth(a) + X.roof), hgt = 0.7 - y0;
-    K.add(new THREE.BoxGeometry(0.6, hgt, 2 * X.hw + 1.2), '#8b8e93', [0.95, 0, 0], new THREE.Matrix4().makeRotationY(Math.atan2(o.ty, o.tx)).setPosition(o.x + o.nx * dd, o.h + y0 + hgt / 2, -(o.y + o.ny * dd)));
+  for (const st of [-1, 1]) {
+    const k0 = C.findIndex(roofed), k1 = C.length - 1 - [...C].reverse().findIndex(roofed); if (k0 < 0) break;
+    const c = C[st < 0 ? k0 : k1], hgt = c.g + 1.0 - c.top;
+    K.add(new THREE.BoxGeometry(0.6, hgt, 2 * hw + 1.2), '#d7d9dc', [0.9, 0, 0], new THREE.Matrix4().makeRotationY(Math.atan2(-c.nx, c.ny)).setPosition(c.x, c.top + hgt / 2, -c.y));
   }
   add(K.build(), new THREE.MeshStandardMaterial({ vertexColors: true }), true, true);
 }
