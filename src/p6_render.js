@@ -1339,7 +1339,7 @@ const LANDMARKS = {
   melbourne: [['lake', 0.3, 120]], shanghai: [['leafstand', 0.98, 90]], jeddah: [['fountain', 0.5, 300]], sakhir: [['saddletower', 0.02, 110]],
   miami: [['stadium2', 0.4, 160]], montreal: [['biosphere', 0.35, 200]], barcelona: [['terraces', 0.25, 90]], budapest: [['terraces', 0.15, 90]],
   spielberg: [['bull', 0.2, 80]], silverstone: [['wingbuilding', 0.5, 90]], spa: [['forest', 0.25, 160]], zandvoort: [['dunes', 0.5, 140]],
-  madrid: [['expo', 0.4, 140]], saopaulo: [['hillhouses', 0.3, 180]], lusail: [['floodtowers', 0.6, 110]],
+  madrid: [['expo', 0.4, 140]], sepang: [['leafstand', 0.84, 90]], saopaulo: [['hillhouses', 0.3, 180]], lusail: [['floodtowers', 0.6, 110]],
 };
 // Pit keep-out: everything the cars use to get into, along and out of the pits (entry corridor, lane, garages,
 // exit corridor) as a hash of sample points. Grandstands, landmarks, boards, gantries and buildings test against it
