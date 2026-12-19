@@ -81,7 +81,7 @@ function decodeCar(a) {
 }
 
 function estimateRaceFuelPerLap(T, wing) {
-  const team = TEAMS[0], sim = new AICar(team, team.drivers[0], -1);
+  const team = benchTeam(), sim = new AICar(team, team.drivers[0], -1);
   setWing(sim.spec, wing || 0);
   sim.fitTyres('M'); sim.tyreT = [100, 100, 100, 100]; sim.fuel = 60; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 60; sim.dTarget = sim.d;
   const fw = { T, cars: [sim], session: { type: 'practice' }, wearScale: 1, aiMul: 0.97 };

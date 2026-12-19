@@ -73,7 +73,7 @@ function speedProfile(T, sp, mu, m) {
 
 // The wing level with the fastest ideal lap here: what the teams run, and the player's "Auto"
 function bestWing(T) {
-  const t = [-1, 0, 1].map(w => { const sp = makeCarSpec(TEAMS[0]); setWing(sp, w); return speedProfile(T, sp, (T.grip || 1) * TYRE.mu0 * AI_MU_CAL, REGS.minMassKg + 50).lapTime; });
+  const t = [-1, 0, 1].map(w => { const sp = makeCarSpec(benchTeam()); setWing(sp, w); return speedProfile(T, sp, (T.grip || 1) * TYRE.mu0 * AI_MU_CAL, REGS.minMassKg + 50).lapTime; });
   return t.indexOf(Math.min(...t)) - 1;
 }
 
