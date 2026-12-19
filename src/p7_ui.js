@@ -813,7 +813,10 @@ function commOnMsg(W, c, raw) {
   else if (/^GREEN FLAG/.test(t)) commSay(_pick(['Green flag — we are racing again!', 'And we\'re back to racing!']), 3);
   else if (/slowing on track/.test(t)) { const m = t.match(/^(\w+) is slowing on track — (.*)$/); commSay(m ? `Oh no — ${_cname(W.cars.find(x => x.driver.code === m[1]))} is slowing on track. That looks like ${m[2]}.` : t, 3); }
   else if (/stops —/.test(t)) { const m = t.match(/^(\w+) stops — (.*)$/); if (m) commSay(`${_cname(W.cars.find(x => x.driver.code === m[1]))} pulls off and stops. Race over for them.`, 2); }
-  else if (/CHEQUERED FLAG/.test(t)) { const L = lead(); if (L) commSay(`${_cname(L) === 'you' ? 'You take the chequered flag and win' : _cname(L) + ' takes the chequered flag and wins'} the ${W.T.def.event}!`, 3); }
+  else if (/CHEQUERED FLAG/.test(t)) { const L = lead(); if (L) commSay(`${_cname(L) === 'you' ? 'You take the chequered flag and win' : _cname(L) + ' takes the chequered flag and wins'} the ${W.sprint ? 'Sprint' : W.T.def.event}!`, 3); }
+  else if (c && /^KNOCKED OUT IN (S?Q\d) — P(\d+)/.test(t)) { const m = t.match(/^KNOCKED OUT IN (S?Q\d) — P(\d+)/); commSay(`That is the end of the session for you — knocked out in ${m[1]}, P${m[2]}.`, 2); }
+  else if (c && /^END OF (S?Q\d) — P(\d+), through/.test(t)) { const m = t.match(/^END OF (S?Q\d) — P(\d+)/); commSay(`Through in P${m[2]}. On to the next part!`, 2); }
+  else if (c && /^END OF S?Q3 — P(\d+)/.test(t)) { const n = +t.match(/P(\d+)/)[1]; commSay(n === 1 ? 'Pole position! What a lap!' : `You will start P${n}.`, 3); }
   else if (c && / SPINS$/.test(t)) commSay(_pick([`${_cname(c)} spins!`, `Oh, and ${_cname(c)} is round! Spun out.`, `${_cname(c)} goes for a spin!`]), 3);
   else if (/^INCIDENT — /.test(t)) {
     const m = t.match(/^INCIDENT — (\w+) and (\w+) · (.*)$/), nm = k => _cname(W.cars.find(x => x.driver.code === k)) || k;
@@ -846,8 +849,8 @@ function commUpdate(W, dt) {
   if (SETTINGS.commentary !== false) {
     if (!st.intro && (S.state === 'grid' || S.state === 'preform' || S.state === 'formation' || S.state === 'lights' || S.state === 'running' || S.type !== 'race')) {
       st.intro = true;
-      if (S.type === 'race') commSay(`Welcome to the ${W.T.def.event} at ${W.T.def.venue}. ${S.laps} laps ahead${P && P.gridPos ? `, and you line up ${_ord(P.gridPos)} on the grid` : ''}.`, 2);
-      else if (S.type === 'quali') commSay(`Qualifying is underway at ${W.T.def.venue}. Every tenth counts now.`, 2);
+      if (S.type === 'race') commSay(`Welcome to the ${W.sprint ? 'Sprint at the ' : ''}${W.T.def.event} at ${W.T.def.venue}. ${S.laps} laps ahead${W.sprint ? ', points for the top eight' : ''}${P && P.gridPos ? `, and you line up ${_ord(P.gridPos)} on the grid` : ''}.`, 2);
+      else if (S.type === 'quali') commSay(W.cfg.sprintQ ? `Sprint Qualifying is underway at ${W.T.def.venue}. Mediums for SQ1, and the slowest six go out.` : `Q1 is underway at ${W.T.def.venue}. The slowest six go out — every tenth counts now.`, 2);
       else commSay(`Practice is live at ${W.T.def.venue}. Time to learn the circuit.`, 1);
     }
     if (S.type === 'race' && S.state === 'race' && W.time - W.raceStart > 4 && W.time - st.lastCheck > 0.5) {
