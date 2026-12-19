@@ -184,6 +184,13 @@ function setupSolo(W) {
 // Knockout, as in 2026 with 22 cars: Q1 and Q2 each drop the slowest 6, the top 10 fight for pole in Q3.
 // shortcut: a part is the player's next 2 timed laps, with no clock or garage stop between parts; add session timers if wanted.
 const QK_LEFT = [16, 10], QK_LAPS = 2, QK_EVO = [0.006, 0.003, 0];   // cars through after Q1/Q2, timed laps per part, track evolution
+const qkName = (W, p) => (W.cfg.sprintQ ? 'SQ' : 'Q') + (Math.min(p, 2) + 1);
+const qkTyre = (W, p) => W.cfg.sprintQ ? (p < 2 ? 'M' : 'S') : null;   // Sprint Qualifying: Mediums in SQ1 and SQ2, Softs in SQ3
+function qkAiTime(W, k, p) {                                     // an AI car's best in part p: its flying lap, track evolution, the compound it must run
+  const K = W.qk;
+  if (qkTyre(W, p) === 'M' && K.mF == null) { const e = W.entries.find(x => !x.human), c = () => { const a = new AICar(e.team, e.driver, e.idx); a.skill = e.driver.skill; return a; }; K.mF = simulateFlyingLap(W, c(), 'M') / simulateFlyingLap(W, c(), 'S'); }
+  return W.aiQ.final[k] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003) * (qkTyre(W, p) === 'M' ? K.mF : 1);
+}
 const aiQualiLap = (W, e) => { const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill; return simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004); };
 function stepAiQuali(W) {
   const Q = W.aiQ || (W.aiQ = { todo: W.entries.filter(e => !e.human), final: {}, show: {} });
@@ -194,7 +201,7 @@ function stepAiQuali(W) {
   const ref = W.T.L / 52, el = W.time - K.t0 - (K.part === 0 ? ref : 0);   // Q1 starts with an out-lap
   for (const k in Q.final) {
     if (K.out[k] != null) continue;
-    const t = K.times[K.part][k] ?? (K.times[K.part][k] = Q.final[k] * (1 + QK_EVO[K.part] + (srand() - 0.5) * 0.003));
+    const t = K.times[K.part][k] ?? (K.times[K.part][k] = qkAiTime(W, k, K.part));
     const [a, b, first] = K.plan[k] || (K.plan[k] = [ref * (0.4 + srand() * 0.8), ref * (1.3 + srand() * 0.6), t * (1.002 + srand() * 0.006)]);
     if (el > b) Q.show[k] = t; else if (el > a) Q.show[k] = first;
   }
@@ -219,16 +226,16 @@ function qkEndPart(W, quiet) {
   const K = W.qk, p = K.part, Q = W.aiQ;
   for (const e of W.entries) if (!e.human) {
     if (Q.final[e.idx] == null) Q.final[e.idx] = aiQualiLap(W, e);
-    if (K.out[e.idx] == null && K.times[p][e.idx] == null) K.times[p][e.idx] = Q.final[e.idx] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003);
+    if (K.out[e.idx] == null && K.times[p][e.idx] == null) K.times[p][e.idx] = qkAiTime(W, e.idx, p);
   }
   for (const k in K.times[p]) Q.show[k] = K.times[p][k];       // close the part: every car's time in it stands
   const rows = qualiRows(W).filter(r => r.part === p);
   if (p < 2) rows.slice(QK_LEFT[p]).forEach(r => { K.out[r.entry.idx] = p; });
   K.part = p + 1;
-  for (const P of W.players) if (K.out[P.entry.idx] == null) { P.fuel = Math.max(P.fuel, P.fuel0); P.tyreW = [0, 0, 0, 0]; }   // as after a stop in the garage: fuel and a fresh set
+  for (const P of W.players) if (K.out[P.entry.idx] == null) { P.fuel = Math.max(P.fuel, P.fuel0); const tt = P.tyreT; P.fitTyres(qkTyre(W, K.part) || P.compound); P.tyreT = tt; }   // as after a stop in the garage: fuel and a fresh set
   if (!quiet && W.onMessage) for (const P of W.players) {
     const k = rows.findIndex(r => r.entry === P.entry) + 1;
-    W.onMessage(P, p === 2 ? `END OF Q3 — P${k}` : K.out[P.entry.idx] != null ? `KNOCKED OUT IN Q${p + 1} — P${k}` : `END OF Q${p + 1} — P${k}, through to Q${p + 2}`);
+    W.onMessage(P, p === 2 ? `END OF ${qkName(W, 2)} — P${k}` : K.out[P.entry.idx] != null ? `KNOCKED OUT IN ${qkName(W, p)} — P${k}` : `END OF ${qkName(W, p)} — P${k}, through to ${qkName(W, p + 1)}${qkTyre(W, p + 1) && qkTyre(W, p + 1) !== qkTyre(W, p) ? ' on Softs' : ''}`);
   }
   K.t0 = W.time; K.plan = {}; Q.show = {}; W.aiQuali = Q.show;
   if (K.part > 2 || W.players.every(P => K.out[P.entry.idx] != null)) W.session.state = 'ended';

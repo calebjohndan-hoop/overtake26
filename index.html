@@ -2317,10 +2317,10 @@ function computeOrder(W) {
 }
 
 // ---------------- qualifying: AI flying laps simulated with the same model ----------------
-function simulateFlyingLap(W, car) {
+function simulateFlyingLap(W, car, cmp = 'S') {
   const T = W.T, sim = new AICar(car.team, car.driver, -1);
   if (W.autoWing != null) setWing(sim.spec, W.autoWing);
-  sim.skill = car.skill; sim.fitTyres('S'); sim.tyreT = [COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt];
+  sim.skill = car.skill; sim.fitTyres(cmp); sim.tyreT = Array(4).fill(COMPOUNDS[cmp].opt);
   sim.fuel = 8; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 70; sim.dTarget = sim.d;
   const fakeW = { T, cars: [sim], session: { type: 'quali' }, wearScale: 1, aiMul: W.aiMul, time: 0 };
   const dt = 1 / 60; let t = 0, start = -1, prev = sim.s;
@@ -2519,6 +2519,13 @@ function setupSolo(W) {
 // Knockout, as in 2026 with 22 cars: Q1 and Q2 each drop the slowest 6, the top 10 fight for pole in Q3.
 // shortcut: a part is the player's next 2 timed laps, with no clock or garage stop between parts; add session timers if wanted.
 const QK_LEFT = [16, 10], QK_LAPS = 2, QK_EVO = [0.006, 0.003, 0];   // cars through after Q1/Q2, timed laps per part, track evolution
+const qkName = (W, p) => (W.cfg.sprintQ ? 'SQ' : 'Q') + (Math.min(p, 2) + 1);
+const qkTyre = (W, p) => W.cfg.sprintQ ? (p < 2 ? 'M' : 'S') : null;   // Sprint Qualifying: Mediums in SQ1 and SQ2, Softs in SQ3
+function qkAiTime(W, k, p) {                                     // an AI car's best in part p: its flying lap, track evolution, the compound it must run
+  const K = W.qk;
+  if (qkTyre(W, p) === 'M' && K.mF == null) { const e = W.entries.find(x => !x.human), c = () => { const a = new AICar(e.team, e.driver, e.idx); a.skill = e.driver.skill; return a; }; K.mF = simulateFlyingLap(W, c(), 'M') / simulateFlyingLap(W, c(), 'S'); }
+  return W.aiQ.final[k] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003) * (qkTyre(W, p) === 'M' ? K.mF : 1);
+}
 const aiQualiLap = (W, e) => { const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill; return simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004); };
 function stepAiQuali(W) {
   const Q = W.aiQ || (W.aiQ = { todo: W.entries.filter(e => !e.human), final: {}, show: {} });
@@ -2529,7 +2536,7 @@ function stepAiQuali(W) {
   const ref = W.T.L / 52, el = W.time - K.t0 - (K.part === 0 ? ref : 0);   // Q1 starts with an out-lap
   for (const k in Q.final) {
     if (K.out[k] != null) continue;
-    const t = K.times[K.part][k] ?? (K.times[K.part][k] = Q.final[k] * (1 + QK_EVO[K.part] + (srand() - 0.5) * 0.003));
+    const t = K.times[K.part][k] ?? (K.times[K.part][k] = qkAiTime(W, k, K.part));
     const [a, b, first] = K.plan[k] || (K.plan[k] = [ref * (0.4 + srand() * 0.8), ref * (1.3 + srand() * 0.6), t * (1.002 + srand() * 0.006)]);
     if (el > b) Q.show[k] = t; else if (el > a) Q.show[k] = first;
   }
@@ -2554,16 +2561,16 @@ function qkEndPart(W, quiet) {
   const K = W.qk, p = K.part, Q = W.aiQ;
   for (const e of W.entries) if (!e.human) {
     if (Q.final[e.idx] == null) Q.final[e.idx] = aiQualiLap(W, e);
-    if (K.out[e.idx] == null && K.times[p][e.idx] == null) K.times[p][e.idx] = Q.final[e.idx] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003);
+    if (K.out[e.idx] == null && K.times[p][e.idx] == null) K.times[p][e.idx] = qkAiTime(W, e.idx, p);
   }
   for (const k in K.times[p]) Q.show[k] = K.times[p][k];       // close the part: every car's time in it stands
   const rows = qualiRows(W).filter(r => r.part === p);
   if (p < 2) rows.slice(QK_LEFT[p]).forEach(r => { K.out[r.entry.idx] = p; });
   K.part = p + 1;
-  for (const P of W.players) if (K.out[P.entry.idx] == null) { P.fuel = Math.max(P.fuel, P.fuel0); P.tyreW = [0, 0, 0, 0]; }   // as after a stop in the garage: fuel and a fresh set
+  for (const P of W.players) if (K.out[P.entry.idx] == null) { P.fuel = Math.max(P.fuel, P.fuel0); const tt = P.tyreT; P.fitTyres(qkTyre(W, K.part) || P.compound); P.tyreT = tt; }   // as after a stop in the garage: fuel and a fresh set
   if (!quiet && W.onMessage) for (const P of W.players) {
     const k = rows.findIndex(r => r.entry === P.entry) + 1;
-    W.onMessage(P, p === 2 ? `END OF Q3 — P${k}` : K.out[P.entry.idx] != null ? `KNOCKED OUT IN Q${p + 1} — P${k}` : `END OF Q${p + 1} — P${k}, through to Q${p + 2}`);
+    W.onMessage(P, p === 2 ? `END OF ${qkName(W, 2)} — P${k}` : K.out[P.entry.idx] != null ? `KNOCKED OUT IN ${qkName(W, p)} — P${k}` : `END OF ${qkName(W, p)} — P${k}, through to ${qkName(W, p + 1)}${qkTyre(W, p + 1) && qkTyre(W, p + 1) !== qkTyre(W, p) ? ' on Softs' : ''}`);
   }
   K.t0 = W.time; K.plan = {}; Q.show = {}; W.aiQuali = Q.show;
   if (K.part > 2 || W.players.every(P => K.out[P.entry.idx] != null)) W.session.state = 'ended';
@@ -6020,7 +6027,7 @@ class PlayerHUD {
     e.pn.textContent = P.pos ? P.pos : '--'; e.pt.textContent = '/' + tot;
     const qk = S.type === 'quali' && W.qk;
     e.lap.textContent = S.type === 'race' ? clamp(P.lap + 1, 1, S.laps) : qk ? clamp(P.lap - Math.min(qk.part, 2) * QK_LAPS, 0, QK_LAPS) : Math.max(0, P.lap); e.laps.textContent = S.type === 'race' ? '/' + S.laps : S.type === 'quali' ? '/' + (qk ? QK_LAPS : S.maxLaps) : '';
-    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : qk ? (qk.out[P.entry.idx] != null ? 'QUALIFYING · OUT' : 'QUALIFYING · Q' + Math.min(qk.part + 1, 3)) : S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL';
+    e.sess.textContent = S.type === 'race' ? (W.flag ? 'FINAL LAP · FLAG' : 'RACE') : qk ? (W.cfg.sprintQ ? 'SPRINT QUALI · ' : 'QUALIFYING · ') + (qk.out[P.entry.idx] != null ? 'OUT' : qkName(W, qk.part)) : S.type === 'quali' ? 'QUALIFYING' : 'TIME TRIAL';
     e.cur.textContent = P.pitState ? (P.pitState === 2 ? `STOP ${Math.max(0, P.pitTimer).toFixed(1)}` : 'PIT LANE') : S.type === 'race' && S.state === 'red' ? 'RED FLAG' : P.timing ? fmtTime(W.time - P.lapStart) : (S.type === 'race' && S.state !== 'race' ? ({ formation: 'FORMATION LAP', preform: 'GRID', red: 'RED FLAG' }[S.state] || 'GRID') : 'OUT LAP');
     e.valid.textContent = P.lapValid ? '' : 'INVALID'; e.cur.classList.toggle('inv', !P.lapValid);
     if (S.type === 'race' && P.penalty > 0) { e.pen.textContent = `+${P.penalty}s PEN`; e.pen.className = 'pen on'; }
@@ -6271,7 +6278,7 @@ function renderTower(W) {
     }).join('');
   } else {
     const rows = qualiBoard(W);
-    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? (W.qk ? 'QUALIFYING · Q' + Math.min(W.qk.part + 1, 3) : 'QUALIFYING') : 'TIME TRIAL'}</span></div>` + rows.map((r, k) => {
+    html = `<div class="th"><span class="brandmini">O26</span><span>${S.type === 'quali' ? (W.qk ? (W.cfg.sprintQ ? 'SPRINT QUALI · ' : 'QUALIFYING · ') + qkName(W, W.qk.part) : 'QUALIFYING') : 'TIME TRIAL'}</span></div>` + rows.map((r, k) => {
       const e = r.entry, out = W.qk && S.type === 'quali' && r.part < Math.min(W.qk.part, 2), g = !isFinite(r.time) ? 'NO TIME' : k === 0 || out ? fmtTime(r.time) : '+' + (r.time - rows[0].time).toFixed(3);
       return `<div class="r ${e.human ? 'me' : ''}"${out ? ' style="opacity:.5"' : ''}><span class="p">${k + 1}</span><i class="c" style="background:${e.team.c1}"></i><span class="code">${e.driver.code}</span><span class="g num">${g}</span><span></span></div>`;
     }).join('');
@@ -6716,7 +6723,7 @@ function startSession(type, over, isNet) {
       STATE.mode = 'session'; INPUTS.forEach(I => { I.aeroLatch = false; I.thr = I.brk = I.steer = 0; });
       $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
       $('help').innerHTML = STATE.split ? '<b>P1</b> WASD · Space overtake · R ERS · C cam  ·  <b>P2</b> Arrows · Enter overtake · / ERS · , cam  ·  <b>Esc</b> pause' : '<b>W/S</b> throttle/brake · <b>A/D</b> steer · <b>Space</b> overtake · <b>R</b> ERS · <b>P</b> box · <b>C</b> camera · <b>F</b> flashback · <b>[ ]</b> brake bias · <b>F8</b> AI drive · <b>Esc</b> pause';
-      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
+      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? (cfg.sprintQ ? `<b>SPRINT QUALIFYING · SQ1</b> · ${QK_LAPS} timed laps per part · Mediums in SQ1 and SQ2, Softs in SQ3` : `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2`) : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
       if (W.T.def.layout === 'approximated layout') hudMsg(0, `${def.venue}: approximated layout`, 4);
       $('loading').textContent = 'Preparing shaders';
       await precompileScene();
@@ -6810,8 +6817,8 @@ function endSolo() {
   const W = STATE.W; STATE.resultsShown = true; STATE.paused = true;
   if (W.session.type === 'practice') { toMenu('race'); return; }
   const rows = qualiClassification(W), o = $('overlay'); o.className = 'overlay';
-  o.innerHTML = `<div class="card wide"><div class="kicker">QUALIFYING · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
-    <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.part < 2 && W.qk ? 'Q' + (r.part + 1) : r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
+  o.innerHTML = `<div class="card wide"><div class="kicker">${W.cfg.sprintQ ? 'SPRINT QUALIFYING' : 'QUALIFYING'} · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
+    <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.part < 2 && W.qk ? qkName(W, r.part) : r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
     <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;

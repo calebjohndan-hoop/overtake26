@@ -802,10 +802,10 @@ function computeOrder(W) {
 }
 
 // ---------------- qualifying: AI flying laps simulated with the same model ----------------
-function simulateFlyingLap(W, car) {
+function simulateFlyingLap(W, car, cmp = 'S') {
   const T = W.T, sim = new AICar(car.team, car.driver, -1);
   if (W.autoWing != null) setWing(sim.spec, W.autoWing);
-  sim.skill = car.skill; sim.fitTyres('S'); sim.tyreT = [COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt, COMPOUNDS.S.opt];
+  sim.skill = car.skill; sim.fitTyres(cmp); sim.tyreT = Array(4).fill(COMPOUNDS[cmp].opt);
   sim.fuel = 8; sim.s = T.L - 700; sim.d = T.lineD[trackIdx(T, sim.s)]; sim.v = 70; sim.dTarget = sim.d;
   const fakeW = { T, cars: [sim], session: { type: 'quali' }, wearScale: 1, aiMul: W.aiMul, time: 0 };
   const dt = 1 / 60; let t = 0, start = -1, prev = sim.s;

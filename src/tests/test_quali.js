@@ -27,3 +27,19 @@ assert(rows.every((r, k) => k === 0 || r.part < rows[k - 1].part || (r.part === 
 assert.strictEqual(rows[15].entry.human, P.entry.human, 'player 16th');
 console.log('ALL PASSED');
 })();`);
+// Sprint Qualifying: SQ labels, Mediums for SQ1/SQ2 (slower AI times), Softs in SQ3
+eval(src + `
+;(function(){
+TEAMS.length = 0; TEAMS.push(...JSON.parse(fs.readFileSync(path.join(dir,'teams.json'),'utf8')));
+const cal = JSON.parse(fs.readFileSync(path.join(dir,'calendar.json'),'utf8'));
+const W = createWorld({ trackDef: cal.find(t => t.id === 'spielberg'), type:'quali', laps: 5, difficulty: 1, playerTeam:'halcyon', playerName:'T', startCompound:'M', sprintQ: true });
+const msgs = []; W.onMessage = (c, t) => msgs.push(t);
+worldStep(W, 1 / SIM_HZ, {thr:0,brk:0,steer:0});
+const P = W.players[0];
+P.lapTimes.push({ t: 1, valid: true }, { t: 1, valid: true }); qkEndPart(W);
+P.lapTimes.push({ t: 1, valid: true }, { t: 1, valid: true }); qkEndPart(W);
+assert(/END OF SQ1 — P1, through to SQ2/.test(msgs[0]) && /END OF SQ2 — P1, through to SQ3 on Softs/.test(msgs[1]), msgs);
+assert.strictEqual(P.compound, 'S', 'Softs for SQ3');
+assert(W.qk.mF > 1.002, 'Mediums are slower: ' + W.qk.mF);
+console.log('SPRINT QUALI PASSED');
+})();`);

@@ -204,7 +204,7 @@ function startSession(type, over, isNet) {
       STATE.mode = 'session'; INPUTS.forEach(I => { I.aeroLatch = false; I.thr = I.brk = I.steer = 0; });
       $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
       $('help').innerHTML = STATE.split ? '<b>P1</b> WASD · Space overtake · R ERS · C cam  ·  <b>P2</b> Arrows · Enter overtake · / ERS · , cam  ·  <b>Esc</b> pause' : '<b>W/S</b> throttle/brake · <b>A/D</b> steer · <b>Space</b> overtake · <b>R</b> ERS · <b>P</b> box · <b>C</b> camera · <b>F</b> flashback · <b>[ ]</b> brake bias · <b>F8</b> AI drive · <b>Esc</b> pause';
-      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2` : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
+      hudBanner(type === 'race' ? `<b>${def.event.toUpperCase()}${W.sprint ? ' · SPRINT' : ''}</b> · ${cfg.laps} LAPS` : type === 'quali' ? (cfg.sprintQ ? `<b>SPRINT QUALIFYING · SQ1</b> · ${QK_LAPS} timed laps per part · Mediums in SQ1 and SQ2, Softs in SQ3` : `<b>QUALIFYING · Q1</b> · ${QK_LAPS} timed laps per part · 6 out in Q1 and Q2`) : `<b>TIME TRIAL</b> · ${def.venue}`, '', 4);
       if (W.T.def.layout === 'approximated layout') hudMsg(0, `${def.venue}: approximated layout`, 4);
       $('loading').textContent = 'Preparing shaders';
       await precompileScene();
@@ -298,8 +298,8 @@ function endSolo() {
   const W = STATE.W; STATE.resultsShown = true; STATE.paused = true;
   if (W.session.type === 'practice') { toMenu('race'); return; }
   const rows = qualiClassification(W), o = $('overlay'); o.className = 'overlay';
-  o.innerHTML = `<div class="card wide"><div class="kicker">QUALIFYING · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
-    <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.part < 2 && W.qk ? 'Q' + (r.part + 1) : r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
+  o.innerHTML = `<div class="card wide"><div class="kicker">${W.cfg.sprintQ ? 'SPRINT QUALIFYING' : 'QUALIFYING'} · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
+    <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.part < 2 && W.qk ? qkName(W, r.part) : r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
     <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
