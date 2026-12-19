@@ -11,6 +11,7 @@ const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 // ---------------- Season: every championship round in order, championship points kept between visits ----------------
 const SEASON_KEY = 'ot26.season';
 const seasonRounds = () => CALENDAR.filter(t => t.round != null && !t.custom);   // championship rounds only: no imported circuits, no circuits off the 2026 calendar
+const raceDay = t => t.date ? new Date(t.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';   // the 2026 race date
 function seasonLoad() { try { const s = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null'); if (s && s.pts) return s; } catch (e) {} return null; }
 function seasonSave(s) { try { localStorage.setItem(SEASON_KEY, JSON.stringify(s)); } catch (e) {} }
 function seasonNew() { const s = { round: 0, pts: {}, tpts: {}, races: [], team: SETTINGS.team, started: Date.now() }; seasonSave(s); return s; }
@@ -61,7 +62,7 @@ function seasonHTML() {
   return `<div class="two season"><div class="panel">
     <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + seasonRounds().length}</div>
     <h2>${done ? (myPos === 1 ? 'World Champion!' : 'Season complete') : next.event}</h2>
-    <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
+    <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${raceDay(next)} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
     ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — qualifying <span>›</span></button>`}
     <div class="sec"><label>Constructors</label><div class="stand">${teams.map((x, k) => `<div class="sr ${x.t.id === team ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${x.t.c1}"></i><span class="n">${x.t.name}</span><b class="num">${x.p}</b></div>`).join('')}</div></div>
     <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
@@ -380,7 +381,7 @@ function renderMenu(page) {
 }
 const chip = (group, val, label, cur) => `<span class="chip ${String(cur) === String(val) ? 'sel' : ''}" data-set="${group}" data-v="${val}">${label}</span>`;
 function trackStrip(sel) {
-  return `<div class="rounds">${CALENDAR.map(t => `<div class="rd ${t.id === sel ? 'sel' : ''}" data-track="${t.id}"><span class="no">${t.round ?? '·'}</span><span class="vn">${t.venue}<small>${t.country}</small></span><span class="badge ${t.layout !== 'approximated layout' ? 'rec' : ''}">${t.layout === 'survey' ? 'Real data' : t.layout === 'approximated layout' ? 'Approx.' : t.layout}</span></div>`).join('')}</div>`;
+  return `<div class="rounds">${CALENDAR.map(t => `<div class="rd ${t.id === sel ? 'sel' : ''}" data-track="${t.id}"><span class="no">${t.round ?? '·'}</span><span class="vn">${t.venue}<small>${t.country}${t.date ? ' · ' + raceDay(t) : ''}</small></span><span class="badge ${t.layout !== 'approximated layout' ? 'rec' : ''}">${t.layout === 'survey' ? 'Real data' : t.layout === 'approximated layout' ? 'Approx.' : t.layout}</span></div>`).join('')}</div>`;
 }
 function pageHTML(p) {
   const def = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0], A = SETTINGS.assists;
