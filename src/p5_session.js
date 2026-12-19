@@ -188,7 +188,7 @@ const qkName = (W, p) => (W.cfg.sprintQ ? 'SQ' : 'Q') + (Math.min(p, 2) + 1);
 const qkTyre = (W, p) => W.cfg.sprintQ ? (p < 2 ? 'M' : 'S') : null;   // Sprint Qualifying: Mediums in SQ1 and SQ2, Softs in SQ3
 function qkAiTime(W, k, p) {                                     // an AI car's best in part p: its flying lap, track evolution, the compound it must run
   const K = W.qk;
-  if (qkTyre(W, p) === 'M' && K.mF == null) { const e = W.entries.find(x => !x.human), c = () => { const a = new AICar(e.team, e.driver, e.idx); a.skill = e.driver.skill; return a; }; K.mF = simulateFlyingLap(W, c(), 'M') / simulateFlyingLap(W, c(), 'S'); }
+  if (qkTyre(W, p) === 'M' && K.mF == null) { const sp = makeCarSpec(benchTeam()), lap = c => speedProfile(W.T, sp, (W.T.grip || 1) * TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[c]), REGS.minMassKg + 10).lapTime; K.mF = lap('M') / lap('S'); }   // ideal-lap ratio: one simulated lap each is too noisy
   return W.aiQ.final[k] * (1 + QK_EVO[p] + (srand() - 0.5) * 0.003) * (qkTyre(W, p) === 'M' ? K.mF : 1);
 }
 const aiQualiLap = (W, e) => { const c = new AICar(e.team, e.driver, e.idx); c.skill = e.driver.skill; return simulateFlyingLap(W, c) * (1 + (srand() - 0.5) * 0.004); };
