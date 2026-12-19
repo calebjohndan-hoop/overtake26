@@ -57,7 +57,7 @@ function seasonApply(W, rows) {
 function seasonHTML() {
   const s = seasonLoad();
   if (!s) return `<div class="two"><div class="panel"><div class="kicker">2026 WORLD CHAMPIONSHIP</div><h2>Season mode</h2>
-    <p class="note">Race all ${seasonRounds().length} rounds in calendar order: qualifying then the Grand Prix at each, with championship points (25-18-15-12-10-8-6-4-2-1) for drivers and constructors. Your progress is saved in this browser. Race length, difficulty, weather and aids come from the Race page.</p>
+    <p class="note">Race all ${seasonRounds().length} rounds of 2026 in calendar order: qualifying then the Grand Prix at each, and at the six sprint weekends Sprint Qualifying and a Sprint first. Championship points for drivers and constructors: 25-18-15-12-10-8-6-4-2-1 in a Grand Prix, 8-7-6-5-4-3-2-1 in a Sprint. Your progress is saved in this browser. Race length, difficulty, weather and aids come from the Race page.</p>
     <p class="note">You drive for <b>${teamById(SETTINGS.team).name}</b> (change it in the Garage before starting).</p>
     <button class="primary go" data-act="season-new">Start the season <span>›</span></button></div><div class="panel"></div></div>`;
   const team = s.team || SETTINGS.team, done = s.round >= seasonRounds().length;

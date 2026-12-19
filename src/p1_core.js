@@ -31,7 +31,10 @@ const REG_ASSUMPTIONS = [
   'Active aero: Corner mode ClA 4.95 / CdA 0.92, Straight mode ClA 1.9 / CdA 0.78 (scaled by the wing level). Grip is set per circuit from its real 2026 pole, within ±7%, so a qualifying lap by the fastest AI car lands within about 1% of the real pole (1–2.3% at the few circuits where that limit is reached). Straight mode allowed for every car in designated zones, any lap; it closes on braking or steering.',
   'Car: 768 kg minimum with driver, 3.40 m wheelbase, 1.90 m width, narrower 18-inch tyres. Race fuel ~70 kg of sustainable fuel (no refuelling).',
   'Sporting: two different dry compounds required in races of 8+ laps; track-limit warnings x3 then 5 s penalties; 80 km/h pit limit.',
-  'Calendar is the 24-round 2026 schedule as originally published; in-season changes are not reflected.',
+  'Calendar is the 2026 season as raced: 23 rounds from Melbourne (8 March) to Abu Dhabi (6 December). The Saudi Arabian GP was cancelled and the Bahrain GP was run at Sepang; Jeddah and Sakhir stay playable outside the championship.',
+  'Weekends: qualifying is a knockout (Q1 and Q2 each drop six of the 22 cars, Q3 decides pole among ten). China, Miami, Canada, Britain, the Netherlands and Singapore are sprint weekends: Sprint Qualifying (Mediums in SQ1/SQ2, Softs in SQ3), a Sprint of about 100 km, then Qualifying and the Grand Prix.',
+  'Points: Grand Prix 25-18-15-12-10-8-6-4-2-1, Sprint 8-7-6-5-4-3-2-1, no fastest-lap point; ties go to Grand Prix countback (most wins, then 2nd places...). The two-compound rule and its compulsory stop apply to the dry Grand Prix only.',
+  'Teams are fictional but each mirrors a real 2026 team: colours, power-unit supplier, strengths and the pace order of the final standings (benchmark car to the 11th, newest team), and reliability by power unit.',
 ];
 
 // =====================================================================================
