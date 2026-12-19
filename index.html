@@ -6523,6 +6523,9 @@ function netRelay(text, kind) { const L = NET.lobby; if (L && L.role === 'host')
 const TRACK_CACHE = new Map();
 const getTrack = def => { if (!TRACK_CACHE.has(def.id)) TRACK_CACHE.set(def.id, compileTrack(def)); return TRACK_CACHE.get(def.id); };
 const raceLapsFor = (def, len) => String(len).endsWith('%') ? Math.max(3, Math.round(def.laps * parseFloat(len) / 100)) : +len;
+const sprintLapsFor = (def, len) => Math.max(3, Math.round(raceLapsFor(def, len) * sprintFullLaps(def) / (def.laps || 50)));
+// a race weekend starts with Sprint Qualifying at a sprint round (unless its Sprint is already run), else with Qualifying
+const weekendStart = (def, sprintDone) => startSession('quali', def && def.sprint && !sprintDone ? { sprintQ: true, startCompound: 'M' } : null);
 const pbKey = id => 'ot26.pb.' + id;
 const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 
@@ -6584,7 +6587,7 @@ function seasonHTML() {
     <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + seasonRounds().length}</div>
     <h2>${done ? (myPos === 1 ? 'World Champion!' : 'Season complete') : next.event}</h2>
     <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${raceDay(next)} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
-    ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — qualifying <span>›</span></button>`}
+    ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — ${next.sprint && !(s.sp && s.sp.id === next.id) ? 'Sprint qualifying' : 'qualifying'} <span>›</span></button>`}
     <div class="sec"><label>Constructors</label><div class="stand">${teams.map((x, k) => `<div class="sr ${x.t.id === team ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${x.t.c1}"></i><span class="n">${x.t.name}</span><b class="num">${x.p}</b></div>`).join('')}</div></div>
     <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}${r.sp ? ' · sprint +' + r.sp : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
     <button data-act="season-reset" class="ghostbtn">Abandon season</button></div>
@@ -6821,11 +6824,11 @@ function endSolo() {
   const rows = qualiClassification(W), o = $('overlay'); o.className = 'overlay';
   o.innerHTML = `<div class="card wide"><div class="kicker">${W.cfg.sprintQ ? 'SPRINT QUALIFYING' : 'QUALIFYING'} · CLASSIFICATION</div><h2>${W.T.def.event}</h2><div class="sub">AI laps are simulated flying laps with the same car model as yours.</div>
     <div class="restable">${rows.map(r => `<div class="rr ${r.entry.human ? 'me' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.entry.team.c1}"></i><span class="n">${r.entry.driver.name}<small>${r.entry.team.name}</small></span><span class="t num">${isFinite(r.time) ? fmtTime(r.time) : 'NO TIME'}</span><span class="g num">${r.part < 2 && W.qk ? qkName(W, r.part) : r.pos > 1 && isFinite(r.time) ? '+' + r.gap.toFixed(3) : ''}</span></div>`).join('')}</div>
-    <div class="btns">${STATE.weekend ? '<button class="primary" data-a="race">Start the race from this grid</button>' : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
+    <div class="btns">${STATE.weekend ? `<button class="primary" data-a="race">Start the ${W.cfg.sprintQ ? 'Sprint' : 'race'} from this grid</button>` : ''}<button data-a="again">Run qualifying again</button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
-    if (t.dataset.a === 'race') startSession('race', { grid: rows.map(r => r.entry.idx) });
-    else if (t.dataset.a === 'again') startSession('quali');
+    if (t.dataset.a === 'race') startSession('race', Object.assign({ grid: rows.map(r => r.entry.idx) }, W.cfg.sprintQ ? { sprint: true, laps: sprintLapsFor(W.T.def, SETTINGS.length) } : {}));
+    else if (t.dataset.a === 'again') startSession('quali', W.cfg.sprintQ ? { sprintQ: true, startCompound: 'M' } : null);
     else if (t.dataset.a === 'tele') teleDownload(W);
     else toMenu('home');
   };
@@ -6845,11 +6848,12 @@ function showRaceResults() {
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonTable(season, season.team || SETTINGS.team).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
-    <div class="btns">${season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
+    <div class="btns">${W.sprint && STATE.weekend ? '<button class="primary" data-a="gpq">Go to Grand Prix qualifying</button>' : season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'again') startSession('race', Object.assign({}, W.cfg, { compiled: null }));
     else if (t.dataset.a === 'season') { STATE.season = false; toMenu('season'); }
+    else if (t.dataset.a === 'gpq') weekendStart(W.T.def, true);
     else if (t.dataset.a === 'tele') teleDownload(W);
     else if (t.dataset.a === 'watch') { o.classList.add('hidden'); STATE.view = 'race'; $('hud').classList.remove('hidden'); W.autopilot = true; for (const p of W.players) p.autopilot = true; hudMsg(0, 'Cool-down lap · Esc for the results', 4); }
     else { if (W.net) netLeave(); toMenu(W.net ? 'mp' : 'home'); }
@@ -6909,7 +6913,7 @@ function pageHTML(p) {
   if (p === 'home') return `<div class="hero"><div class="kicker">2026 SEASON · ${seasonRounds().length} ROUNDS · NEW-ERA RULES</div><h1>Active aero.<br>Electric punch.<br><span>Overtake mode.</span></h1>
       <p>A physics-first Grand Prix simulator: 750 kW hybrid power units, Straight and Corner aero modes, tyre temperature and wear, and full race weekends.</p></div>
     <div class="tiles">
-      <div class="tile big" data-go="weekend"><small>RACE WEEKEND</small><b>Grand Prix</b><span>Qualifying then the race at ${def.venue}</span></div>
+      <div class="tile big" data-go="weekend"><small>RACE WEEKEND</small><b>Grand Prix</b><span>${def.sprint ? 'Sprint weekend' : 'Qualifying then the race'} at ${def.venue}</span></div>
       <div class="tile" data-page="season"><small>CHAMPIONSHIP</small><b>Season</b><span>${((s, R) => s ? (s.round >= R.length ? 'Season complete' : 'Round ' + (s.round + 1) + ' · ' + R[s.round].venue) : 'All ' + R.length + ' rounds, points & standings')(seasonLoad(), seasonRounds())}</span></div>
       <div class="tile" data-go="quick"><small>JUMP IN</small><b>Quick race</b><span>Straight to the grid</span></div>
       <div class="tile" data-go="tt"><small>SOLO</small><b>Time trial</b><span>Chase your best lap</span></div>
@@ -7052,14 +7056,14 @@ function menuClick(e) {
     saveSettings(); renderMenu(); return;
   }
   if (d.as) { SETTINGS.assists[d.as] = !SETTINGS.assists[d.as]; saveSettings(); renderMenu(); return; }
-  if (d.start) { STATE.season = false; STATE.weekend = MENU.raceMode === 'weekend'; startSession(MENU.raceMode === 'weekend' ? 'quali' : MENU.raceMode === 'quick' ? 'race' : 'practice'); return; }
+  if (d.start) { STATE.season = false; STATE.weekend = MENU.raceMode === 'weekend'; if (MENU.raceMode === 'weekend') weekendStart(CALENDAR.find(x => x.id === SETTINGS.track)); else startSession(MENU.raceMode === 'quick' ? 'race' : 'practice'); return; }
   const def = CALENDAR.find(x => x.id === SETTINGS.track) || CALENDAR[0];
   switch (d.act) {
     case 'reload': location.reload(); break;
     case 'season-new': seasonNew(); renderMenu('season'); break;
     case 'season-reset': if (confirmReset()) { localStorage.removeItem(SEASON_KEY); renderMenu('season'); } break;
     case 'season-go': { const s = seasonLoad(); if (!s || s.round >= seasonRounds().length) break; if (s.team && s.team !== SETTINGS.team) { SETTINGS.team = s.team; saveSettings(); }
-      SETTINGS.track = seasonRounds()[s.round].id; STATE.season = true; STATE.weekend = true; MENU.raceMode = 'weekend'; saveSettings(); startSession('quali'); break; }
+      const r = seasonRounds()[s.round]; SETTINGS.track = r.id; STATE.season = true; STATE.weekend = true; MENU.raceMode = 'weekend'; saveSettings(); weekendStart(r, s.sp && s.sp.id === r.id); break; }
     case 'wheeloff': SETTINGS.wheel.on = false; saveSettings(); renderMenu(); break;
     case 'wheelcal': wheelWizard(); break;
     case 'host': netHost(SETTINGS.mp.transport); break;
