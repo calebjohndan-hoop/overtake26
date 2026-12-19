@@ -341,7 +341,7 @@ function pitStep(car, dt, W) {
   if (rel < p.rampIn) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
     const toLine = p.rampIn - 3 - rel, mu = pitMu(car, T), sp = car.spec;
     vT = pitInV(p, toLine);
-    if (car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
+    if (!car.pitIn && car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
     { stopA = Math.min(pmDecel(car.v, mu, car.mass, sp.ClA_c, sp.CdA_c), Math.max(pmDecel(car.v, mu * 0.85, car.mass, sp.ClA_c, sp.CdA_c), (car.v * car.v - p.limit * p.limit) / (2 * Math.max(0.05, toLine)))); stopV = p.limit - 0.05; }
     dT = lerp(car.pitD0, lane, smooth01(rel / p.rampIn));
   }
@@ -354,6 +354,8 @@ function pitStep(car, dt, W) {
     if (p.tunnel) vT = Math.min(70, p.tunnel.vmax(rel), rel > p.len - p.tunnel.merge ? vT : 70);   // its own road: its own bends, the track's only where it merges
   }
   else { vT = p.limit; dT = lane; }
+  const drv = car.pitIn, inZone = rel >= p.rampIn && rel <= p.len - p.rampOut;   // a human driving: throttle and brake are theirs, the lane is the path
+  if (drv && !exitRoad) vT = car.pitLim ? p.limit - 0.05 : 95;
   if (car.pitState === 1) {
     const toBox = car.boxRel - rel;
     if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
@@ -371,7 +373,10 @@ function pitStep(car, dt, W) {
   // out of the box: a steady launch, ~0.7 g, up to the limiter (about 3.3 s, as at Spa 2026); past the exit line it is full power, ~1.3 g
   const launch = car.pitState === 3 && !exitRoad;
   const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : launch ? clamp((vT - car.v) * 6, -28, 7) : clamp((vT - car.v) * 3, -28, 9)) * dt;
-  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vNext, car.v - stopA * dt)) : Math.max(0, vNext);
+  let vN = vNext;
+  if (drv) { vN = Math.max(0, car.v + (drv.thr * (exitRoad ? 13 : 9) - drv.brk * 30 - 0.8) * dt); if (vN > vT) vN = Math.max(vT, car.v - 28 * dt); }
+  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vN, car.v - stopA * dt)) : Math.max(0, vN);
+  if (drv && inZone && car.v > p.limit + 0.15 && !car.pitSpeeding) { car.pitSpeeding = true; pitSpeeding(W, car, car.v); }   // 0.5 km/h tolerance, once per stop
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
     const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
@@ -387,7 +392,7 @@ function pitStep(car, dt, W) {
 }
 function enterPit(car, W) {
   const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.rampIn) return;   // only from the pit entry itself (not after a jump in position)
-  car.pitState = 1; car.pitD0 = car.d; car.wantPit = false;
+  car.pitState = 1; car.pitD0 = car.d; car.wantPit = false; car.pitSpeeding = false;
   car.boxRel = T.pit.boxStart + car.boxIndex * T.pit.boxSpacing;
 }
 function doPitService(car, W) {

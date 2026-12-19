@@ -360,7 +360,7 @@ window.addEventListener('error', e => showError(e.error || e.message));
 function controlsTable() {
   const rows = [['Throttle / brake', 'W / S', '↑ / ↓', 'RT / LT'], ['Steer', 'A / D', '← / →', 'Left stick'], ['Overtake mode (when armed)', 'Space', 'Enter', 'A'],
     ['Straight mode (manual aero)', 'X', '.', 'X'], ['ERS mode', 'R', '/', 'B'], ['Gear up / down (manual)', 'E / Q', 'R-Shift / R-Ctrl', 'RB / LB'],
-    ['Box call · Soft → Medium → Hard → cancel', 'P', "'", 'View'], ['Camera', 'C', ',', 'Y'], ['Reset car to track', 'Backspace', 'Delete', 'D-pad ↓'],
+    ['Box call · Soft → Medium → Hard → cancel', 'P', "'", 'View'], ['Pit limiter (80 km/h)', 'I', '\\', 'L-stick press'], ['Camera', 'C', ',', 'Y'], ['Reset car to track', 'Backspace', 'Delete', 'D-pad ↓'],
     ['Racing line / aids 1-5', 'L · 1-5', '', 'D-pad ↑'], ['Brake bias rearward / forward', '[ / ]', '', 'D-pad →'], ['Flashback (rewind ~4 s, offline)', 'F', '', 'D-pad ←'],
     ['AI drives your car', 'F8', '', ''], ['Commentary on / off', 'K', '', ''], ['Pause', 'Esc', 'Esc', 'Start']];
   return `<table class="ctl"><tr><th>Action</th><th>Player 1 / solo</th><th>Player 2 (split)</th><th>Gamepad</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td><kbd>${r[1]}</kbd></td><td>${r[2] ? '<kbd>' + r[2] + '</kbd>' : ''}</td><td>${r[3]}</td></tr>`).join('')}</table>

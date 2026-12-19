@@ -274,6 +274,12 @@ function setupRace(W) {
 
 // Penalties: P.penalty = seconds still to serve. Served by waiting in the pit box at the next stop
 // (P.penServed), otherwise added to the race time at the flag, as in the F1 Sporting Regulations.
+// Over the pit-lane limit: a 5 s time penalty in the race (as the stewards give), a reprimand in practice and qualifying
+function pitSpeeding(W, P, v) {
+  const kph = (v * 3.6).toFixed(1);
+  if (W.session.type === 'race') givePenalty(W, P, 5, `speeding in the pit lane (${kph} km/h)`);
+  else W.onMessage && W.onMessage(P, `PIT LANE SPEEDING — ${kph} km/h, limit ${Math.round(W.T.pit.limit * 3.6)}`);
+}
 function givePenalty(W, P, sec, why) {
   P.penalty = (P.penalty || 0) + sec; P.penTotal = (P.penTotal || 0) + sec;
   W.onMessage && W.onMessage(P, `${sec} SECOND TIME PENALTY — ${why}`);
@@ -533,7 +539,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); }
+  if (P.pitState) { P.pitIn = W.autopilot && P === W.players[0] || P.autopilot ? null : input; pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field

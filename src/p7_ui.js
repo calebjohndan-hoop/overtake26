@@ -15,8 +15,8 @@ const KEYS = {};
 const mkInput = () => ({ thr: 0, brk: 0, steer: 0, aeroLatch: false, ot: false, up: false, down: false, kb: { thr: 0, brk: 0, steer: 0 } });
 const INPUTS = [mkInput(), mkInput()], INPUT = INPUTS[0];
 const KB_MAP = [
-  { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], gu: ['KeyE', 'ShiftLeft'], gd: ['KeyQ', 'ControlLeft'], ot: ['Space'], ers: ['KeyR'], aero: ['KeyX'], cam: ['KeyC'], pit: ['KeyP'], wing: ['KeyO'], reset: ['Backspace'] },
-  { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], gu: ['ShiftRight'], gd: ['ControlRight'], ot: ['Enter', 'Numpad0'], ers: ['Slash', 'Numpad1'], aero: ['Period', 'Numpad2'], cam: ['Comma', 'Numpad3'], pit: ['Quote', 'Numpad4'], wing: ['Semicolon', 'Numpad6'], reset: ['Delete', 'Numpad5'] },
+  { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], gu: ['KeyE', 'ShiftLeft'], gd: ['KeyQ', 'ControlLeft'], ot: ['Space'], ers: ['KeyR'], aero: ['KeyX'], cam: ['KeyC'], pit: ['KeyP'], wing: ['KeyO'], reset: ['Backspace'], lim: ['KeyI'] },
+  { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], gu: ['ShiftRight'], gd: ['ControlRight'], ot: ['Enter', 'Numpad0'], ers: ['Slash', 'Numpad1'], aero: ['Period', 'Numpad2'], cam: ['Comma', 'Numpad3'], pit: ['Quote', 'Numpad4'], wing: ['Semicolon', 'Numpad6'], reset: ['Delete', 'Numpad5'], lim: ['Backslash', 'Numpad7'] },
 ];
 const keyFor = (p, act) => STATE.split ? KB_MAP[p][act] : KB_MAP[0][act].concat(p === 0 ? KB_MAP[1][act] : []);
 const approach = (v, t, rate, dt) => v < t ? Math.min(t, v + rate * dt) : Math.max(t, v - rate * dt);
@@ -38,7 +38,7 @@ function onKey(code) {
   if (STATE.paused) return;
   const W = STATE.W; if (!W) return;
   for (let p = 0; p < W.players.length; p++) {
-    for (const act of ['gu', 'gd', 'ot', 'ers', 'aero', 'cam', 'pit', 'wing', 'reset']) if (keyFor(p, act).includes(code)) playerAction(p, act);
+    for (const act of ['gu', 'gd', 'ot', 'ers', 'aero', 'cam', 'pit', 'wing', 'reset', 'lim']) if (keyFor(p, act).includes(code)) playerAction(p, act);
   }
   const A = SETTINGS.assists;
   switch (code) {
@@ -67,6 +67,7 @@ function playerAction(p, act) {
     case 'cam': { const v = R3.views[p]; if (v) { v.mode = (v.mode + 1) % CAM_NAMES.length; v.init = false; if (p === 0) SETTINGS.cam = v.mode; else SETTINGS.p2.cam = v.mode; saveSettings(); hudMsg(p, 'Camera · ' + CAM_NAMES[v.mode], 1); } break; }
     case 'pit': cyclePit(p); break;
     case 'wing': toggleWing(p); break;
+    case 'lim': P.pitLim = !P.pitLim; hudMsg(p, P.pitLim ? `PIT LIMITER ON — ${Math.round(W.T.pit.limit * 3.6)} km/h` : 'Pit limiter off', 1.4); break;
     case 'reset': recoverCar(p); break;
     case 'fb': doFlashback(); break;
   }
@@ -197,7 +198,7 @@ function readInput(dt) {
     if (pr(9) && STATE.mode === 'session') escAction();
     if (STATE.mode === 'session' && !STATE.paused && W && W.players[p]) {
       if (pr(0)) playerAction(p, 'ot'); if (pr(2)) playerAction(p, 'aero'); if (pr(1)) playerAction(p, 'ers'); if (pr(3)) playerAction(p, 'cam');
-      if (pr(5)) I.up = true; if (pr(4)) I.down = true; if (pr(8)) playerAction(p, 'pit'); if (pr(12)) toggleAssist('line'); if (pr(13)) playerAction(p, 'reset'); if (pr(14)) doFlashback(); if (pr(15)) adjustBias(p, (P => (P.bb ?? P.spec.brakeBias) >= 0.6 ? -0.03 : 0.005)(W.players[p]));
+      if (pr(5)) I.up = true; if (pr(4)) I.down = true; if (pr(8)) playerAction(p, 'pit'); if (pr(10)) playerAction(p, 'lim'); if (pr(12)) toggleAssist('line'); if (pr(13)) playerAction(p, 'reset'); if (pr(14)) doFlashback(); if (pr(15)) adjustBias(p, (P => (P.bb ?? P.spec.brakeBias) >= 0.6 ? -0.03 : 0.005)(W.players[p]));
     }
     if (STATE.mode === 'menu' && pr(0)) { const f = document.activeElement; if (f && f.click && f !== document.body) f.click(); }
     gpPrev[gp.index] = gp.buttons.map(b => b.pressed);
@@ -616,6 +617,11 @@ class PlayerHUD {
     const e = this.e, prof = W.profile && W.profile.v, T = W.T, S = W.session;
     const show = (cls, k, w, l, v) => { e.coach.className = 'coach ' + cls; e.ck.textContent = k; e.cw.textContent = w; e.ctl.textContent = l; e.cs.textContent = v; };
     if (P.retired || P.finished) { e.coach.classList.add('hidden'); this.coachSt = undefined; return; }
+    if (P.pitState && !(W.autopilot && P === W.players[0] || P.autopilot)) {   // driving the pit lane yourself: the limiter and the speed against the limit
+      const lim = Math.round(T.pit.limit * 3.6), kph = Math.round(P.v * 3.6), rel = fwdDist(T, T.pit.sEntry, P.s);
+      const zone = rel < T.pit.rampIn ? 'LIMIT LINE ' + Math.max(0, Math.round(T.pit.rampIn - rel)) + ' m' : P.pitState === 2 ? 'IN THE BOX' : 'LIMIT ' + lim + ' km/h';
+      show(P.v * 3.6 > lim + 0.5 ? 'vsc brake' : 'vsc', 'PIT LANE', P.pitLim ? 'LIMITER ON' : 'LIMITER OFF · I', zone, kph); return;
+    }
     if (S.type === 'race' && S.state === 'formation' && !P.pitState) {   // formation lap: where the grid slot is
       const toSlot = fwdDist(T, P.s, P.formSlotS), near = (P.formDist || 0) > T.L * 0.55;
       show('vsc form', 'FORMATION LAP', P.formParked ? 'ON GRID' : 'NO OVERTAKING', near ? 'GRID SLOT P' + P.gridPos : 'YOUR SLOT', near && !P.formParked ? Math.round(toSlot) + ' m' : 'P' + P.gridPos); return;
@@ -741,7 +747,7 @@ class PlayerHUD {
       e.ahead.textContent = ah ? (isFinite(P.interval) ? '+' + P.interval.toFixed(1) : '--') : 'LEAD'; e.acode.textContent = ah ? ah.driver.code : ''; e.acode.style.borderColor = ah ? ah.team.c1 : 'transparent';
       e.behind.textContent = bh ? (isFinite(bh.interval) ? '-' + bh.interval.toFixed(1) : '--') : ''; e.bcode.textContent = bh ? bh.driver.code : ''; e.bcode.style.borderColor = bh ? bh.team.c1 : 'transparent';
     } else e.battle.classList.add('hidden');
-    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
+    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : P.pitIn && !P.pitLim ? `PIT LANE · LIMIT ${T.pit.limitKph} KM/H · PRESS I FOR THE LIMITER` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
     else if (P.pitRequest) { e.pit.classList.remove('hidden'); e.pit.textContent = `BOX THIS LAP · ${COMPOUNDS[P.pitRequest].name.toUpperCase()}`; }
     else e.pit.classList.add('hidden');
   }
