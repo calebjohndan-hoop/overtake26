@@ -112,7 +112,10 @@ class AICar extends CarBase {
 function aiTraffic(car, W, dt) {
   const T = W.T, L = T.L, i = trackIdx(T, car.s);
   if (car.style && car.styleLap !== car.lap) { car.styleLap = car.lap; car.jitD = (Math.random() - 0.5) * 0.7; car.late = 3 * car.style.brake + (Math.random() - 0.5) * 3; }   // this lap's line and braking points
-  car.lineOwn = car.style ? car.jitD + car.style.line * Math.sign(T.lk[i]) * Math.min(0.8, Math.abs(T.lk[i]) * 120) : 0;
+  // the line that suits this driver and this car: a car with power but little downforce is best on a tight, V-shaped line (square
+  // the corner off, straight-line the exit), a high-downforce car on a wide, flowing one carrying speed through the middle
+  const carLine = car.team ? clamp(((car.team.power ?? 1) - (car.team.aero ?? 1)) * 10, -1, 1) : 0;
+  car.lineOwn = car.style ? car.jitD + clamp(car.style.line * 0.8 + carLine * 0.6, -1, 1) * Math.sign(T.lk[i]) * Math.min(1.3, Math.abs(T.lk[i]) * 170) : 0;
   let want = T.lineD[i] + car.lineOwn;
   if (W.session.type === 'race' && car.prog < 650) want = lerp(car.startD, want, smooth01(car.prog / 650));   // hold grid lane at the start
   let blocker = null, bGap = 1e9; const cands = []; car.follow = false; let yieldNow = false;
