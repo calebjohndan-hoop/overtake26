@@ -1,0 +1,26 @@
+// Season: a Sprint adds 8-1 points without ending the round or counting for the countback; the Grand Prix then closes the round.
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const dir = fs.existsSync(path.join(__dirname, 'p9_menu.js')) ? __dirname : path.join(__dirname, '..');
+const m = fs.readFileSync(path.join(dir, 'p9_menu.js'), 'utf8');
+const src = m.slice(m.indexOf('const SEASON_KEY'), m.indexOf('function seasonHTML'));
+const store = {}, localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+const TEAMS = JSON.parse(fs.readFileSync(path.join(dir, 'teams.json'), 'utf8')), CALENDAR = JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf8'));
+const SETTINGS = { team: 'vireo', name: 'Me' };
+const S = new Function('localStorage', 'TEAMS', 'CALENDAR', 'SETTINGS', src + '; return { seasonNew, seasonApply, seasonLoad, seasonTable, seasonRounds };')(localStorage, TEAMS, CALENDAR, SETTINGS);
+const R = S.seasonRounds();
+assert.strictEqual(R.length, 23, '23 rounds in 2026');
+assert(!R.some(t => t.id === 'jeddah' || t.id === 'sakhir') && R[15].id === 'sepang', 'Saudi cancelled, Bahrain GP at Sepang');
+assert.deepStrictEqual(R.filter(t => t.sprint).map(t => t.id), ['shanghai', 'miami', 'montreal', 'silverstone', 'zandvoort', 'singapore']);
+S.seasonNew();
+const T = R[1], rows = pts => TEAMS.flatMap(t => t.drivers).map((d, k) => ({ car: { local: k === 9, driver: d, team: TEAMS[k >> 1] }, pos: k + 1, points: pts[k] || 0 }));
+S.seasonApply({ sprint: true, T: { id: T.id, def: T } }, rows([8, 7, 6, 5, 4, 3, 2, 1]));
+let s = S.seasonLoad();
+assert.strictEqual(s.round, 0, 'the Sprint does not end the round');
+assert.strictEqual(s.pts[TEAMS[0].drivers[0].code], 8);
+assert(!s.fin, 'Sprint places are not in the countback');
+S.seasonApply({ T: { id: T.id, def: T } }, rows([25, 18, 15, 12, 10, 8, 6, 4, 2, 1]));
+s = S.seasonLoad();
+assert.strictEqual(s.round, 1); assert.strictEqual(s.pts[TEAMS[0].drivers[0].code], 33);
+assert.strictEqual(s.races[0].sp, 0, 'player sprint points recorded with the round');
+assert.strictEqual(s.races[0].pts, 1);
+console.log('ALL PASSED');

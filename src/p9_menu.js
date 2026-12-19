@@ -41,11 +41,13 @@ function seasonApply(W, rows) {
   for (const r of rows) {
     const key = r.car.local ? 'PLAYER' : r.car.driver.code, p = r.points || 0;
     s.pts[key] = (s.pts[key] || 0) + p; s.tpts[r.car.team.id] = (s.tpts[r.car.team.id] || 0) + p;
-    (s.fin || (s.fin = {}))[key] = [...(s.fin[key] || []), r.car.dsq || r.dnf ? 99 : r.pos];   // finishing positions, for the countback
+    if (!W.sprint) (s.fin || (s.fin = {}))[key] = [...(s.fin[key] || []), r.car.dsq || r.dnf ? 99 : r.pos];   // Grand Prix finishing positions, for the countback
     if (top.length < 3) top.push(r.car.local ? SETTINGS.name : r.car.driver.name);
   }
-  const me = rows.find(r => r.car.local);
-  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: me ? (me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : me.pos) : '-', pts: me ? me.points || 0 : 0 });
+  const me = rows.find(r => r.car.local), res = me ? (me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : me.pos) : '-';
+  if (W.sprint) { s.sp = { id: W.T.id, me: res, pts: me ? me.points || 0 : 0 }; seasonSave(s); return s; }   // the Sprint scores; the round goes on to the Grand Prix
+  const sp = s.sp && s.sp.id === W.T.id ? s.sp : null; delete s.sp;
+  s.races.push({ id: W.T.id, venue: W.T.def.venue, top, me: res, pts: me ? me.points || 0 : 0, sp: sp ? sp.pts : undefined });
   s.round = Math.min(seasonRounds().length, s.round + 1); seasonSave(s);
   return s;
 }
@@ -65,7 +67,7 @@ function seasonHTML() {
     <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${raceDay(next)} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
     ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — qualifying <span>›</span></button>`}
     <div class="sec"><label>Constructors</label><div class="stand">${teams.map((x, k) => `<div class="sr ${x.t.id === team ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${x.t.c1}"></i><span class="n">${x.t.name}</span><b class="num">${x.p}</b></div>`).join('')}</div></div>
-    <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
+    <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}${r.sp ? ' · sprint +' + r.sp : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
     <button data-act="season-reset" class="ghostbtn">Abandon season</button></div>
     <div class="panel"><div class="sec"><label>Drivers' championship</label><div class="stand">${drivers.map((d, k) => `<div class="sr ${d.me ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${d.team.c1}"></i><span class="n">${d.name}<small>${d.team.short || d.team.name}</small></span><b class="num">${d.p}</b></div>`).join('')}</div></div></div></div>`;
 }
