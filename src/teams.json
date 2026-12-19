@@ -17,8 +17,8 @@
  "drivers":[{"name":"Marco Silvestri","code":"SIL","num":41,"skill":0.984,"nat":"SMR"},{"name":"Tomas Ibarra","code":"IBA","num":42,"skill":0.979,"nat":"CHI"}]},
 {"id":"talon","name":"Talon Works","short":"TALON","c1":"#ffd000","c2":"#1a1a1a","c3":"#ffffff","pattern":"stripes","finish":"gloss","power":0.986,"aero":0.972,"drag":1.000,
  "drivers":[{"name":"Wei Zhang","code":"ZHA","num":48,"skill":0.982,"nat":"CHN"},{"name":"Callum Reid","code":"REI","num":52,"skill":0.978,"nat":"SCO"}]},
-{"id":"equinox","name":"Equinox Grand Prix","short":"EQUINOX","c1":"#ff4f9a","c2":"#ffffff","c3":"#2b2d42","pattern":"fade","finish":"gloss","power":0.985,"aero":0.968,"drag":1.010,
- "drivers":[{"name":"Priya Raman","code":"RAM","num":57,"skill":0.981,"nat":"IND"},{"name":"Anton Volkov","code":"VOL","num":60,"skill":0.976,"nat":"EST"}]},
+{"id":"equinox","name":"Equinox Grand Prix","short":"EQUINOX","c1":"#ff5ca8","c2":"#005ba9","c3":"#ffffff","pattern":"fade","finish":"gloss","power":1.000,"aero":0.912,"drag":1.000,
+ "drivers":[{"name":"Priya Raman","code":"RAM","num":57,"skill":0.991,"nat":"IND"},{"name":"Anton Volkov","code":"VOL","num":60,"skill":0.998,"nat":"EST"}]},
 {"id":"zephyr","name":"Zephyr Motori","short":"ZEPHYR","c1":"#0b5d46","c2":"#d9e021","c3":"#ffffff","pattern":"sweep","finish":"gloss","power":0.982,"aero":0.965,"drag":1.010,
  "drivers":[{"name":"Soren Quist","code":"QUI","num":66,"skill":0.978,"nat":"DEN"},{"name":"Lucas Moreau","code":"MOR","num":70,"skill":0.974,"nat":"CAN"}]}
 ]
