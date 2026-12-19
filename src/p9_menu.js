@@ -381,7 +381,7 @@ function renderMenu(page) {
 }
 const chip = (group, val, label, cur) => `<span class="chip ${String(cur) === String(val) ? 'sel' : ''}" data-set="${group}" data-v="${val}">${label}</span>`;
 function trackStrip(sel) {
-  return `<div class="rounds">${CALENDAR.map(t => `<div class="rd ${t.id === sel ? 'sel' : ''}" data-track="${t.id}"><span class="no">${t.round ?? '·'}</span><span class="vn">${t.venue}<small>${t.country}${t.date ? ' · ' + raceDay(t) : ''}</small></span><span class="badge ${t.layout !== 'approximated layout' ? 'rec' : ''}">${t.layout === 'survey' ? 'Real data' : t.layout === 'approximated layout' ? 'Approx.' : t.layout}</span></div>`).join('')}</div>`;
+  return `<div class="rounds">${CALENDAR.map(t => `<div class="rd ${t.id === sel ? 'sel' : ''}" data-track="${t.id}"><span class="no">${t.round ?? '·'}</span><span class="vn">${t.venue}<small>${t.country}${t.date ? ' · ' + raceDay(t) : ''}${t.sprint ? ' · <b class="spr">Sprint</b>' : ''}</small></span><span class="badge ${t.layout !== 'approximated layout' ? 'rec' : ''}">${t.layout === 'survey' ? 'Real data' : t.layout === 'approximated layout' ? 'Approx.' : t.layout}</span></div>`).join('')}</div>`;
 }
 function pageHTML(p) {
   const def = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0], A = SETTINGS.assists;
