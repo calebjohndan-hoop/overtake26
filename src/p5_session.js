@@ -73,6 +73,7 @@ function encodeCar(c) {
     c.penalty || 0, c.gear || 0, _r2(thr), _r3(c.finishTime || 0), [...c.used].join(''), _r2(c.prog), Math.round(c.avgWear() * 100), c.tlWarn || 0];
 }
 function decodeCar(a) {
+  a = Array.from({ length: 31 }, (_, i) => { const v = Array.isArray(a) ? a[i] : 0; return i === 13 ? (/^[SMHIW]$/.test(v) ? v : 'M') : i === 27 ? String(v ?? '').replace(/[^SMHIW]/g, '').slice(0, 5) : Number.isFinite(+v) ? +v : 0; });   // sent by another player: numbers and known tyres only
   const f = a[12], nf = x => x < 0 ? (x === -1 ? NaN : x) : x;
   return { idx: a[0], x: a[1], y: a[2], h: a[3], yaw: a[4], pitch: a[5], roll: a[6], steer: a[7], s: a[8], d: a[9], v: a[10], aero: a[11],
     meta: { brkLight: f & 1, harvestFlag: !!(f & 2), pitState: (f >> 2) & 3, retired: !!(f & 16), finished: !!(f & 32), otActive: !!(f & 64), hidden: !!(f & 128),
