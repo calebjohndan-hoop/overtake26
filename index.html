@@ -1905,6 +1905,11 @@ function pitStep(car, dt, W) {
     const ki = Math.abs(T.kappa[trackIdx(T, car.s)]), inside = Math.sign(T.kappa[trackIdx(T, car.s)]) === Math.sign(car.d) ? 1 : -1;
     if (ki > 0.004) { const g = Math.max(4 * ki, 1 - inside * ki * Math.abs(car.d)); vT = Math.min(vT, Math.sqrt(11 / (ki * g))); }
   }
+  if (car.ai) {                                                    // don't drive through a human in the lane; after 8 s behind one who won't move, go past
+    let held = false;
+    for (const o of W.cars) { if (o.ai || !o.pitState || o.pitState === 2 || o.retired) continue; const g = fwdDist(T, car.s, o.s); if (g < 40 && Math.abs(o.d - car.d) < 2) { held = true; if ((car.pitHeld || 0) < 8) vT = Math.min(vT, Math.max(0, o.v + (g - 8) * 0.8)); } }
+    car.pitHeld = held ? (car.pitHeld || 0) + dt : 0;
+  }
   // out of the box: a steady launch, ~0.7 g, up to the limiter (about 3.3 s, as at Spa 2026); past the exit line it is full power, ~1.3 g
   const launch = car.pitState === 3 && !exitRoad;
   const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : launch ? clamp((vT - car.v) * 6, -28, 7) : clamp((vT - car.v) * 3, -28, 9)) * dt;

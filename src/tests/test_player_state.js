@@ -37,7 +37,11 @@ const Q = mk('practice', 'monza'), D = Q.players[0]; D.floorDmg = 0.4; D.susp = 
 // the AI driving the player's car boxes for a puncture
 const R = mk('race', 'monza'), C = R.players[0]; R.autopilot = true; puncture(R, C, 0); assert(C.pitRequest, 'puncture: box call');
 
-// @@
+// an AI car queues behind a human who is stopped in the pit lane
+const A = R.cars.find(c => c.ai), lane = R.T.pit.sign * R.T.pit.laneOff, s0 = R.T.pit.sEntry + R.T.pit.rampIn + 30;
+C.pitState = 1; C.v = 0; C.s = (s0 + 60) % R.T.L; C.d = lane; A.pitState = 1; A.boxRel = 1e4; A.pitD0 = lane; A.d = lane; A.s = s0 % R.T.L; A.v = 22;
+for (let k = 0; k < 6 * SIM_HZ; k++) pitStep(A, 1 / SIM_HZ, R);
+assert(fwdDist(R.T, A.s, C.s) < 30 && A.v < 0.5, 'queued ' + fwdDist(R.T, A.s, C.s).toFixed(1) + ' m behind at ' + A.v.toFixed(1));
 
 console.log('ALL PASSED');
 })();`);
