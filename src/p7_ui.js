@@ -19,6 +19,7 @@ const KB_MAP = [
   { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], gu: ['ShiftRight'], gd: ['ControlRight'], ot: ['Enter', 'Numpad0'], ers: ['Slash', 'Numpad1'], aero: ['Period', 'Numpad2'], cam: ['Comma', 'Numpad3'], pit: ['Quote', 'Numpad4'], wing: ['Semicolon', 'Numpad6'], reset: ['Delete', 'Numpad5'], lim: ['Backslash', 'Numpad7'] },
 ];
 const keyFor = (p, act) => STATE.split ? KB_MAP[p][act] : KB_MAP[0][act].concat(p === 0 ? KB_MAP[1][act] : []);
+const limKey = p => (STATE.split && p === 1 ? '\\' : 'I') + (STATE.pads ? ' / L3' : '') + (TOUCH.on && p === 0 ? ' / LIM' : '');   // what this player presses for the pit limiter
 const approach = (v, t, rate, dt) => v < t ? Math.min(t, v + rate * dt) : Math.max(t, v - rate * dt);
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab', 'F8', 'Slash', 'Quote']);
 
@@ -577,7 +578,7 @@ class PlayerHUD {
       <div class="battle"><div class="ahead"><small>AHEAD</small><b class="num">--</b><span class="acode"></span></div><div class="behind"><small>BEHIND</small><b class="num">--</b><span class="bcode"></span></div></div>
       <div class="msgs"></div>
       <div class="pitcall hidden"></div>
-      <div class="pitboard hidden"><div class="pb-h">PIT STOP PLAN<small>P tyre · O wing</small></div><div class="pb-t"></div><div class="pb-w"></div><div class="pb-s"></div></div>
+      <div class="pitboard hidden"><div class="pb-h">PIT STOP PLAN<small>${compact && p === 1 ? "' tyre · ; wing" : 'P tyre · O wing'}</small></div><div class="pb-t"></div><div class="pb-w"></div><div class="pb-s"></div></div>
       <div class="flagp hidden"><i></i><b></b></div>
       <div class="coach hidden"><small class="ck">BRAKING GUIDE</small><b class="cw">FLAT OUT</b><span class="ct"><small class="ctl">NEXT CORNER</small><b class="cs num">--</b></span></div>
       <div class="cluster">
@@ -620,7 +621,7 @@ class PlayerHUD {
     if (P.pitState && !(W.autopilot && P === W.players[0] || P.autopilot)) {   // driving the pit lane yourself: the limiter and the speed against the limit
       const lim = Math.round(T.pit.limit * 3.6), kph = Math.round(P.v * 3.6), rel = fwdDist(T, T.pit.sEntry, P.s);
       const zone = rel < T.pit.rampIn ? 'LIMIT LINE ' + Math.max(0, Math.round(T.pit.rampIn - rel)) + ' m' : P.pitState === 2 ? 'IN THE BOX' : 'LIMIT ' + lim + ' km/h';
-      show(P.v * 3.6 > lim + 0.5 ? 'vsc brake' : 'vsc', 'PIT LANE', P.pitLim ? 'LIMITER ON' : 'LIMITER OFF · I', zone, kph); return;
+      show(P.v * 3.6 > lim + 0.5 ? 'vsc brake' : 'vsc', 'PIT LANE', P.pitLim ? 'LIMITER ON' : 'LIMITER OFF · ' + limKey(this.p), zone, kph); return;
     }
     if (S.type === 'race' && S.state === 'formation' && !P.pitState) {   // formation lap: where the grid slot is
       const toSlot = fwdDist(T, P.s, P.formSlotS), near = (P.formDist || 0) > T.L * 0.55;
@@ -747,7 +748,7 @@ class PlayerHUD {
       e.ahead.textContent = ah ? (isFinite(P.interval) ? '+' + P.interval.toFixed(1) : '--') : 'LEAD'; e.acode.textContent = ah ? ah.driver.code : ''; e.acode.style.borderColor = ah ? ah.team.c1 : 'transparent';
       e.behind.textContent = bh ? (isFinite(bh.interval) ? '-' + bh.interval.toFixed(1) : '--') : ''; e.bcode.textContent = bh ? bh.driver.code : ''; e.bcode.style.borderColor = bh ? bh.team.c1 : 'transparent';
     } else e.battle.classList.add('hidden');
-    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : P.pitIn && !P.pitLim ? `PIT LANE · LIMIT ${T.pit.limitKph} KM/H · PRESS I FOR THE LIMITER` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
+    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : P.pitIn && !P.pitLim ? `PIT LANE · LIMIT ${T.pit.limitKph} KM/H · PRESS ${limKey(this.p)} FOR THE LIMITER` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
     else if (P.pitRequest) { e.pit.classList.remove('hidden'); e.pit.textContent = `BOX THIS LAP · ${COMPOUNDS[P.pitRequest].name.toUpperCase()}`; }
     else e.pit.classList.add('hidden');
   }
