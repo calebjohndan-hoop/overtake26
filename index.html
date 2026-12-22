@@ -1941,6 +1941,7 @@ function enterPit(car, W) {
   const T = W.T; if (fwdDist(T, T.pit.sEntry, car.s) > T.pit.rampIn) return;   // only from the pit entry itself (not after a jump in position)
   car.pitState = 1; car.pitD0 = car.d; car.wantPit = false; car.pitSpeeding = false;
   car.boxRel = T.pit.boxStart + car.boxIndex * T.pit.boxSpacing;
+  for (const o of W.cars) if (o.ai && o !== car && !o.pitState && !o.retired && Math.abs((o.prog - car.prog) / Math.max(20, car.v)) < 2.5) o.coverT = W.time;   // a rival this close has to answer the stop
 }
 function doPitService(car, W) {
   const base = car.local ? 2.35 : 2.25;
@@ -2013,7 +2014,8 @@ function aiPitDecision(car, W) {
   const model = AI_WEAR_PER_M * COMPOUNDS[car.compound].wear * sev * ws * W.T.L;
   const perLap = Math.max(model * 0.5, wear - (car.wearAtLap ?? 0)); car.wearAtLap = wear;   // measured wear over the last lap
   const lapsLeftOnSet = (0.86 - wear) / perLap;
-  if (mustTwo || ((wear > car.pitThr || wear + perLap > car.pitThr + 0.1) && lapsLeftOnSet < rem)) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); }
+  const cover = car.coverT > W.time - 0.9 * W.T.L / 60 && wear > 0.35 && rem > 2 && (owe || lapsLeftOnSet < rem);   // the car it was fighting has stopped: bring the planned stop forward before the fresh tyres pay off
+  if (mustTwo || cover || ((wear > car.pitThr || wear + perLap > car.pitThr + 0.1) && lapsLeftOnSet < rem)) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); }
 }
 
 // ---------------- interactions ----------------

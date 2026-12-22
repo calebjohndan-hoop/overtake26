@@ -53,5 +53,11 @@ assert(H.pitState === 2 && !H.penalty && top * 3.6 < 80.5, 'auto limiter: ' + (t
 const loss = pitLossS(L); assert(loss > 12 && loss < 35, 'pit loss ' + loss.toFixed(1)); L.vsc = {}; assert(pitLossS(L) < loss - 3, 'cheaper under the VSC'); L.vsc = null;
 L.cars.forEach((c, k) => { c.prog = 5000 - k * 20; }); assert.strictEqual(rejoinPos(L, L.cars[3]), L.cars.filter(c => !c.retired).length); L.cars.forEach((c, k) => { c.prog = 90000 - k * 4000; }); assert.strictEqual(rejoinPos(L, L.cars[3]), 4);
 
+// strategy: an AI car due a stop answers a rival's stop; one that needs no more stops stays out
+const B = L.cars.filter(c => c.ai && !c.retired), [r1, r2, r3] = B; L.session.laps = 20; L.wearScale = 0.2; L.needTwo = true; L.flag = false;
+for (const c of [r1, r2, r3]) { c.pitState = 0; c.wantPit = false; c.lap = 6; c.planLap = 15; c.pitThr = 0.8; c.wearAtLap = 0.4; c.tyreW = [0.42, 0.42, 0.42, 0.42]; c.wingD = null; c.v = 60; c.used = new Set(['M']); c.coverT = undefined; }
+r1.prog = 30000; r2.prog = 29950; r3.prog = 28000; r1.s = L.T.pit.sEntry + 1; enterPit(r1, L); assert(r2.coverT === L.time && r3.coverT !== L.time, 'only the car in the fight reacts');
+aiPitDecision(r2, L); aiPitDecision(r3, L); assert(r2.wantPit && !r3.wantPit, 'covered by ' + r2.wantPit + ', other ' + r3.wantPit);
+
 console.log('ALL PASSED');
 })();`);
