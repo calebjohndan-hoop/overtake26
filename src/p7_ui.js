@@ -130,7 +130,7 @@ function initTouch() {
   const pad = document.createElement('div'); pad.className = 'touch hidden';
   pad.innerHTML = `<div class="tsteer"><span>◀ DRAG TO STEER ▶</span><i class="knob"></i></div>
     <div class="tped"><div class="tb tbrk">BRAKE</div><div class="tb tgas">GAS</div></div>
-    <div class="tsmall"><div class="ts" data-t="ot">OT</div><div class="ts" data-t="cam">CAM</div><div class="ts" data-t="fb">⟲</div><div class="ts" data-t="pause">II</div></div>`;
+    <div class="tsmall"><div class="ts" data-t="ot">OT</div><div class="ts" data-t="pit">PIT</div><div class="ts" data-t="lim">LIM</div><div class="ts" data-t="cam">CAM</div><div class="ts" data-t="fb">⟲</div><div class="ts" data-t="pause">II</div></div>`;
   document.body.appendChild(pad); TOUCH.el = pad; TOUCH.on = true;
   const steer = pad.querySelector('.tsteer'), knob = pad.querySelector('.knob');
   const setKnob = () => { knob.style.transform = `translateX(${-TOUCH.steer * 70}px)`; };

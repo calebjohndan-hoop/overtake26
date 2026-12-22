@@ -78,7 +78,7 @@ h2 { font-size:30px; text-transform:uppercase; font-style:italic; }
 .touch .tped { position:absolute; right:16px; bottom:18px; display:flex; gap:12px; }
 .touch .tb { width:96px; height:120px; border-radius:16px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:12px; box-sizing:border-box; background:rgba(10,12,16,.4); border:2px solid rgba(255,255,255,.22); }
 .touch .tgas { border-color:#3ee07a; } .touch .tbrk { border-color:#ff4b4b; } .touch .tgas.on { background:rgba(62,224,122,.45); } .touch .tbrk.on { background:rgba(255,75,75,.45); }
-.touch .tsmall { position:absolute; right:16px; top:42%; display:flex; flex-direction:column; gap:10px; }
+.touch .tsmall { position:absolute; right:16px; bottom:150px; display:grid; grid-template-columns:repeat(3,58px); gap:8px; }
 .touch .ts { width:58px; height:44px; border-radius:12px; background:rgba(10,12,16,.45); border:1px solid rgba(255,255,255,.25); display:flex; align-items:center; justify-content:center; }
 @media (pointer:coarse) { .phud .cluster { transform:translateX(-50%) scale(.78); transform-origin:50% 100%; } .phud .status, #help { display:none; } }
 .stand { display:flex; flex-direction:column; gap:2px; max-height:440px; overflow:auto; }
@@ -5498,7 +5498,7 @@ function initTouch() {
   const pad = document.createElement('div'); pad.className = 'touch hidden';
   pad.innerHTML = `<div class="tsteer"><span>◀ DRAG TO STEER ▶</span><i class="knob"></i></div>
     <div class="tped"><div class="tb tbrk">BRAKE</div><div class="tb tgas">GAS</div></div>
-    <div class="tsmall"><div class="ts" data-t="ot">OT</div><div class="ts" data-t="cam">CAM</div><div class="ts" data-t="fb">⟲</div><div class="ts" data-t="pause">II</div></div>`;
+    <div class="tsmall"><div class="ts" data-t="ot">OT</div><div class="ts" data-t="pit">PIT</div><div class="ts" data-t="lim">LIM</div><div class="ts" data-t="cam">CAM</div><div class="ts" data-t="fb">⟲</div><div class="ts" data-t="pause">II</div></div>`;
   document.body.appendChild(pad); TOUCH.el = pad; TOUCH.on = true;
   const steer = pad.querySelector('.tsteer'), knob = pad.querySelector('.knob');
   const setKnob = () => { knob.style.transform = `translateX(${-TOUCH.steer * 70}px)`; };
