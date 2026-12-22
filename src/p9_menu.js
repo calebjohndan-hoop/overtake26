@@ -15,9 +15,11 @@ const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 const SEASON_KEY = 'ot26.season';
 const seasonRounds = () => CALENDAR.filter(t => t.round != null && !t.custom);   // championship rounds only: no imported circuits, no circuits off the 2026 calendar
 const raceDay = t => t.date ? new Date(t.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';   // the 2026 race date
-function seasonLoad() { try { const s = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null'); if (s && s.pts) return s; } catch (e) {} return null; }
+function seasonLoad() { try { const s = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null'); if (!s || !s.pts) return null;
+  if (!s.v) { s.v = 2; s.round = 1 + Math.max(-1, ...(s.races || []).map(r => seasonRounds().findIndex(t => t.id === r.id))); }   // saved before the calendar changed: carry on after the last race driven
+  return s; } catch (e) {} return null; }
 function seasonSave(s) { try { localStorage.setItem(SEASON_KEY, JSON.stringify(s)); } catch (e) {} }
-function seasonNew() { const s = { round: 0, pts: {}, tpts: {}, races: [], team: SETTINGS.team, started: Date.now() }; seasonSave(s); return s; }
+function seasonNew() { const s = { v: 2, round: 0, pts: {}, tpts: {}, races: [], team: SETTINGS.team, started: Date.now() }; seasonSave(s); return s; }
 // everyone on the grid as {key, name, team}; the player takes the second seat of their team
 function seasonField(team) {
   const out = [];

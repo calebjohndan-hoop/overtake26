@@ -23,4 +23,6 @@ s = S.seasonLoad();
 assert.strictEqual(s.round, 1); assert.strictEqual(s.pts[TEAMS[0].drivers[0].code], 33);
 assert.strictEqual(s.races[0].sp, 0, 'player sprint points recorded with the round');
 assert.strictEqual(s.races[0].pts, 1);
+store['ot26.season'] = JSON.stringify({ round: 5, pts: {}, tpts: {}, races: [{ id: R[2].id }, { id: R[3].id }] });
+assert.strictEqual(S.seasonLoad().round, 4, 'an old save carries on after the last race driven');
 console.log('ALL PASSED');
