@@ -23,6 +23,9 @@ W.incidents = { pend: [{ t: W.time, at: P, vic: W.cars[1] }], last: { '0:1': W.t
 assert(flashback(W, 1.5) > 0); assert(!P.damage && !(P.wingD && P.wingD[0]) && !P.flat && !P.susp && !P.suspPull && !P.floorDmg, 'damage gone');
 assert.strictEqual(W.incidents.pend.length, 0); assert.deepStrictEqual(W.incidents.last, {});
 
+// after the flag the result stands: a stop can't serve a penalty any more, and speeding costs nothing
+P.finished = true; P.penalty = 10; doPitService(P, W); assert.strictEqual(P.penalty, 10); pitSpeeding(W, P, 40); assert.strictEqual(P.penalty, 10); P.finished = false; P.penalty = 0;
+
 // @@
 
 console.log('ALL PASSED');

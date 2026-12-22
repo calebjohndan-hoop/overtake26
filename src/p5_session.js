@@ -277,6 +277,7 @@ function setupRace(W) {
 // (P.penServed), otherwise added to the race time at the flag, as in the F1 Sporting Regulations.
 // Over the pit-lane limit: a 5 s time penalty in the race (as the stewards give), a reprimand in practice and qualifying
 function pitSpeeding(W, P, v) {
+  if (P.finished) return;                                       // the finish line runs through the pit lane: the race is over
   const kph = (v * 3.6).toFixed(1);
   if (W.session.type === 'race') givePenalty(W, P, 5, `speeding in the pit lane (${kph} km/h)`);
   else W.onMessage && W.onMessage(P, `PIT LANE SPEEDING — ${kph} km/h, limit ${Math.round(W.T.pit.limit * 3.6)}`);

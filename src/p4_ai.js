@@ -416,7 +416,7 @@ function doPitService(car, W) {
   updateDamage(car);                                                                           // floor damage stays: it can't be fixed in a stop
   car.flat = null; car.boFlag = null;
   if (car.ai && car.susp) { car.retired = true; car.wantPit = false; W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> retires in the garage — suspension damage`); }
-  const pen = car.penalty > 0 ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
+  const pen = car.penalty > 0 && !car.finished ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
   if (pen) { car.penServed = (car.penServed || 0) + pen; car.penalty = 0; if (W.onMessage) W.onMessage(car, `Serving ${pen} s penalty in the pit box`); }
   car.pitTimer = pen + work; car.lastStopTime = work; car.bestStop = Math.min(car.bestStop || 99, work); car.stops++;
   car.pitPlan = { t0: W.time, pen, total: pen + work, work, wing, wingT, slow, slowT, oldCmp: car.compound };
