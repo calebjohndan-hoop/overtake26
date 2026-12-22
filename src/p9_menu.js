@@ -585,6 +585,7 @@ function menuClick(e) {
           const dd = JSON.parse(txt), list = Array.isArray(dd) ? dd : [dd];
           for (const tr of list) {
             if (!tr.id || !tr.centreline) throw new Error('track needs "id" and "centreline"');
+            safeDef(tr);
             tr.event = tr.event || tr.id; tr.venue = tr.venue || tr.id; tr.country = tr.country || ''; tr.layout = tr.layout || 'imported'; tr.laps = tr.laps || 50; tr.round = tr.round ?? 99; tr.custom = true;
             TRACK_CACHE.delete(tr.id); compileTrack(tr); const k = CALENDAR.findIndex(c => c.id === tr.id); if (k >= 0) CALENDAR[k] = tr; else CALENDAR.push(tr);
             if (!tr.lengthM) tr.lengthM = Math.round(getTrack(tr).L); SETTINGS.track = tr.id;
@@ -686,7 +687,7 @@ function boot() {
   try {
     TEAMS.push(...JSON.parse(document.getElementById('data-teams').textContent));
     CALENDAR.push(...JSON.parse(document.getElementById('data-calendar').textContent));
-    try { for (const t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) { const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } } catch (e) {}
+    try { for (const t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) { safeDef(t); const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } } catch (e) {}
     CALENDAR.sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
     initRenderer(SETTINGS.quality); makeTextures(); menuShowCar(); renderMenu('home'); initTouch();
     setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); loadCarModels(); }, 600);
