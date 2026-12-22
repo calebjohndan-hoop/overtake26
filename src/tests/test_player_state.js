@@ -26,6 +26,11 @@ assert.strictEqual(W.incidents.pend.length, 0); assert.deepStrictEqual(W.inciden
 // after the flag the result stands: a stop can't serve a penalty any more, and speeding costs nothing
 P.finished = true; P.penalty = 10; doPitService(P, W); assert.strictEqual(P.penalty, 10); pitSpeeding(W, P, 40); assert.strictEqual(P.penalty, 10); P.finished = false; P.penalty = 0;
 
+// speeding: 5 s just over 80 km/h, 10 s more at 100 km/h or above (otherwise flat out beats the limiter), once each
+P.pitState = 1; P.boxRel = T.pit.boxStart + 200; P.pitSpeeding = 0; P.nextCompound = 'H'; P.s = (T.pit.sEntry + T.pit.rampIn + 5) % T.L; P.pitD0 = 0; P.pitIn = { thr: 0, brk: 0 };
+P.v = T.pit.limit + 0.1; pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 0); P.v = T.pit.limit + 1; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 5);
+P.v = 40; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 15, W.msgs.slice(-3).join());
+
 // @@
 
 console.log('ALL PASSED');

@@ -386,7 +386,7 @@ function pitStep(car, dt, W) {
   let vN = vNext;
   if (drv) { vN = Math.max(0, car.v + (drv.thr * (exitRoad ? 13 : 9) - drv.brk * 30 - 0.8) * dt); if (vN > vT) vN = Math.max(vT, car.v - 28 * dt); }
   car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vN, car.v - stopA * dt)) : Math.max(0, vN);
-  if (drv && inZone && car.v > p.limit + 0.15 && !car.pitSpeeding) { car.pitSpeeding = true; pitSpeeding(W, car, car.v); }   // 0.5 km/h tolerance, once per stop
+  if (drv && inZone) for (const [n, over] of [[1, 0.15], [2, 5.6]]) if (car.v > p.limit + over && (car.pitSpeeding || 0) < n) { car.pitSpeeding = n; pitSpeeding(W, car, car.v, n); }   // 0.5 km/h tolerance; 20 km/h over is a second, bigger offence
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
     const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
