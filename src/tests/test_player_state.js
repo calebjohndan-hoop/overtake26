@@ -71,5 +71,10 @@ const late = L.cars[0], early = L.cars[1]; for (const c of [late, early]) { c.fi
 const rc = raceClassification(L), at = c => rc.find(r => r.car === c); assert.strictEqual(at(late).pos, 20); assert(!at(late).nc && at(early).nc && at(early).pos === 22 && at(L.cars[2]).pos === 21);
 L.cars.slice(12).forEach(c => { c.finished = false; c.retired = true; c.lap = 1; }); const r9 = raceClassification(L).find(r => r.car === late); assert(r9.pos === 10 && r9.points === 1, 'scores: P' + r9.pos);
 
+// online: the lights wait for a guest that has not sent its car yet, but not for ever
+const N = mk('race', 'monza'), g1 = N.cars[5]; N.net = { preStep() {}, postStep() {} }; N.session.state = 'grid'; N.session.t = 7; g1.net = true;
+const hold = s => { for (let k = 0; k < s * SIM_HZ && N.session.state === 'grid'; k++) worldStep(N, 1 / SIM_HZ, { thr:0, brk:0, steer:0 }); };
+N.time = 0; hold(20); assert.strictEqual(N.session.state, 'grid', 'held for the guest'); hold(20); assert.strictEqual(N.session.state, 'lights', 'starts after 30 s anyway');
+
 console.log('ALL PASSED');
 })();`);

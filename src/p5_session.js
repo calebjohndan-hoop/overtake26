@@ -702,6 +702,7 @@ function worldStep(W, h, inputs) {
     else if (S.state === 'red') stepRedFlag(W, h);
     else if (S.state === 'grid') {
       S.t -= h;
+      if (W.net && W.time < 30 && S.t < 6 && W.cars.some(c => c.net && !c.lastSeen && !c.retired)) S.t = 6;   // a guest is still loading the circuit: hold the start, for 30 s at most
       if (S.blue && !S.blueSaid && S.t < 5.5) { S.blueSaid = true; W.onMessage && W.onMessage(null, 'GRID PANELS FLASH BLUE — the start is 5 seconds away'); }
       if (S.t <= 0) { S.state = 'lights'; S.lights = 0; S.t = 0.9; S.blue = false; S.blueSaid = false; }
     }
