@@ -65,5 +65,11 @@ const slow = L.cars.find(c => c.ai && !c.retired && !c.pitState && c !== r1); L.
 slow.prog = 54000; slow.failing = { side: 1 }; scRules(L); assert(!G.scOwed, 'failing car'); slow.failing = null; G.scAhead = new Set([slow.idx]); scRules(L); assert(G.scOwed, 'a running car is owed the place');
 slow.pitState = 1; L.time += 7; scRules(L); assert(!G.scOwed && !G.penalty, 'it pitted'); deployVSC(L, 'test'); assert(!L.vsc, 'no VSC under the Safety Car'); L.sc = null;
 
+// 90 % rule: retiring on the last lap is classified behind the cars a lap ahead, retiring early is not
+L.session.laps = 10; L.sprint = false; L.incidents = null; L.cars.forEach((c, k) => { c.dsq = c.retired = false; c.finished = true; c.finishLaps = 10; c.finishTime = 900 + k; c.penalty = 0; c.lap = 10; });
+const late = L.cars[0], early = L.cars[1]; for (const c of [late, early]) { c.finished = false; c.retired = true; } late.lap = 9; early.lap = 3; L.cars[2].finishLaps = 8;
+const rc = raceClassification(L), at = c => rc.find(r => r.car === c); assert.strictEqual(at(late).pos, 20); assert(!at(late).nc && at(early).nc && at(early).pos === 22 && at(L.cars[2]).pos === 21);
+L.cars.slice(12).forEach(c => { c.finished = false; c.retired = true; c.lap = 1; }); const r9 = raceClassification(L).find(r => r.car === late); assert(r9.pos === 10 && r9.points === 1, 'scores: P' + r9.pos);
+
 console.log('ALL PASSED');
 })();`);

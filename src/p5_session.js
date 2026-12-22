@@ -767,11 +767,13 @@ function raceClassification(W) {
     }
     return { car: c, idx: c.idx, dnf, total: (dnf || c.dsq ? Infinity : t + c.penalty), est, laps: n };
   });
-  // disqualified cars last, then retirements (by laps run), then laps completed, then time (a lapped car is behind the whole lead lap)
-  const out = r => r.car.dsq ? 2 : r.dnf ? 1 : 0;
-  rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || a.total - b.total);
+  // A car that stopped after 90 % of the winner's distance (whole laps) is classified, and can score.
+  const win = Math.max(0, ...rows.filter(r => !r.dnf).map(r => r.laps)); for (const r of rows) r.nc = r.dnf && (!win || r.laps < Math.floor(win * 0.9));
+  // disqualified cars last, then unclassified ones (by laps run), then laps completed, then time (a lapped car is behind the whole lead lap)
+  const out = r => r.car.dsq ? 2 : r.nc ? 1 : 0;
+  rows.sort((a, b) => out(a) - out(b) || (out(a) === 2 ? 0 : b.laps - a.laps) || (a.total === b.total ? 0 : a.total - b.total));
   const lead = rows[0].total, leadLaps = rows[0].laps;
-  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.dnf || r.car.dsq ? 0 : ((W.sprint ? SPRINT_POINTS : POINTS)[k] || 0); });
+  rows.forEach((r, k) => { r.pos = k + 1; r.gap = r.total - lead; r.lapsDown = out(r) ? 0 : Math.max(0, leadLaps - r.laps); r.points = r.nc || r.car.dsq ? 0 : ((W.sprint ? SPRINT_POINTS : POINTS)[k] || 0); });
   let fl = null; for (const r of rows) if (!fl || r.car.bestLap < fl.car.bestLap) fl = r;
   if (fl && fl.pos <= 10 && W.session.laps >= 5) fl.fastest = true;
   return rows;

@@ -46,7 +46,7 @@ function seasonApply(W, rows) {
   for (const r of rows) {
     const key = r.car.local ? 'PLAYER' : r.car.driver.code, p = r.points || 0;
     s.pts[key] = (s.pts[key] || 0) + p; s.tpts[r.car.team.id] = (s.tpts[r.car.team.id] || 0) + p;
-    if (!W.sprint) (s.fin || (s.fin = {}))[key] = [...(s.fin[key] || []), r.car.dsq || r.dnf ? 99 : r.pos];   // Grand Prix finishing positions, for the countback
+    if (!W.sprint) (s.fin || (s.fin = {}))[key] = [...(s.fin[key] || []), r.car.dsq || (r.nc ?? r.dnf) ? 99 : r.pos];   // Grand Prix finishing positions, for the countback
     if (top.length < 3) top.push(r.car.local ? SETTINGS.name : r.car.driver.name);
   }
   const me = rows.find(r => r.car.local), res = me ? (me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : me.pos) : '-';
