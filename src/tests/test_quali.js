@@ -41,5 +41,6 @@ P.lapTimes.push({ t: 1, valid: true }, { t: 1, valid: true }); qkEndPart(W);
 assert(/END OF SQ1 — P1, through to SQ2/.test(msgs[0]) && /END OF SQ2 — P1, through to SQ3 on Softs/.test(msgs[1]), msgs);
 assert.strictEqual(P.compound, 'S', 'Softs for SQ3');
 assert(W.qk.mF > 1.002, 'Mediums are slower: ' + W.qk.mF);
+TRACK_WET = 0.4; assert.strictEqual(qkTyre(W, 2), null, 'no slicks in the wet'); TRACK_WET = 0;
 console.log('SPRINT QUALI PASSED');
 })();`);

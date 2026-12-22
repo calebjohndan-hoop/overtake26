@@ -2565,7 +2565,7 @@ function setupSolo(W) {
 // shortcut: a part is the player's next 2 timed laps, with no clock or garage stop between parts; add session timers if wanted.
 const QK_LEFT = [16, 10], QK_LAPS = 2, QK_EVO = [0.006, 0.003, 0];   // cars through after Q1/Q2, timed laps per part, track evolution
 const qkName = (W, p) => (W.cfg.sprintQ ? 'SQ' : 'Q') + (Math.min(p, 2) + 1);
-const qkTyre = (W, p) => W.cfg.sprintQ ? (p < 2 ? 'M' : 'S') : null;   // Sprint Qualifying: Mediums in SQ1 and SQ2, Softs in SQ3
+const qkTyre = (W, p) => W.cfg.sprintQ && !bestTyreFor(TRACK_WET) ? (p < 2 ? 'M' : 'S') : null;   // Sprint Qualifying: Mediums in SQ1 and SQ2, Softs in SQ3
 function qkAiTime(W, k, p) {                                     // an AI car's best in part p: its flying lap, track evolution, the compound it must run
   const K = W.qk;
   if (qkTyre(W, p) === 'M' && K.mF == null) { const sp = makeCarSpec(benchTeam()), lap = c => speedProfile(W.T, sp, (W.T.grip || 1) * TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[c]), REGS.minMassKg + 10).lapTime; K.mF = lap('M') / lap('S'); }   // ideal-lap ratio: one simulated lap each is too noisy
