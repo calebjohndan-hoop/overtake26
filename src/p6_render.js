@@ -1510,7 +1510,7 @@ function buildLandmarks(T, G, add, night) {
       for (let k = 0; k <= 24; k += 2) { const a = arc(k / 24); rod(night ? GL : K, M, [a[0], a[1], -16], [a[0], a[1], 16], 0.22, night ? '#3fa9ff' : '#b8bec7'); }
     } else if (kind === 'yachts') {                                  // the harbour: water and a row of superyachts
       const water = new THREE.Mesh(new THREE.PlaneGeometry(320, 110), new THREE.MeshStandardMaterial({ color: 0x1d4f6b, roughness: 0.12, metalness: 0.35 }));
-      water.rotation.x = -Math.PI / 2; water.applyMatrix4(M.clone().multiply(M4(0, -0.6, 45))); G.add(water);
+      water.rotation.x = -Math.PI / 2; water.applyMatrix4(M.clone().multiply(M4(0, 0.3, 45))); G.add(water);
       for (let k = 0; k < 12; k++) { const x = -140 + k * 25 + (k % 2) * 6, z = k % 2 ? 62 : 28, L = 28 + (k * 7) % 14;
         box(K, M, x, 1.2, z, 7, 3.2, L, '#f4f6f8', [0.25, 0.2, 1]); box(K, M, x, 3.6, z - 2, 5.6, 2.4, L * 0.55, '#ffffff', [0.25, 0.2, 1]); box(K, M, x, 5.6, z - 3, 4.2, 1.8, L * 0.32, '#f0f2f4', [0.25, 0.2, 1]);
         box(night ? GL : K, M, x, 3.6, z - 2, 5.7, 0.7, L * 0.5, night ? '#ffe7b0' : '#20384d'); }
@@ -1568,7 +1568,7 @@ function buildLandmarks(T, G, add, night) {
     } else if (kind === 'dunes') {                                   // sand dunes and the sea beyond
       for (let k = 0; k < 7; k++) K.add(new THREE.SphereGeometry(40 + (k * 13) % 25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#d9c08f', [1, 0, 0], M.clone().multiply(M4(-180 + k * 60, -6, 50 + (k % 2) * 30)).multiply(new THREE.Matrix4().makeScale(1.4, 0.45, 1)));
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 500), new THREE.MeshStandardMaterial({ color: 0x3d6f86, roughness: 0.15, metalness: 0.3 }));
-      sea.rotation.x = -Math.PI / 2; sea.applyMatrix4(M.clone().multiply(M4(0, -1, 380))); G.add(sea);
+      sea.rotation.x = -Math.PI / 2; sea.applyMatrix4(M.clone().multiply(M4(0, 0.3, 380))); G.add(sea);
     } else if (kind === 'expo') {                                    // exhibition halls with barrel roofs
       for (let k = 0; k < 4; k++) { const x = -120 + k * 80; box(K, M, x, 9, 0, 70, 18, 60, '#c4c9d0', [0.5, 0.3, 0]);
         K.add(new THREE.CylinderGeometry(35, 35, 62, 20, 1, false, -Math.PI / 2, Math.PI), '#e7eaee', [0.3, 0.5, 0], M.clone().multiply(M4(x, 18, 0)).multiply(new THREE.Matrix4().makeScale(1, 0.35, 1)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))); }
