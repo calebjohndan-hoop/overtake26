@@ -2934,7 +2934,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
+  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; if (P.pitIn && ((W.assistsFor && W.assistsFor(P)) || W.assists || {}).autoLim) P.pitLim = true; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field
@@ -5490,7 +5490,7 @@ function playerAction(p, act) {
     case 'cam': { const v = R3.views[p]; if (v) { v.mode = (v.mode + 1) % CAM_NAMES.length; v.init = false; if (p === 0) SETTINGS.cam = v.mode; else SETTINGS.p2.cam = v.mode; saveSettings(); hudMsg(p, 'Camera · ' + CAM_NAMES[v.mode], 1); } break; }
     case 'pit': cyclePit(p); break;
     case 'wing': toggleWing(p); break;
-    case 'lim': P.pitLim = !P.pitLim; hudMsg(p, P.pitLim ? `PIT LIMITER ON — ${Math.round(W.T.pit.limit * 3.6)} km/h` : 'Pit limiter off', 1.4); break;
+    case 'lim': if (A.autoLim) { hudMsg(p, 'The pit limiter is automatic (driver aids)', 1.4); break; } P.pitLim = !P.pitLim; hudMsg(p, P.pitLim ? `PIT LIMITER ON — ${Math.round(W.T.pit.limit * 3.6)} km/h` : 'Pit limiter off', 1.4); break;
     case 'reset': recoverCar(p); break;
     case 'fb': doFlashback(); break;
   }
@@ -5515,7 +5515,7 @@ function toggleAssist(k) {
   if (k === 'tc') A.tc = (A.tc + 1) % 3; else A[k] = !A[k];
   saveSettings(); if (STATE.W) STATE.W.assists = A;
   if (R3.line) R3.line.visible = A.line;
-  const names = { tc: 'Traction control', abs: 'ABS', steer: 'Steering assist', autoGear: 'Automatic gears', autoAero: 'Automatic straight mode', line: 'Racing line' };
+  const names = { tc: 'Traction control', abs: 'ABS', steer: 'Steering assist', autoGear: 'Automatic gears', autoAero: 'Automatic straight mode', autoLim: 'Automatic pit limiter', line: 'Racing line' };
   hudMsg(0, `${names[k]}: ${k === 'tc' ? ['OFF', 'MEDIUM', 'HIGH'][A.tc] : A[k] ? 'ON' : 'OFF'}`, 1.3);
   if (k === 'autoAero') INPUT.aeroLatch = false;
 }
@@ -6901,7 +6901,7 @@ function showPause() {
     <div class="grid2"><div>
     <div class="sec"><label>Driver aids</label>
       <span class="chip ${A.tc ? 'sel' : ''}" data-a="as" data-k="tc">Traction ${['off', 'medium', 'high'][A.tc]}</span><span class="chip ${A.abs ? 'sel' : ''}" data-a="as" data-k="abs">ABS</span><span class="chip ${A.steer ? 'sel' : ''}" data-a="as" data-k="steer">Steering assist</span>
-      <span class="chip ${A.autoGear ? 'sel' : ''}" data-a="as" data-k="autoGear">Auto gears</span><span class="chip ${A.autoAero ? 'sel' : ''}" data-a="as" data-k="autoAero">Auto straight mode</span><span class="chip ${A.line ? 'sel' : ''}" data-a="as" data-k="line">Racing line</span></div>
+      <span class="chip ${A.autoGear ? 'sel' : ''}" data-a="as" data-k="autoGear">Auto gears</span><span class="chip ${A.autoAero ? 'sel' : ''}" data-a="as" data-k="autoAero">Auto straight mode</span><span class="chip ${A.autoLim ? 'sel' : ''}" data-a="as" data-k="autoLim">Auto pit limiter</span><span class="chip ${A.line ? 'sel' : ''}" data-a="as" data-k="line">Racing line</span></div>
     ${S.type === 'race' ? `<div class="sec"><label>Pit call</label>${[null, 'S', 'M', 'H', 'I', 'W'].map(c => `<span class="chip ${P.pitRequest === c ? 'sel' : ''}" data-a="pit" data-c="${c || ''}">${c ? '<i class="tdot" style="--tc:' + COMPOUNDS[c].color + '"></i>' + COMPOUNDS[c].name : 'Stay out'}</span>`).join('')}</div>` : ''}
     ${S.type === 'race' ? `<div class="sec"><label>Front wing at the stop${(P.damage || 0) > 0.01 ? ' · ' + Math.round(P.damage * 100) + '% damage' : ''}</label>${[['auto', 'Auto (if damaged)'], ['true', 'Replace'], ['false', 'Keep']].map(([v, n]) => `<span class="chip ${String(P.pitWing ?? 'auto') === v ? 'sel' : ''}" data-a="wing" data-v="${v}">${n}</span>`).join('')}</div>` : ''}
     </div><div>
@@ -7092,7 +7092,7 @@ function pageHTML(p) {
       <div class="sec row"><div><label>Starting tyre</label>${['S', 'M', 'H', 'I', 'W'].map(c => chip('startCompound', c, `<i class="tdot" style="--tc:${COMPOUNDS[c].color}"></i>${COMPOUNDS[c].name}`, SETTINGS.startCompound)).join('')}</div><div><label>Fuel</label>${chip('fuel', 'lean', 'Lean', SETTINGS.fuel)}${chip('fuel', 'std', 'Standard', SETTINGS.fuel)}${chip('fuel', 'safe', 'Safe', SETTINGS.fuel)}</div></div>
       ${MENU.raceMode === 'quick' ? `<div class="sec"><label>Grid slot</label>${chip('startPos', 0, 'By pace', SETTINGS.startPos)}${[1, 5, 10, 15, 22].map(p => chip('startPos', p, 'P' + p, SETTINGS.startPos)).join('')}</div>` : ''}` :
       `<div class="sec"><label>Tyre</label>${['S', 'M', 'H', 'I', 'W'].map(c => chip('startCompound', c, `<i class="tdot" style="--tc:${COMPOUNDS[c].color}"></i>${COMPOUNDS[c].name}`, SETTINGS.startCompound)).join('')}</div>`}
-      <div class="sec"><label>Driver aids</label>${chip('tc', 0, 'TC off', A.tc)}${chip('tc', 1, 'TC medium', A.tc)}${chip('tc', 2, 'TC high', A.tc)}<span class="chip ${A.abs ? 'sel' : ''}" data-as="abs">ABS</span><span class="chip ${A.steer ? 'sel' : ''}" data-as="steer">Steering assist</span><span class="chip ${A.autoGear ? 'sel' : ''}" data-as="autoGear">Auto gears</span><span class="chip ${A.autoAero ? 'sel' : ''}" data-as="autoAero">Auto aero</span><span class="chip ${A.line ? 'sel' : ''}" data-as="line">Line</span></div>
+      <div class="sec"><label>Driver aids</label>${chip('tc', 0, 'TC off', A.tc)}${chip('tc', 1, 'TC medium', A.tc)}${chip('tc', 2, 'TC high', A.tc)}<span class="chip ${A.abs ? 'sel' : ''}" data-as="abs">ABS</span><span class="chip ${A.steer ? 'sel' : ''}" data-as="steer">Steering assist</span><span class="chip ${A.autoGear ? 'sel' : ''}" data-as="autoGear">Auto gears</span><span class="chip ${A.autoAero ? 'sel' : ''}" data-as="autoAero">Auto aero</span><span class="chip ${A.autoLim ? 'sel' : ''}" data-as="autoLim">Auto pit limiter</span><span class="chip ${A.line ? 'sel' : ''}" data-as="line">Line</span></div>
       <button class="primary go" data-start="1">${MENU.raceMode === 'weekend' ? (def.sprint ? 'Start Sprint qualifying' : 'Start qualifying') : MENU.raceMode === 'quick' ? 'Start race' : 'Start time trial'} <span>›</span></button></div></div>`;
   }
   if (p === 'mp') return mpHTML(def);
@@ -7117,7 +7117,7 @@ function pageHTML(p) {
       <div class="sec"><label>Volume</label>${[0, 0.25, 0.55, 0.85].map((v, i) => chip('volume', v, ['Off', 'Low', 'Medium', 'High'][i], SETTINGS.volume)).join('')}</div>
       <div class="sec"><label>Default camera</label>${CAM_NAMES.map((n, i) => chip('cam', i, n, SETTINGS.cam)).join('')}</div>
       <div class="sec"><label>Steering wheel & pedals</label><p class="note">${SETTINGS.wheel.on ? 'Calibrated: ' + SETTINGS.wheel.id.slice(0, 48) : 'Browsers expose wheels with arbitrary axis layouts, so calibrate once (any USB wheel the browser sees as a gamepad). Tip: turn the steering assist off when using a wheel. Force feedback is not available in browsers.'}</p><button data-act="wheelcal">Calibrate wheel</button>${SETTINGS.wheel.on ? ' <button data-act="wheeloff">Disable wheel</button>' : ''}</div>
-      <div class="sec"><label>Player 2 aids (split-screen)</label>${[0, 1, 2].map(v => `<span class="chip ${P2.tc === v ? 'sel' : ''}" data-p2tc="${v}">TC ${['off', 'med', 'high'][v]}</span>`).join('')}${['abs', 'steer', 'autoGear', 'autoAero'].map(k => `<span class="chip ${P2[k] ? 'sel' : ''}" data-p2as="${k}">${{ abs: 'ABS', steer: 'Steering assist', autoGear: 'Auto gears', autoAero: 'Auto aero' }[k]}</span>`).join('')}</div>
+      <div class="sec"><label>Player 2 aids (split-screen)</label>${[0, 1, 2].map(v => `<span class="chip ${P2.tc === v ? 'sel' : ''}" data-p2tc="${v}">TC ${['off', 'med', 'high'][v]}</span>`).join('')}${['abs', 'steer', 'autoGear', 'autoAero', 'autoLim'].map(k => `<span class="chip ${P2[k] ? 'sel' : ''}" data-p2as="${k}">${{ abs: 'ABS', steer: 'Steering assist', autoGear: 'Auto gears', autoAero: 'Auto aero', autoLim: 'Auto pit limiter' }[k]}</span>`).join('')}</div>
       </div><div class="panel">${controlsTable()}</div></div>`;
   }
   if (p === 'rules') return `<div class="two"><div class="panel"><div class="kicker">2026-STYLE REGULATIONS</div><h2>What is modelled</h2><ul class="list">${REG_ASSUMPTIONS.map(a => `<li>${a}</li>`).join('')}</ul></div>

@@ -557,7 +557,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
+  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; if (P.pitIn && ((W.assistsFor && W.assistsFor(P)) || W.assists || {}).autoLim) P.pitLim = true; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field

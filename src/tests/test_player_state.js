@@ -43,5 +43,11 @@ C.pitState = 1; C.v = 0; C.s = (s0 + 60) % R.T.L; C.d = lane; A.pitState = 1; A.
 for (let k = 0; k < 6 * SIM_HZ; k++) pitStep(A, 1 / SIM_HZ, R);
 assert(fwdDist(R.T, A.s, C.s) < 30 && A.v < 0.5, 'queued ' + fwdDist(R.T, A.s, C.s).toFixed(1) + ' m behind at ' + A.v.toFixed(1));
 
+// the automatic limiter keeps a full-throttle pit lane at 80 km/h without a penalty
+const L = mk('race', 'monza'), H = L.players[0]; go(L, 12); L.assists.autoLim = true;
+H.placeAt(L.T, L.T.pit.sEntry + 1, 0, 40); H.pitRequest = 'H'; H.nextCompound = 'H'; enterPit(H, L); assert.strictEqual(H.pitState, 1);
+let top = 0; for (let k = 0; k < 25 * SIM_HZ && H.pitState === 1; k++) { worldStep(L, 1 / SIM_HZ, { thr:1, brk:0, steer:0 }); if (fwdDist(L.T, L.T.pit.sEntry, H.s) > L.T.pit.rampIn) top = Math.max(top, H.v); }
+assert(H.pitState === 2 && !H.penalty && top * 3.6 < 80.5, 'auto limiter: ' + (top * 3.6).toFixed(1) + ' km/h, penalty ' + H.penalty);
+
 console.log('ALL PASSED');
 })();`);

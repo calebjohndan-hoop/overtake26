@@ -83,7 +83,7 @@ function playerAction(p, act) {
     case 'cam': { const v = R3.views[p]; if (v) { v.mode = (v.mode + 1) % CAM_NAMES.length; v.init = false; if (p === 0) SETTINGS.cam = v.mode; else SETTINGS.p2.cam = v.mode; saveSettings(); hudMsg(p, 'Camera · ' + CAM_NAMES[v.mode], 1); } break; }
     case 'pit': cyclePit(p); break;
     case 'wing': toggleWing(p); break;
-    case 'lim': P.pitLim = !P.pitLim; hudMsg(p, P.pitLim ? `PIT LIMITER ON — ${Math.round(W.T.pit.limit * 3.6)} km/h` : 'Pit limiter off', 1.4); break;
+    case 'lim': if (A.autoLim) { hudMsg(p, 'The pit limiter is automatic (driver aids)', 1.4); break; } P.pitLim = !P.pitLim; hudMsg(p, P.pitLim ? `PIT LIMITER ON — ${Math.round(W.T.pit.limit * 3.6)} km/h` : 'Pit limiter off', 1.4); break;
     case 'reset': recoverCar(p); break;
     case 'fb': doFlashback(); break;
   }
@@ -108,7 +108,7 @@ function toggleAssist(k) {
   if (k === 'tc') A.tc = (A.tc + 1) % 3; else A[k] = !A[k];
   saveSettings(); if (STATE.W) STATE.W.assists = A;
   if (R3.line) R3.line.visible = A.line;
-  const names = { tc: 'Traction control', abs: 'ABS', steer: 'Steering assist', autoGear: 'Automatic gears', autoAero: 'Automatic straight mode', line: 'Racing line' };
+  const names = { tc: 'Traction control', abs: 'ABS', steer: 'Steering assist', autoGear: 'Automatic gears', autoAero: 'Automatic straight mode', autoLim: 'Automatic pit limiter', line: 'Racing line' };
   hudMsg(0, `${names[k]}: ${k === 'tc' ? ['OFF', 'MEDIUM', 'HIGH'][A.tc] : A[k] ? 'ON' : 'OFF'}`, 1.3);
   if (k === 'autoAero') INPUT.aeroLatch = false;
 }
