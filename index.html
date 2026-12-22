@@ -2777,7 +2777,7 @@ function recordFlashback(W) {
   if (W.time - (W.fbLast ?? -9) < 0.25) return;
   W.fbLast = W.time;
   const snap = { time: W.time, tick: W.tick, flag: W.flag, finishOrder: W.finishOrder.slice(), vsc: fbClone(W.vsc, 0), vscCount: W.vscCount, failAt: Array.isArray(W.failAt) ? W.failAt.slice() : W.failAt,
-    raceStart: W.raceStart, session: fbClone(W.session, 0), wet: TRACK_WET, wx: fbClone(W.wx, 0), sc: fbClone(W.sc, 0), scCount: W.scCount, cars: W.cars.map(fbSnapCar) };
+    raceStart: W.raceStart, session: fbClone(W.session, 0), wet: TRACK_WET, wx: fbClone(W.wx, 0), sc: fbClone(W.sc, 0), scCount: W.scCount, qk: fbClone(W.qk, 0), cars: W.cars.map(fbSnapCar) };
   (W.fb || (W.fb = [])).push(snap); if (W.fb.length > 48) W.fb.shift();
 }
 function flashback(W, secs) {
@@ -2789,7 +2789,7 @@ function flashback(W, secs) {
   W.cars.forEach((c, i) => { for (const key of Object.keys(c)) if (!(key in S.cars[i])) delete c[key]; });   // state first created after the snapshot, such as damage
   if (W.incidents) { const I = W.incidents; I.pend = I.pend.filter(p => p.t <= S.time); for (const key in I.last) if (I.last[key] > S.time) delete I.last[key]; }
   Object.assign(W, { time: S.time, tick: S.tick, flag: S.flag, finishOrder: S.finishOrder.slice(), vsc: fbClone(S.vsc, 0), vscCount: S.vscCount, failAt: Array.isArray(S.failAt) ? S.failAt.slice() : S.failAt, raceStart: S.raceStart,
-    session: fbClone(S.session, 0), wx: fbClone(S.wx, 0), sc: fbClone(S.sc, 0), scCount: S.scCount, fbLast: S.time });
+    session: fbClone(S.session, 0), wx: fbClone(S.wx, 0), sc: fbClone(S.sc, 0), scCount: S.scCount, qk: fbClone(S.qk, 0), fbLast: S.time });
   TRACK_WET = S.wet;
   W.fb.length = k + 1; W.fbUsed = (W.fbUsed || 0) + 1;
   for (const c of W.cars) c.savePose && c.savePose();
