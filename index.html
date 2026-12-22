@@ -6871,7 +6871,7 @@ function startSession(type, over, isNet) {
         }
         H.trace = new Float32Array(Math.ceil(W.T.L / 10) + 2); H.secState = ['', '', '']; H.secTimes = [0, 0, 0];
       };
-      if (type === 'quali') qualiClassification(W);
+      if (type === 'quali') { qualiClassification(W); W.aiQ = { todo: [], final: W.aiQuali, show: {} }; }   // the rivals' laps, simulated while loading
       W.profile = sessionProfile(W);
       R3.weather = TRACK_WET > 0 ? 'wet' : (W.cfg.weather === 'overcast' || W.cfg.weather === 'changing') ? 'overcast' : 'clear'; R3.wetness = TRACK_WET;
       R3.dynWx = W.cfg.weather === 'changing'; R3.sunBase = undefined;
