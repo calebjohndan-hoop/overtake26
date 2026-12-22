@@ -6487,7 +6487,8 @@ function guestMsg(m) {
   const L = NET.lobby; if (!L) return;
   switch (m.t) {
     case 'lobby': L.players = (m.players || []).map(p => Object.assign(netMe(p), { id: netTxt(p.id, 64), host: !!p.host, ready: !!p.ready })); L.cfg = m.cfg;
-      L.chat = (m.chat || []).map(c => ({ sys: !!c.sys, name: netTxt(c.name, 20), text: c.sys ? netTxt(c.text, 140) : String(c.text ?? '').slice(0, 140) }));   // chat lines are escaped where shown lobbyChanged(); break;
+      L.chat = (m.chat || []).map(c => ({ sys: !!c.sys, name: netTxt(c.name, 20), text: c.sys ? netTxt(c.text, 140) : String(c.text ?? '').slice(0, 140) }));   // chat lines are escaped where shown
+      lobbyChanged(); break;
     case 'deny': L.status = 'Refused: ' + netTxt(m.why, 80); lobbyChanged(); break;
     case 'pong': L.ping = Math.round(performance.now() - m.c); if (STATE.W && STATE.W.net) STATE.W.net.ping = L.ping; break;
     case 'start': if (m.cfg) m.cfg.humans = (m.cfg.humans || []).map(h => Object.assign(netMe(h), { id: netTxt(h.id, 64) })); netBeginRace(m.cfg); break;
