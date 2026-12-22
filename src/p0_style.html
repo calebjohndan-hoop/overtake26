@@ -223,6 +223,11 @@ body.split .phud:nth-of-type(2) { border-top:2px solid rgba(255,255,255,.25); }
 .rr .t { font-weight:800; } .rr .g { color:#aab3bf; font-weight:600; } .rr .pts { color:var(--acc); font-weight:900; text-align:right; }
 .rr.me { background:linear-gradient(90deg, rgba(34,227,189,.3), rgba(34,227,189,.06)); } .rr.human .n { color:var(--acc); }
 .rr .fl { font-style:normal; background:var(--purple); color:#fff; font-size:11px; padding:1px 5px; margin-left:6px; }
+.ana { margin-top:8px; } .ana summary { cursor:pointer; font:800 15px var(--hd); letter-spacing:.06em; text-transform:uppercase; } .ana label { display:block; margin:10px 0 4px; color:var(--mut); font-size:12px; }
+.lapchart { width:100%; height:auto; display:block; } .lapchart line { stroke:var(--line); } .lapchart text { fill:#aab3bf; font:600 11px var(--bd); }
+.lapchart polyline { fill:none; stroke:#78828f; stroke-width:1.5; stroke-linejoin:round; } .lapchart .hit { stroke:transparent; stroke-width:12; pointer-events:stroke; } .lapchart circle { stroke:#0b0e13; stroke-width:2; }
+.lapchart .me polyline:not(.hit) { stroke:var(--acc); stroke-width:3; } .lapchart .me text, .lapchart g:hover text { fill:#fff; font-weight:800; } .lapchart g:hover polyline:not(.hit) { stroke:#fff; stroke-width:3; }
+.laps .best td { color:var(--purple); font-weight:800; }
 .results { position:fixed; inset:0; display:grid; grid-template-columns:1fr minmax(0,640px); gap:20px; padding:28px; pointer-events:none; }
 .results > * { pointer-events:auto; } .results .side { align-self:stretch; max-width:none; width:auto; max-height:none; }
 .podium-title { align-self:end; } .podium-title h1 { font:italic 900 56px/1 var(--hd); margin:6px 0 14px; text-shadow:0 4px 30px rgba(0,0,0,.7); }

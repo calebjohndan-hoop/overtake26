@@ -314,6 +314,23 @@ function endSolo() {
     else toMenu('home');
   };
 }
+// Race analysis on the results screen: every car's place at the end of each lap (dots: new tyres), then your own laps.
+function raceAnalysisHTML(W, rows) {
+  const run = rows.filter(r => r.car.posLap && r.car.posLap.length > 1), n = Math.max(...run.map(r => r.car.posLap.length)) - 1, me = rows.find(r => r.car.local);
+  if (!run.length) return '';
+  const Wd = 600, rh = 16, x = l => 62 + l / n * (Wd - 124), y = p => 10 + (p - 0.5) * rh, H = 26 + W.cars.length * rh, every = Math.ceil(n / 12);
+  const car = r => {
+    const c = r.car, pts = c.posLap.map((p, l) => [x(l), y(p)]), end = pts[pts.length - 1], line = pts.map(p => p.map(v => v.toFixed(1)).join()).join(' ');
+    return `<g class="${c.local ? 'me' : ''}"><title>${c.driver.name}: P${c.posLap[0]} on the grid, ${c.dsq ? 'disqualified' : r.dnf ? 'retired' : 'finished P' + r.pos}</title><polyline class="hit" points="${line}"/><polyline points="${line}"/>
+      ${c.lapTimes.filter(t => t.fresh && c.posLap[t.lap]).map(t => `<circle cx="${x(t.lap).toFixed(1)}" cy="${y(c.posLap[t.lap])}" r="4" fill="${COMPOUNDS[t.cmp].color}"/>`).join('')}
+      <text x="54" y="${pts[0][1] + 4}" text-anchor="end">${c.posLap[0]} ${c.driver.code}</text><text x="${end[0] + 8}" y="${end[1] + 4}">${r.dnf ? 'OUT ' + c.driver.code : c.posLap[c.posLap.length - 1] + ' ' + c.driver.code}</text></g>`;
+  };
+  const laps = me ? me.car.lapTimes : [], best = Math.min(...laps.filter(l => l.valid).map(l => l.t));
+  return `<details class="ana" ${W.res0.ana ? 'open' : ''}><summary>Race analysis</summary><label>Position by lap · dots: new tyres, in the compound's colour</label>
+    <svg class="lapchart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Position of every car at the end of each lap">${Array.from({ length: n + 1 }, (_, l) => l % every ? '' : `<line x1="${x(l)}" x2="${x(l)}" y1="10" y2="${H - 16}"/><text x="${x(l)}" y="${H - 3}" text-anchor="middle">${l || 'GRID'}</text>`).join('')}
+    ${[...run].sort((a, b) => !!a.car.local - !!b.car.local).map(car).join('')}</svg>
+    ${laps.length ? `<label>Your laps</label><table class="ctl laps"><tr><th>Lap</th><th>Time</th><th>Place</th><th>Tyre</th></tr>${laps.map(l => `<tr class="${l.valid && l.t === best ? 'best' : ''}"><td>${l.lap}</td><td class="num">${fmtTime(l.t)}${l.valid ? '' : ' (track limits)'}</td><td>${me.car.posLap && me.car.posLap[l.lap] ? 'P' + me.car.posLap[l.lap] : ''}</td><td>${COMPOUNDS[l.cmp].name}${l.fresh ? ' · new' : ''}</td></tr>`).join('')}</table>` : ''}</details>`;
+}
 function showRaceResults() {
   const W = STATE.W; STATE.resultsShown = true; STATE.view = 'podium'; $('hud').classList.add('hidden'); W.res0 = W.res0 || {};
   const rows = raceClassification(W).filter(r => r.car), o = $('overlay'); o.className = 'overlay clear';
@@ -324,13 +341,14 @@ function showRaceResults() {
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">${W.sprint ? 'SPRINT' : 'RACE'} RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
-    <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
+    <div class="card wide side">${raceAnalysisHTML(W, rows)}<div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
     ${W.players[0].dsq && !W.players[0].retired ? '<p class="warn">Disqualified: you did not use two different dry tyre compounds (the rule for a dry race).</p>' : ''}
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonTable(season, season.team || SETTINGS.team).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
     <div class="btns">${W.sprint && STATE.weekend ? '<button class="primary" data-a="gpq">Go to Grand Prix qualifying</button>' : season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
+    if (e.target.closest('.ana summary')) W.res0.ana = !W.res0.ana;   // stays open when an online result refreshes
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'again') startSession('race', Object.assign({}, W.cfg, { compiled: null }));
     else if (t.dataset.a === 'season') { STATE.season = false; toMenu('season'); }

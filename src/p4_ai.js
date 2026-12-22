@@ -418,7 +418,7 @@ function doPitService(car, W) {
   if (car.ai && car.susp) { car.retired = true; car.wantPit = false; W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> retires in the garage — suspension damage`); }
   const pen = car.penalty > 0 ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
   if (pen) { car.penServed = (car.penServed || 0) + pen; car.penalty = 0; if (W.onMessage) W.onMessage(car, `Serving ${pen} s penalty in the pit box`); }
-  car.pitTimer = pen + work; car.lastStopTime = work; car.stops++;
+  car.pitTimer = pen + work; car.lastStopTime = work; car.bestStop = Math.min(car.bestStop || 99, work); car.stops++;
   car.pitPlan = { t0: W.time, pen, total: pen + work, work, wing, wingT, slow, slowT, oldCmp: car.compound };
   car.pitWing = null;
   if (car.ai && !COMPOUNDS[car.nextCompound || 'M'].wet !== !bestTyreFor(TRACK_WET + (car.wxBias || 0))) car.nextCompound = aiNextCompound(car, W);   // the track went wet / dry since the call: fit what suits it now
@@ -742,7 +742,7 @@ function updateTiming(W, car, prevS, dt) {
   if (tl >= 0 && car.cp === 2) {
     if (car.timing) {
       const lt = tl - car.lapStart; car.secTimes[2] = tl - car.secStart;
-      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
+      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid, lap: car.lap + 1, cmp: car.compound, fresh: !car.tyreAge }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
       if (car.lapValid && lt < car.bestLap) car.bestLap = lt;
       for (let k = 0; k < 3; k++) if (car.lapValid && car.secTimes[k] < car.bestSec[k]) car.bestSec[k] = car.secTimes[k];
       W.onLap && W.onLap(car, lt);
@@ -750,6 +750,7 @@ function updateTiming(W, car, prevS, dt) {
     car.lap++; car.lapStart = tl; car.secStart = tl; car.cp = 0; car.timing = true; car.lapValid = true;
     car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
     if (W.session.type === 'race') {
+      if (!car.finished) (car.posLap || (car.posLap = []))[car.lap] = car.lap ? 1 + W.cars.filter(o => o !== car && o.lap >= car.lap).length : car.gridPos;   // place at the line, for the lap chart ([0]: the grid)
       if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
       if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; car.finishLaps = car.lap; W.finishOrder.push(car); twoCompoundCheck(W, car); }
       aiPitDecisionHook(W, car);

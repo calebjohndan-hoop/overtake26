@@ -259,6 +259,11 @@ body.split .phud:nth-of-type(2) { border-top:2px solid rgba(255,255,255,.25); }
 .rr .t { font-weight:800; } .rr .g { color:#aab3bf; font-weight:600; } .rr .pts { color:var(--acc); font-weight:900; text-align:right; }
 .rr.me { background:linear-gradient(90deg, rgba(34,227,189,.3), rgba(34,227,189,.06)); } .rr.human .n { color:var(--acc); }
 .rr .fl { font-style:normal; background:var(--purple); color:#fff; font-size:11px; padding:1px 5px; margin-left:6px; }
+.ana { margin-top:8px; } .ana summary { cursor:pointer; font:800 15px var(--hd); letter-spacing:.06em; text-transform:uppercase; } .ana label { display:block; margin:10px 0 4px; color:var(--mut); font-size:12px; }
+.lapchart { width:100%; height:auto; display:block; } .lapchart line { stroke:var(--line); } .lapchart text { fill:#aab3bf; font:600 11px var(--bd); }
+.lapchart polyline { fill:none; stroke:#78828f; stroke-width:1.5; stroke-linejoin:round; } .lapchart .hit { stroke:transparent; stroke-width:12; pointer-events:stroke; } .lapchart circle { stroke:#0b0e13; stroke-width:2; }
+.lapchart .me polyline:not(.hit) { stroke:var(--acc); stroke-width:3; } .lapchart .me text, .lapchart g:hover text { fill:#fff; font-weight:800; } .lapchart g:hover polyline:not(.hit) { stroke:#fff; stroke-width:3; }
+.laps .best td { color:var(--purple); font-weight:800; }
 .results { position:fixed; inset:0; display:grid; grid-template-columns:1fr minmax(0,640px); gap:20px; padding:28px; pointer-events:none; }
 .results > * { pointer-events:auto; } .results .side { align-self:stretch; max-width:none; width:auto; max-height:none; }
 .podium-title { align-self:end; } .podium-title h1 { font:italic 900 56px/1 var(--hd); margin:6px 0 14px; text-shadow:0 4px 30px rgba(0,0,0,.7); }
@@ -1937,7 +1942,7 @@ function doPitService(car, W) {
   if (car.ai && car.susp) { car.retired = true; car.wantPit = false; W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> retires in the garage — suspension damage`); }
   const pen = car.penalty > 0 ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car
   if (pen) { car.penServed = (car.penServed || 0) + pen; car.penalty = 0; if (W.onMessage) W.onMessage(car, `Serving ${pen} s penalty in the pit box`); }
-  car.pitTimer = pen + work; car.lastStopTime = work; car.stops++;
+  car.pitTimer = pen + work; car.lastStopTime = work; car.bestStop = Math.min(car.bestStop || 99, work); car.stops++;
   car.pitPlan = { t0: W.time, pen, total: pen + work, work, wing, wingT, slow, slowT, oldCmp: car.compound };
   car.pitWing = null;
   if (car.ai && !COMPOUNDS[car.nextCompound || 'M'].wet !== !bestTyreFor(TRACK_WET + (car.wxBias || 0))) car.nextCompound = aiNextCompound(car, W);   // the track went wet / dry since the call: fit what suits it now
@@ -2261,7 +2266,7 @@ function updateTiming(W, car, prevS, dt) {
   if (tl >= 0 && car.cp === 2) {
     if (car.timing) {
       const lt = tl - car.lapStart; car.secTimes[2] = tl - car.secStart;
-      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
+      car.lastLap = lt; car.lapTimes.push({ t: lt, valid: car.lapValid, lap: car.lap + 1, cmp: car.compound, fresh: !car.tyreAge }); if (car.tele) car.tele.laps[car.lap] = { t: lt, valid: car.lapValid };
       if (car.lapValid && lt < car.bestLap) car.bestLap = lt;
       for (let k = 0; k < 3; k++) if (car.lapValid && car.secTimes[k] < car.bestSec[k]) car.bestSec[k] = car.secTimes[k];
       W.onLap && W.onLap(car, lt);
@@ -2269,6 +2274,7 @@ function updateTiming(W, car, prevS, dt) {
     car.lap++; car.lapStart = tl; car.secStart = tl; car.cp = 0; car.timing = true; car.lapValid = true;
     car.harvLap = 0; car.otUsedLap = false; car.tyreAge++;
     if (W.session.type === 'race') {
+      if (!car.finished) (car.posLap || (car.posLap = []))[car.lap] = car.lap ? 1 + W.cars.filter(o => o !== car && o.lap >= car.lap).length : car.gridPos;   // place at the line, for the lap chart ([0]: the grid)
       if (!W.flag && car.lap >= W.session.laps) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
       if (W.flag && !car.finished && car.lap >= 1) { car.finished = true; car.finishTime = tl - W.raceStart; car.finishLaps = car.lap; W.finishOrder.push(car); twoCompoundCheck(W, car); }
       aiPitDecisionHook(W, car);
@@ -6902,6 +6908,23 @@ function endSolo() {
     else toMenu('home');
   };
 }
+// Race analysis on the results screen: every car's place at the end of each lap (dots: new tyres), then your own laps.
+function raceAnalysisHTML(W, rows) {
+  const run = rows.filter(r => r.car.posLap && r.car.posLap.length > 1), n = Math.max(...run.map(r => r.car.posLap.length)) - 1, me = rows.find(r => r.car.local);
+  if (!run.length) return '';
+  const Wd = 600, rh = 16, x = l => 62 + l / n * (Wd - 124), y = p => 10 + (p - 0.5) * rh, H = 26 + W.cars.length * rh, every = Math.ceil(n / 12);
+  const car = r => {
+    const c = r.car, pts = c.posLap.map((p, l) => [x(l), y(p)]), end = pts[pts.length - 1], line = pts.map(p => p.map(v => v.toFixed(1)).join()).join(' ');
+    return `<g class="${c.local ? 'me' : ''}"><title>${c.driver.name}: P${c.posLap[0]} on the grid, ${c.dsq ? 'disqualified' : r.dnf ? 'retired' : 'finished P' + r.pos}</title><polyline class="hit" points="${line}"/><polyline points="${line}"/>
+      ${c.lapTimes.filter(t => t.fresh && c.posLap[t.lap]).map(t => `<circle cx="${x(t.lap).toFixed(1)}" cy="${y(c.posLap[t.lap])}" r="4" fill="${COMPOUNDS[t.cmp].color}"/>`).join('')}
+      <text x="54" y="${pts[0][1] + 4}" text-anchor="end">${c.posLap[0]} ${c.driver.code}</text><text x="${end[0] + 8}" y="${end[1] + 4}">${r.dnf ? 'OUT ' + c.driver.code : c.posLap[c.posLap.length - 1] + ' ' + c.driver.code}</text></g>`;
+  };
+  const laps = me ? me.car.lapTimes : [], best = Math.min(...laps.filter(l => l.valid).map(l => l.t));
+  return `<details class="ana" ${W.res0.ana ? 'open' : ''}><summary>Race analysis</summary><label>Position by lap · dots: new tyres, in the compound's colour</label>
+    <svg class="lapchart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Position of every car at the end of each lap">${Array.from({ length: n + 1 }, (_, l) => l % every ? '' : `<line x1="${x(l)}" x2="${x(l)}" y1="10" y2="${H - 16}"/><text x="${x(l)}" y="${H - 3}" text-anchor="middle">${l || 'GRID'}</text>`).join('')}
+    ${[...run].sort((a, b) => !!a.car.local - !!b.car.local).map(car).join('')}</svg>
+    ${laps.length ? `<label>Your laps</label><table class="ctl laps"><tr><th>Lap</th><th>Time</th><th>Place</th><th>Tyre</th></tr>${laps.map(l => `<tr class="${l.valid && l.t === best ? 'best' : ''}"><td>${l.lap}</td><td class="num">${fmtTime(l.t)}${l.valid ? '' : ' (track limits)'}</td><td>${me.car.posLap && me.car.posLap[l.lap] ? 'P' + me.car.posLap[l.lap] : ''}</td><td>${COMPOUNDS[l.cmp].name}${l.fresh ? ' · new' : ''}</td></tr>`).join('')}</table>` : ''}</details>`;
+}
 function showRaceResults() {
   const W = STATE.W; STATE.resultsShown = true; STATE.view = 'podium'; $('hud').classList.add('hidden'); W.res0 = W.res0 || {};
   const rows = raceClassification(W).filter(r => r.car), o = $('overlay'); o.className = 'overlay clear';
@@ -6912,13 +6935,14 @@ function showRaceResults() {
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">${W.sprint ? 'SPRINT' : 'RACE'} RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
-    <div class="card wide side"><div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
+    <div class="card wide side">${raceAnalysisHTML(W, rows)}<div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
     ${W.players[0].dsq && !W.players[0].retired ? '<p class="warn">Disqualified: you did not use two different dry tyre compounds (the rule for a dry race).</p>' : ''}
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
     ${season ? `<p class="note">Championship: you are <b>${ordinal(seasonTable(season, season.team || SETTINGS.team).findIndex(d => d.me) + 1)}</b> with ${season.pts.PLAYER || 0} pts after ${season.races.length} round${season.races.length === 1 ? '' : 's'}.</p>` : ''}
     <div class="btns">${W.sprint && STATE.weekend ? '<button class="primary" data-a="gpq">Go to Grand Prix qualifying</button>' : season ? '<button class="primary" data-a="season">Continue season</button>' : W.net ? '' : '<button class="primary" data-a="again">Race again</button>'}<button data-a="watch">Watch cool-down <small>(Esc: back here)</small></button>${teleBtn(W)}<button data-a="menu">Menu</button></div></div></div>`;
   o.onclick = e => {
+    if (e.target.closest('.ana summary')) W.res0.ana = !W.res0.ana;   // stays open when an online result refreshes
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.dataset.a === 'again') startSession('race', Object.assign({}, W.cfg, { compiled: null }));
     else if (t.dataset.a === 'season') { STATE.season = false; toMenu('season'); }
