@@ -1,0 +1,22 @@
+// The player's car after it is moved, rewound, repaired or caught speeding: quick checks without driving a race.
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const dir = path.join(__dirname, '..');
+let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+eval(src + `
+;(function(){
+TEAMS.push(...JSON.parse(fs.readFileSync(path.join(dir,'teams.json'),'utf8')));
+const cal = JSON.parse(fs.readFileSync(path.join(dir,'calendar.json'),'utf8'));
+const mk = (type, id) => { const W = createWorld({ trackDef: cal.find(t => t.id === id), type, laps: 5, difficulty: 1, playerTeam:'halcyon', playerName:'T', startCompound:'M' });
+  W.assists = { tc:1, abs:true, steer:true, autoGear:true, autoAero:true }; W.msgs = []; W.onMessage = (c, t) => W.msgs.push(t); return W; };
+const go = (W, s, inp) => { for (let k = 0; k < s * SIM_HZ; k++) worldStep(W, 1 / SIM_HZ, inp || { thr:0, brk:0, steer:0 }); };
+const W = mk('race', 'spa'), P = W.players[0], T = W.T;
+go(W, 12); assert.strictEqual(W.session.state, 'race'); go(W, 3, { thr:1, brk:0, steer:0 });
+
+// moved to another part of the lap: the car sits on the road there, not at the height it came from
+P.placeAt(T, T.L * 0.4, 0, 0); assert(Math.abs(P.pose.h - sampleTrack(T, T.L * 0.4, {}).h) < 0.01, 'height after a move');
+
+// @@
+
+console.log('ALL PASSED');
+})();`);

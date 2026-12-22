@@ -1110,7 +1110,7 @@ class PlayerCar extends CarBase {
     this.ctl = { thr: 0, brk: 0, delta: 0, tc: 1, abs: true, autoGear: true, aeroOpen: false, up: false, down: false };
   }
   placeAt(T, s, d, v) {
-    sampleTrack(T, s, _tp2);
+    sampleTrack(T, s, this.tp); sampleTrack(T, s, _tp2);   // tp too: the pose takes its height from it
     this.x = _tp2.x + _tp2.nx * d; this.y = _tp2.y + _tp2.ny * d; this.psi = Math.atan2(_tp2.ty, _tp2.tx);
     this.vx = v; this.vy = 0; this.r = 0; this.w = [v / this.spec.R, v / this.spec.R, v / this.spec.R];
     this.delta = 0; this.axF = 0; this.ayF = 0; this.ti = _tp2.i; this.s = ((s % T.L) + T.L) % T.L; this.d = d; this.v = Math.abs(v);
