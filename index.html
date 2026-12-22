@@ -4771,7 +4771,7 @@ function onOtherRoad(T, x, y, i, win) {
   return false;
 }
 // where each landmark sits: outside the circuit, clear of every part of the track (shared with the scenery pass so buildings and trees keep out of its footprint and sight line)
-const LM_NEED = { banking: 60, skypark: 120, sphere: 70, gridhotel: 60, tower: 40, yachts: 45, flames: 60, stadium: 110, lake: 110, leafstand: 70, fountain: 150,
+const LM_NEED = { banking: 60, skypark: 120, sphere: 70, gridhotel: 60, tower: 40, yachts: 45, flames: 60, stadium: 110, lake: 110, leafstand: 135, fountain: 150,
   saddletower: 30, stadium2: 140, biosphere: 95, terraces: 70, bull: 30, wingbuilding: 90, forest: 150, dunes: 120, expo: 120, hillhouses: 120, floodtowers: 105 };
 function landmarkSpots(T) {
   const list = LANDMARKS[T.def.id]; if (!list) return [];
