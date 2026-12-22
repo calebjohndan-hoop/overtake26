@@ -989,7 +989,7 @@ const SKIN = ['#e3bb98', '#c8936d', '#8f5b3c', '#f0cdb0', '#a8714d', '#6e4429'];
 function tunnelPath(T) {
   if (T._tunPath) return T._tunPath;
   const P = T.pit, X = P.tunnel, ex = P.len - P.rampOut, o = {}, C = [];
-  for (let r = ex - 2; r <= P.len + 0.01; r += 0.5) { sampleTrack(T, P.sEntry + r, o); const d = X.d(Math.min(r, P.len)), dep = X.depth(r); C.push({ x: o.x + o.nx * d, y: o.y + o.ny * d, g: o.h, h: o.h - dep, dep, top: o.h + Math.min(0, -dep + X.roof) }); }
+  for (let r = ex - 2; r <= P.len + 0.01; r += 0.5) { sampleTrack(T, P.sEntry + r, o); const d = X.d(Math.min(r, P.len)), dep = X.depth(r); C.push({ d, w: d > 0 ? T.wl[o.i] : T.wr[o.i], x: o.x + o.nx * d, y: o.y + o.ny * d, g: o.h, h: o.h - dep, dep, top: o.h + Math.min(0, -dep + X.roof) }); }
   let len = 0;
   C.forEach((c, k) => { const a = C[Math.max(0, k - 2)], b = C[Math.min(C.length - 1, k + 2)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; c.nx = -dy / l; c.ny = dx / l; if (k) len += Math.hypot(c.x - C[k - 1].x, c.y - C[k - 1].y); c.len = len; });
   return (T._tunPath = C);
@@ -1022,7 +1022,7 @@ function buildPitTunnel(T, std, add) {
   const all = () => true;
   add(rib(all, -hw, hw, c => c.h - 0.01, c => c.h - 0.01, flat), road);
   for (const e of [-1, 1]) {
-    add(rib(all, e * (hw - 0.5), e * (hw - 0.38), c => c.h + 0.005, c => c.h + 0.005, flat), white);                      // edge line
+    add(rib(c => c.dep > 0.02 || Math.abs(c.d + e * (hw - 0.44)) > c.w, e * (hw - 0.5), e * (hw - 0.38), c => c.h + 0.005, c => c.h + 0.005, flat), white);                      // edge line
     add(rib(inTrench, e * hw, e * hw, c => c.h - 0.05, wallTop, (c, q, hh) => [c.len / 6, hh / 6]), wall, true, true);
     add(rib(c => inTrench(c) && wallTop(c) - c.h > 0.9, e * (hw - 0.01), e * (hw - 0.01), c => wallTop(c) - 0.45, c => wallTop(c) - 0.1, flat), band);   // red band along the top
     add(rib(roofed, e * (hw - 0.02), e * (hw - 0.02), c => c.h + 2.3, c => c.h + 2.42, flat), led);                          // LED strip on the wall
