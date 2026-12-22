@@ -168,7 +168,7 @@ function netHostGone(text) { const W = STATE.W; if (!W) return; W.net.dead = tru
 class NetGame {
   constructor(W, L) { this.W = W; this.L = L; this.role = L.role; this.acc = 0; this.off = {}; this.ping = L.ping ?? null; this.byIdx = {}; for (const c of W.cars) this.byIdx[c.idx] = c; this.lastState = null; this.resT = 0; }
   peerCount() { return this.role === 'host' ? this.L.players.length - 1 : (this.L.players.length || 1) - 1; }
-  mapT(key, ts) { const est = this.W.time - ts; const o = this.off[key]; this.off[key] = o === undefined ? est : Math.min(est, o + 0.002); return ts + this.off[key]; }
+  mapT(key, ts) { const est = this.W.time - ts; const o = this.off[key]; this.off[key] = o === undefined || est - o > 0.25 ? est : Math.min(est, o + 0.002); return ts + this.off[key]; }
   onState(from, m) {                                     // host <- guest own-car state
     const car = this.W.cars.find(c => c.humanId === from && c.net); if (!car) return;
     car.push(decodeCar(m.car), this.mapT(from, m.ts)); car.lastSeen = this.W.time;
@@ -185,6 +185,7 @@ class NetGame {
     S.lights = st.lights;
     if (S.state !== 'race' && S.state !== 'finished' && st.state === 'race') { S.state = 'race'; W.raceStart = W.time - (st.raceT || 0); W.onMessage && W.onMessage(null, 'LIGHTS OUT — GO!'); }
     else if (S.state === 'grid' || S.state === 'lights') S.state = st.state === 'finished' ? 'race' : st.state;
+    if (st.state === 'race' && S.state === 'race' && !W.players[0].finished) W.raceStart = t - st.raceT;   // the host's race clock: ours stops while the tab is hidden
     if (st.flag && !W.flag) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
     if (st.wet !== undefined) { TRACK_WET = st.wet; if (W.wx) W.wx.rain = st.rain || 0; }
     W.vsc = st.vsc ? (W.vsc || { t: 30, ending: false }) : null;
