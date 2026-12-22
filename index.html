@@ -5889,7 +5889,7 @@ function updateAudio(W) {
   const sp = P.spec || {}, S = W.session || {}, gridRev = S.type === 'race' && (S.state === 'grid' || S.state === 'lights');
   if (V[0]) {
     const thr = P.ctl ? P.ctl.thr : 0, rpm = P.rpm || sp.idle;
-    const o = v8Drive(V[0].st, rpm, thr, P.gear, sp.revLimit || 12900); o.vol = silent ? 0 : 1; o.tone = onb ? 1 : 0;
+    const o = v8Drive(V[0].st, rpm, thr, P.gear, sp.revLimit || 12900); if (P.pitState && P.pitLim && P.v > W.T.pit.limit - 1 && thr > 0.3) o.lim = true; o.vol = silent ? 0 : 1; o.tone = onb ? 1 : 0;
     V[0].post(o);
     const dc = cam ? Math.hypot(cam.position.x - P.pose.x, cam.position.z + P.pose.y) : 6;          // TV / heli cams hear it from afar
     V[0].g.gain.setTargetAtTime(2.0 * Math.min(1, 18 / (dc + 8)), t, 0.08);
@@ -6119,7 +6119,8 @@ class PlayerHUD {
     const lf = clamp((P.rpm - 9200) / (P.spec.upshift - 9200), 0, 1);
     if (this.ledN === undefined || Math.abs(lf * 15 - this.ledN) > 0.8) this.ledN = Math.round(lf * 15);   // a lit LED holds through rev jitter
     const on = this.ledN;
-    e.leds.forEach((l, i) => l.className = i < on ? (i < 5 ? 'g' : i < 10 ? 'r' : 'b') : '');
+    const limOn = P.pitState && P.pitLim && P.v > T.pit.limit - 1, blink = W.time % 0.3 < 0.15;   // on the limiter: every LED flashes, as on the real wheel
+    e.leds.forEach((l, i) => l.className = limOn ? (blink ? 'b' : '') : i < on ? (i < 5 ? 'g' : i < 10 ? 'r' : 'b') : '');
     this.updateCoach(W, P, A);
     if (this.prevPit === 2 && P.pitState !== 2 && P.pitPlan) hudMsg(this.p, `PIT STOP ${P.pitPlan.work.toFixed(2)} s${P.pitPlan.pen ? ` (+${P.pitPlan.pen} s penalty)` : ''}${P.pitPlan.wing ? ' · NEW FRONT WING' : ''}`, 3.5, 'good');
     this.prevPit = P.pitState; this.pbT = Math.max(0, this.pbT - dt);
