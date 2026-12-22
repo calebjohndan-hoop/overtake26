@@ -763,7 +763,8 @@ function hudBanner(text, kind = '', dur = 3.5) {
 // lap and the result) with captions, spoken through the browser's speech synthesis when available. Spotter: short
 // "car left / car right / clear" calls while a car is alongside you. Both can be switched off (Settings, pause menu, K).
 const COMM = { q: [], speaking: false, last: -1e9, voice: undefined, capT: 0, st: null, spot: 0, spotT: 0, spotSince: 0, radarT: 0 };
-const _cname = c => !c ? '' : c.local ? (c.driver && c.driver.name && c.driver.name !== 'Player' ? c.driver.name.split(' ').slice(-1)[0] : 'you') : (c.driver && c.driver.name ? c.driver.name.split(' ').slice(-1)[0] : c.driver.code);
+const _last = n => { const w = n.split(' ').slice(-1)[0]; return /[a-z]/i.test(w) ? w : n; };   // surname ("Player 2" has none)
+const _cname = c => !c ? '' : c.local ? (c.driver && c.driver.name && c.driver.name !== 'Player' ? _last(c.driver.name) : 'you') : (c.driver && c.driver.name ? _last(c.driver.name) : c.driver.code);
 const _pick = a => a[Math.floor(Math.random() * a.length)];
 const _ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 function commVoice() {
