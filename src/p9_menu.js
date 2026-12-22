@@ -689,7 +689,7 @@ function frame(now) {
     if (STATE.view === 'podium') { renderShowroom(dt, 'podium'); updateAudio(W); return; }
     const alpha = STATE.paused ? 1 : STATE.acc / SIM_DT;
     updatePitCrew(W); updateCarVisuals(alpha, now); mark && mark('cars');
-    updateGhost(W); updateSafetyCar(W, now);
+    updateGhost(W); updateSafetyCar(W, now); updateFlagPanels(W, now);
     R3.views.forEach(v => updateView(v, dt, W.T, alpha, W.session));
     updateSunShadow(W.players[0]); mark && mark('view');
     updateParticles(W, STATE.paused ? 0 : dt, W.players[0]); mark && mark('fx');

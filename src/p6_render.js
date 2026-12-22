@@ -593,6 +593,19 @@ function syncCars(W) {
   if (R3.ghostVis) { R3.scene.remove(R3.ghostVis.root); disposeCarVisual(R3.ghostVis); R3.ghostVis.mat && R3.ghostVis.mat.dispose(); R3.ghostVis = null; }
   if (R3.scVis) { R3.scene.remove(R3.scVis.root); disposeCarVisual(R3.scVis); R3.scVis = null; }
 }
+// Marshal-post light panels, as at a Grand Prix: red when the race is stopped, yellow under a Safety Car or VSC and before a
+// stopped car (the last two posts), dark otherwise. They flash together.
+const _fpc = new THREE.Color();
+function flagPanelHex(W, s) {
+  const S = W.session; if (S.state === 'red') return 0xff1010;
+  if (S.type !== 'race' || S.state !== 'race') return 0;
+  return (W.sc && W.sc.state !== 'gone') || W.vsc || (W.stopped || []).some(o => { const d = fwdDist(W.T, s, o.s); return d < 520; }) ? 0xffc400 : 0;
+}
+function updateFlagPanels(W, now) {
+  const F = R3.flagP; if (!F) return;
+  const on = now % 600 < 300, hex = F.s.map(s => on && flagPanelHex(W, s) || 0x101317), key = hex.join(); if (key === F.last) return;
+  F.last = key; hex.forEach((h, k) => F.m.setColorAt(k, _fpc.setHex(h))); F.m.instanceColor.needsUpdate = true;
+}
 // Safety Car: dark car with a yellow light bar
 function updateSafetyCar(W, now) {
   const C = W.sc, show = C && C.state !== 'gone';
@@ -918,7 +931,7 @@ function buildWorld(T, profileV) {
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, toneMapped: false }));
     G.add(R3.line);
   }
-  const nScen = G.children.length;
+  const nScen = G.children.length; R3.flagP = null;
   buildScenery(T, G, env, groundY, night, profileV, std, add);
   buildLandmarks(T, G, add, night);
   if (R3.probe) R3.probe(T, G.children.slice(nScen));                         // test hook: scenery meshes before batching
@@ -1711,9 +1724,13 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // marshal posts + night lighting towers
   {
-    const K = new Kit(), heads = new Kit();
+    const K = new Kit(), heads = new Kit(), panels = [];
     const inPitZone = s => fwdDist(T, (T.pit.sEntry - 150 + T.L) % T.L, s) < T.pit.len + 300;
-    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); }
+    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); panels.push([s, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 3.3, -p.y)]); }
+    if (panels.length) {                                         // light panel on every post: updateFlagPanels sets the colours
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 1.5, 2), new THREE.MeshBasicMaterial({ toneMapped: false }), panels.length); m.frustumCulled = false;
+      panels.forEach((q, k) => { m.setMatrixAt(k, q[1]); m.setColorAt(k, _fpc.setHex(0x101317)); }); G.add(m); R3.flagP = { m, s: panels.map(q => q[0]), last: '' };
+    }
     if (night) for (let s = 0; s < T.L; s += 48) for (const side of [-1, 1]) {
       if (inPitZone(s) && side === T.pit.sign) continue;
       const i = trackIdx(T, s), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 4 : -(Math.min(T.barR[i], T.inR[i]) + 4), p = at(s, off);
