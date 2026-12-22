@@ -651,9 +651,9 @@ function updateCarVisuals(alpha, now) {
       for (const p of v.pivots) p.visible = lod === 0;
       v.wstat.visible = lod === 1;
       if (v.bodyLow) { v.body.visible = lod === 0; v.bodyLow.visible = lod > 0; }
-      v.shadow.visible = lod > 0 || !R3.q.shadows;
       v.body.castShadow = lod === 0;
     }
+    { const st = R3.sun.target.position; v.shadow.visible = v.lod > 0 || !R3.q.shadows || Math.hypot(st.x - x, st.z + y) > 60; }   // the sun shadow covers only the area round player 1
     if (c.pitVis || v.pv) { for (let i = 0; i < 4; i++) v.pivots[i].visible = v.lod === 0 && !(c.pitVis && c.pitVis.off[i]); v.pv = !!c.pitVis; }   // wheel off the car during the change
     if (v.fw) for (let k = 0; k < 2; k++) {                       // front wing damage: a section hangs off and drags, then breaks away
       const wd = c.wingD ? c.wingD[k] : 0, st = wd >= 0.7 ? 2 : wd >= 0.3 ? 1 : 0;
