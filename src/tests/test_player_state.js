@@ -16,6 +16,13 @@ go(W, 12); assert.strictEqual(W.session.state, 'race'); go(W, 3, { thr:1, brk:0,
 // moved to another part of the lap: the car sits on the road there, not at the height it came from
 P.placeAt(T, T.L * 0.4, 0, 0); assert(Math.abs(P.pose.h - sampleTrack(T, T.L * 0.4, {}).h) < 0.01, 'height after a move');
 
+// a flashback undoes the crash: the first damage of the race and the incident with the stewards
+for (let k = 0; k < 8; k++) { recordFlashback(W); go(W, 0.3); }
+P.wingD = [0.8, 0]; P.damage = 0.5; P.floorDmg = 0.3; P.flat = [1, 0, 0, 0]; P.susp = { wheel: 0, broken: false }; P.suspPull = 0.012;
+W.incidents = { pend: [{ t: W.time, at: P, vic: W.cars[1] }], last: { '0:1': W.time }, log: [] };
+assert(flashback(W, 1.5) > 0); assert(!P.damage && !(P.wingD && P.wingD[0]) && !P.flat && !P.susp && !P.suspPull && !P.floorDmg, 'damage gone');
+assert.strictEqual(W.incidents.pend.length, 0); assert.deepStrictEqual(W.incidents.last, {});
+
 // @@
 
 console.log('ALL PASSED');

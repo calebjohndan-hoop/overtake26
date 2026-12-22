@@ -395,6 +395,8 @@ function flashback(W, secs) {
   const S = W.fb[k]; if (!S || W.time - S.time < 0.5) return 0;
   const back = W.time - S.time;
   W.cars.forEach((c, i) => { const cs = S.cars[i]; for (const key of Object.keys(cs)) c[key] = FB_REF.has(key) ? cs[key] : fbClone(cs[key], 0); });
+  W.cars.forEach((c, i) => { for (const key of Object.keys(c)) if (!(key in S.cars[i])) delete c[key]; });   // state first created after the snapshot, such as damage
+  if (W.incidents) { const I = W.incidents; I.pend = I.pend.filter(p => p.t <= S.time); for (const key in I.last) if (I.last[key] > S.time) delete I.last[key]; }
   Object.assign(W, { time: S.time, tick: S.tick, flag: S.flag, finishOrder: S.finishOrder.slice(), vsc: fbClone(S.vsc, 0), vscCount: S.vscCount, failAt: Array.isArray(S.failAt) ? S.failAt.slice() : S.failAt, raceStart: S.raceStart,
     session: fbClone(S.session, 0), wx: fbClone(S.wx, 0), sc: fbClone(S.sc, 0), scCount: S.scCount, fbLast: S.time });
   TRACK_WET = S.wet;
