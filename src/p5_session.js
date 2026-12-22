@@ -468,11 +468,13 @@ function scRules(W) {
   for (const P of W.players) {
     if (P.pitState || P.retired || P.finished || C.t < 4) { P.scAhead = null; P.scOwed = null; continue; }
     const ahead = new Set(W.cars.filter(o => o !== P && !o.retired && !o.pitState && o.prog > P.prog).map(o => o.idx));
-    if (P.scOwed) {
+    const gone = o => !o || o.retired || o.pitState || o.finished || o.failing || o.spinOut || o.puncture;   // a car you can't give a place back to
+    if (P.scOwed && gone(W.cars.find(c => c.idx === P.scOwed.idx))) P.scOwed = null;
+    else if (P.scOwed) {
       if (ahead.has(P.scOwed.idx)) { P.scOwed = null; W.onMessage && W.onMessage(P, 'Place given back — thank you'); }
       else if (W.time - P.scOwed.t > 6) { givePenalty(W, P, 5, 'overtaking under the Safety Car'); P.scOwed = null; }
     } else if (P.scAhead) for (const idx of P.scAhead) if (!ahead.has(idx)) {
-      const o = W.cars.find(c => c.idx === idx); if (!o || o.pitState || o.retired || o.finished) continue;
+      const o = W.cars.find(c => c.idx === idx); if (gone(o)) continue;
       P.scOwed = { idx, t: W.time }; W.onMessage && W.onMessage(P, `NO OVERTAKING under the Safety Car — give the place back to ${o.driver.code}`);
       break;
     }
@@ -504,6 +506,7 @@ function trimReplay(W) {                                       // after a flashb
 function vscSpeed(W, i) { const v = W.profile ? W.profile.v[i] : Math.min(88, pmCornerSpeed(W.T.lk[i], TYRE.mu0 * AI_MU_CAL, 800, 4.95)); return Math.max(18, v * 0.6); }
 function deployVSC(W, why) {
   const S = W.session; if (W.role === 'guest' || S.type !== 'race' || S.state !== 'race' || W.flag) return;
+  if (W.sc) return;                                             // the Safety Car already covers it
   if (W.vsc) { W.vsc.t = Math.max(W.vsc.t, 18); return; }
   W.vsc = { t: rand(26, 38), ending: false }; W.vscCount = (W.vscCount || 0) + 1;
   for (const P of W.players) { P.vscOver = 0; P.vscWarn = 0; P.vscDelta = 1.0; P.vscNeg = 0; }

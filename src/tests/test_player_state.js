@@ -59,5 +59,11 @@ for (const c of [r1, r2, r3]) { c.pitState = 0; c.wantPit = false; c.lap = 6; c.
 r1.prog = 30000; r2.prog = 29950; r3.prog = 28000; r1.s = L.T.pit.sEntry + 1; enterPit(r1, L); assert(r2.coverT === L.time && r3.coverT !== L.time, 'only the car in the fight reacts');
 aiPitDecision(r2, L); aiPitDecision(r3, L); assert(r2.wantPit && !r3.wantPit, 'covered by ' + r2.wantPit + ', other ' + r3.wantPit);
 
+// Safety Car: no penalty for passing a car that is stopping or pitting, and no VSC on top of it
+const G = L.players[0]; G.pitState = 0; G.retired = G.finished = false; G.penalty = 0; L.sc = { t: 20, state: 'out', s: 0, v: 40, d: 0 }; L.time += 10;
+const slow = L.cars.find(c => c.ai && !c.retired && !c.pitState && c !== r1); L.cars.forEach((c, k) => { c.prog = 50000 - k * 100; }); slow.prog = 60000; G.prog = 55000; G.scAhead = null; G.scOwed = null; scRules(L);
+slow.prog = 54000; slow.failing = { side: 1 }; scRules(L); assert(!G.scOwed, 'failing car'); slow.failing = null; G.scAhead = new Set([slow.idx]); scRules(L); assert(G.scOwed, 'a running car is owed the place');
+slow.pitState = 1; L.time += 7; scRules(L); assert(!G.scOwed && !G.penalty, 'it pitted'); deployVSC(L, 'test'); assert(!L.vsc, 'no VSC under the Safety Car'); L.sc = null;
+
 console.log('ALL PASSED');
 })();`);
