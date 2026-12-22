@@ -2784,8 +2784,12 @@ function scQueued(W) {
   return b.every((d, k) => !k || d - b[k - 1] < 80);
 }
 function stepSC(W, h) {
-  const C = W.sc; if (!C || W.role === 'guest') return;
-  const T = W.T, i = trackIdx(T, C.s); C.t += h;
+  const C = W.sc; if (!C) return;
+  if (W.role !== 'guest' && !driveSC(W, h)) return;
+  scRules(W);
+}
+function driveSC(W, h) {                                       // false once the race has gone green
+  const C = W.sc, T = W.T, i = trackIdx(T, C.s); C.t += h;
   const lead = (W.order || W.cars).find(c => !c.retired && !c.pitState && !c.finished);
   const gapLead = lead ? fwdDist(T, lead.s, C.s) : 999;
   let vt = scSpeed(W, i);
@@ -2798,10 +2802,14 @@ function stepSC(W, h) {
     if (toEntry < 8 || toEntry > T.L - 30) { C.state = 'gone'; C.goneAt = W.time; }
   }
   if (C.state === 'gone') {                                    // racing resumes when the leader crosses the line
-    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.otResumeT = W.time + W.T.L / 60; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
+    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.otResumeT = W.time + W.T.L / 60; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return false; }
   }
-  // players: no overtaking under the Safety Car. A pass must be handed back within ~6 s, otherwise 5 s penalty.
-  // (A short grace period after deployment covers cars that were already alongside.)
+  return true;
+}
+// Players: no overtaking under the Safety Car. A pass must be handed back within ~6 s, otherwise 5 s penalty.
+// (A short grace period after deployment covers cars that were already alongside.)
+function scRules(W) {
+  const C = W.sc;
   for (const P of W.players) {
     if (P.pitState || P.retired || P.finished || C.t < 4) { P.scAhead = null; P.scOwed = null; continue; }
     const ahead = new Set(W.cars.filter(o => o !== P && !o.retired && !o.pitState && o.prog > P.prog).map(o => o.idx));
@@ -2849,7 +2857,7 @@ function deployVSC(W, why) {
 }
 function stepVSC(W, h) {
   if (!W.vsc) return;
-  const V = W.vsc; V.t -= h;
+  const V = W.vsc; if (W.role !== 'guest') V.t -= h;             // a guest's VSC ends when the host's does
   if (!V.ending && V.t < 6) { V.ending = true; W.onMessage && W.onMessage(null, '<b>VSC ENDING</b>'); }
   if (V.t <= 0) { W.vsc = null; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
   // As on a real steering wheel: a delta time against the FIA reference. Positive = slower than the minimum time (fine);
@@ -6589,6 +6597,7 @@ class NetGame {
     if (st.state === 'race' && S.state === 'race' && !W.players[0].finished) W.raceStart = t - st.raceT;   // the host's race clock: ours stops while the tab is hidden
     if (st.flag && !W.flag) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
     if (st.wet !== undefined) { TRACK_WET = st.wet; if (W.wx) W.wx.rain = st.rain || 0; }
+    if (st.vsc && !W.vsc) for (const P of W.players) { P.vscDelta = 1; P.vscNeg = P.vscWarn = 0; }
     W.vsc = st.vsc ? (W.vsc || { t: 30, ending: false }) : null;
     W.sc = st.sc || null;
   }
@@ -6614,7 +6623,7 @@ class NetGame {
     if (this.role === 'host') {
       if (this.acc >= 1 / SNAP_HZ) {
         this.acc = 0; const S = W.session;
-        this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
+        this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, t: W.sc.t, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
       }
       if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0, dnf: !!r.dnf, dsq: !!r.car.dsq })) }); } }
     } else if (this.acc >= 1 / STATE_HZ) {

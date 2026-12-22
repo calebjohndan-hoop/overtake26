@@ -423,8 +423,12 @@ function scQueued(W) {
   return b.every((d, k) => !k || d - b[k - 1] < 80);
 }
 function stepSC(W, h) {
-  const C = W.sc; if (!C || W.role === 'guest') return;
-  const T = W.T, i = trackIdx(T, C.s); C.t += h;
+  const C = W.sc; if (!C) return;
+  if (W.role !== 'guest' && !driveSC(W, h)) return;
+  scRules(W);
+}
+function driveSC(W, h) {                                       // false once the race has gone green
+  const C = W.sc, T = W.T, i = trackIdx(T, C.s); C.t += h;
   const lead = (W.order || W.cars).find(c => !c.retired && !c.pitState && !c.finished);
   const gapLead = lead ? fwdDist(T, lead.s, C.s) : 999;
   let vt = scSpeed(W, i);
@@ -437,10 +441,14 @@ function stepSC(W, h) {
     if (toEntry < 8 || toEntry > T.L - 30) { C.state = 'gone'; C.goneAt = W.time; }
   }
   if (C.state === 'gone') {                                    // racing resumes when the leader crosses the line
-    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.otResumeT = W.time + W.T.L / 60; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
+    if (lead && fwdDist(T, (lead.s - lead.v * h + T.L) % T.L, 0.01) <= lead.v * h + 0.02) { W.sc = null; W.otResumeT = W.time + W.T.L / 60; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return false; }
   }
-  // players: no overtaking under the Safety Car. A pass must be handed back within ~6 s, otherwise 5 s penalty.
-  // (A short grace period after deployment covers cars that were already alongside.)
+  return true;
+}
+// Players: no overtaking under the Safety Car. A pass must be handed back within ~6 s, otherwise 5 s penalty.
+// (A short grace period after deployment covers cars that were already alongside.)
+function scRules(W) {
+  const C = W.sc;
   for (const P of W.players) {
     if (P.pitState || P.retired || P.finished || C.t < 4) { P.scAhead = null; P.scOwed = null; continue; }
     const ahead = new Set(W.cars.filter(o => o !== P && !o.retired && !o.pitState && o.prog > P.prog).map(o => o.idx));
@@ -488,7 +496,7 @@ function deployVSC(W, why) {
 }
 function stepVSC(W, h) {
   if (!W.vsc) return;
-  const V = W.vsc; V.t -= h;
+  const V = W.vsc; if (W.role !== 'guest') V.t -= h;             // a guest's VSC ends when the host's does
   if (!V.ending && V.t < 6) { V.ending = true; W.onMessage && W.onMessage(null, '<b>VSC ENDING</b>'); }
   if (V.t <= 0) { W.vsc = null; W.onMessage && W.onMessage(null, '<b>GREEN FLAG</b> racing resumes'); return; }
   // As on a real steering wheel: a delta time against the FIA reference. Positive = slower than the minimum time (fine);

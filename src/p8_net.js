@@ -189,6 +189,7 @@ class NetGame {
     if (st.state === 'race' && S.state === 'race' && !W.players[0].finished) W.raceStart = t - st.raceT;   // the host's race clock: ours stops while the tab is hidden
     if (st.flag && !W.flag) { W.flag = true; W.onMessage && W.onMessage(null, 'CHEQUERED FLAG'); }
     if (st.wet !== undefined) { TRACK_WET = st.wet; if (W.wx) W.wx.rain = st.rain || 0; }
+    if (st.vsc && !W.vsc) for (const P of W.players) { P.vscDelta = 1; P.vscNeg = P.vscWarn = 0; }
     W.vsc = st.vsc ? (W.vsc || { t: 30, ending: false }) : null;
     W.sc = st.sc || null;
   }
@@ -214,7 +215,7 @@ class NetGame {
     if (this.role === 'host') {
       if (this.acc >= 1 / SNAP_HZ) {
         this.acc = 0; const S = W.session;
-        this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
+        this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, t: W.sc.t, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
       }
       if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0, dnf: !!r.dnf, dsq: !!r.car.dsq })) }); } }
     } else if (this.acc >= 1 / STATE_HZ) {
