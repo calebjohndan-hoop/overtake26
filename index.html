@@ -6439,6 +6439,9 @@ const NET = { lobby: null };
 const roomCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
 // Everything a peer sends is untrusted and names end up in the page as HTML: keep plain text, a known team, nothing else.
 const netTxt = (v, n) => String(v ?? '').replace(/[<>&"'`]/g, '').slice(0, n);
+// Settings and circuits that come from another player or a shared file end up in the page's HTML: keep plain text and numbers only.
+const safeDef = d => { for (const k of ['id', 'event', 'venue', 'country', 'layout', 'date']) if (d[k] != null) d[k] = netTxt(d[k], 60); for (const k of ['round', 'laps', 'lengthM']) if (d[k] != null) d[k] = +d[k] || 0; return d; };
+const safeCfg = c => Object.fromEntries(Object.entries(c || {}).filter(([, v]) => v === null || typeof v !== 'object').map(([k, v]) => [k, typeof v === 'string' ? netTxt(v, 40) : v]));
 function netMe(me) { me = me || {}; return { name: netTxt(me.name, 20) || 'Player', code: netTxt(me.code, 3).replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'P', team: TEAMS.some(t => t.id === me.team) ? me.team : TEAMS[0].id }; }
 function lobbyMe() { return { name: (SETTINGS.mp.name || SETTINGS.name || 'Player').slice(0, 20), code: (SETTINGS.code || 'YOU').toUpperCase().slice(0, 3), team: SETTINGS.team }; }
 async function netHost(kind) {
@@ -6486,12 +6489,13 @@ async function netJoin(code, kind) {
 function guestMsg(m) {
   const L = NET.lobby; if (!L) return;
   switch (m.t) {
-    case 'lobby': L.players = (m.players || []).map(p => Object.assign(netMe(p), { id: netTxt(p.id, 64), host: !!p.host, ready: !!p.ready })); L.cfg = m.cfg;
+    case 'lobby': L.players = (m.players || []).map(p => Object.assign(netMe(p), { id: netTxt(p.id, 64), host: !!p.host, ready: !!p.ready })); L.cfg = safeCfg(m.cfg);
       L.chat = (m.chat || []).map(c => ({ sys: !!c.sys, name: netTxt(c.name, 20), text: c.sys ? netTxt(c.text, 140) : String(c.text ?? '').slice(0, 140) }));   // chat lines are escaped where shown
       lobbyChanged(); break;
     case 'deny': L.status = 'Refused: ' + netTxt(m.why, 80); lobbyChanged(); break;
     case 'pong': L.ping = Math.round(performance.now() - m.c); if (STATE.W && STATE.W.net) STATE.W.net.ping = L.ping; break;
-    case 'start': if (m.cfg) m.cfg.humans = (m.cfg.humans || []).map(h => Object.assign(netMe(h), { id: netTxt(h.id, 64) })); netBeginRace(m.cfg); break;
+    case 'start': if (!m.cfg) break; if (m.cfg.trackDef) safeDef(m.cfg.trackDef); m.cfg.laps = clamp(+m.cfg.laps || 5, 1, 200);
+      m.cfg.humans = (m.cfg.humans || []).map(h => Object.assign(netMe(h), { id: netTxt(h.id, 64) })); netBeginRace(m.cfg); break;
     case 'snap': if (STATE.W && STATE.W.net) STATE.W.net.onSnap(m); break;
     case 'res': if (STATE.W) STATE.W.netResults = (m.rows || []).map(r => ({ idx: +r.idx, total: +r.total, est: !!r.est, pos: +r.pos, gap: +r.gap || 0, points: +r.points || 0, fastest: !!r.fastest, lapsDown: +r.lapsDown || 0, dnf: !!r.dnf })); break;
     case 'msg': if (STATE.W) hudBanner(String(m.text ?? '').replace(/<(?!\/?b>)[^>]*>/g, ''), netTxt(m.kind, 12), 3); break;   // host banners: bold only
