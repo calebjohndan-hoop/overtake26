@@ -6,7 +6,7 @@ const src = m.slice(m.indexOf('const SEASON_KEY'), m.indexOf('function seasonHTM
 const store = {}, localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 const TEAMS = JSON.parse(fs.readFileSync(path.join(dir, 'teams.json'), 'utf8')), CALENDAR = JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf8'));
 const SETTINGS = { team: 'vireo', name: 'Me' };
-const S = new Function('localStorage', 'TEAMS', 'CALENDAR', 'SETTINGS', src + '; return { seasonNew, seasonApply, seasonLoad, seasonTable, seasonRounds };')(localStorage, TEAMS, CALENDAR, SETTINGS);
+const S = new Function('localStorage', 'TEAMS', 'CALENDAR', 'SETTINGS', src + '; return { seasonNew, seasonApply, seasonLoad, seasonTable, seasonRounds, seasonClinched };')(localStorage, TEAMS, CALENDAR, SETTINGS);
 const R = S.seasonRounds();
 assert.strictEqual(R.length, 23, '23 rounds in 2026');
 assert(!R.some(t => t.id === 'jeddah' || t.id === 'sakhir') && R[15].id === 'sepang', 'Saudi cancelled, Bahrain GP at Sepang');
@@ -25,4 +25,7 @@ assert.strictEqual(s.races[0].sp, 0, 'player sprint points recorded with the rou
 assert.strictEqual(s.races[0].pts, 1);
 store['ot26.season'] = JSON.stringify({ round: 5, pts: {}, tpts: {}, races: [{ id: R[2].id }, { id: R[3].id }] });
 assert.strictEqual(S.seasonLoad().round, 4, 'an old save carries on after the last race driven');
+const c = (round, gap, extra) => S.seasonClinched(Object.assign({ round, races: [1] }, extra), [{ p: gap }, { p: 0 }], 25, 8);
+assert.strictEqual(c(21, 51), 2, 'two Grands Prix left, 51 clear'); assert.strictEqual(c(21, 50), null, 'level on points is still possible');
+assert.strictEqual(c(0, 0), null);
 console.log('ALL PASSED');

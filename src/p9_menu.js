@@ -56,6 +56,11 @@ function seasonApply(W, rows) {
   s.round = Math.min(seasonRounds().length, s.round + 1); seasonSave(s);
   return s;
 }
+// The title is decided once nobody can catch the leader: at most 25 points a Grand Prix (43 a team) and 8 a Sprint (15 a team).
+function seasonClinched(s, table, gp, sprint) {
+  const left = seasonRounds().slice(s.round).reduce((a, t) => a + gp + (t.sprint && !(s.sp && s.sp.id === t.id) ? sprint : 0), 0);
+  return s.races.length && table[0].p - table[1].p > left ? seasonRounds().length - s.round : null;   // rounds still to run
+}
 function seasonHTML() {
   const s = seasonLoad();
   if (!s) return `<div class="two"><div class="panel"><div class="kicker">2026 WORLD CHAMPIONSHIP</div><h2>Season mode</h2>
@@ -65,11 +70,13 @@ function seasonHTML() {
   const team = s.team || SETTINGS.team, done = s.round >= seasonRounds().length;
   const drivers = seasonTable(s, team);
   const teams = seasonTeams(s, team);
+  const wdc = done ? null : seasonClinched(s, drivers, 25, 8), wcc = done ? null : seasonClinched(s, teams, 43, 15), togo = n => `with ${n} round${n === 1 ? '' : 's'} to go`;
   const next = seasonRounds()[s.round], myPos = drivers.findIndex(d => d.me) + 1;
   return `<div class="two season"><div class="panel">
     <div class="kicker">2026 WORLD CHAMPIONSHIP · ${done ? 'COMPLETE' : 'ROUND ' + (s.round + 1) + ' OF ' + seasonRounds().length}</div>
     <h2>${done ? (myPos === 1 ? 'World Champion!' : 'Season complete') : next.event}</h2>
     <p class="note">${done ? `You finished <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} points.` : `${next.venue}, ${next.country} · ${raceDay(next)}${next.sprint ? ' · Sprint weekend' : ''} · ${(next.lengthM / 1000).toFixed(3)} km · ${s.races.length ? `you are <b>${ordinal(myPos)}</b> with ${drivers[myPos - 1].p} pts` : 'the season opener'}`}</p>
+    ${wdc ? `<p class="note"><b>${drivers[0].me ? 'You are' : drivers[0].name + ' is'}</b> World Champion ${togo(wdc)}.</p>` : ''}${wcc ? `<p class="note"><b>${teams[0].t.name}</b> have won the constructors' championship ${togo(wcc)}.</p>` : ''}
     ${done ? '' : `<button class="primary go" data-act="season-go">Go to round ${s.round + 1} — ${next.sprint && !(s.sp && s.sp.id === next.id) ? 'Sprint qualifying' : 'qualifying'} <span>›</span></button>`}
     <div class="sec"><label>Constructors</label><div class="stand">${teams.map((x, k) => `<div class="sr ${x.t.id === team ? 'me' : ''}"><span class="p">${k + 1}</span><i style="background:${x.t.c1}"></i><span class="n">${x.t.name}</span><b class="num">${x.p}</b></div>`).join('')}</div></div>
     <div class="sec"><label>Results</label>${s.races.length ? s.races.map((r, k) => `<div class="sres"><span>R${k + 1} ${r.venue}</span><span>${r.top[0] || ''}</span><b>You: ${r.me === '-' ? '-' : typeof r.me === 'number' ? 'P' + r.me : r.me}${r.pts ? ' · +' + r.pts : ''}${r.sp ? ' · sprint +' + r.sp : ''}</b></div>`).join('') : '<p class="note">No rounds raced yet.</p>'}</div>
