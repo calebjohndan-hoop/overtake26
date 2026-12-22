@@ -466,8 +466,7 @@ function updateAudio(W) {
   const view = R3.views[0], cam = view && view.cam, onb = !!view && ONBOARD_CAMS.includes(view.mode), V = AUD.voices;
   const sp = P.spec || {}, S = W.session || {}, gridRev = S.type === 'race' && (S.state === 'grid' || S.state === 'lights');
   if (V[0]) {
-    const box = P.pitState && P.v < 1;
-    const thr = P.pitState ? (box ? 0 : 0.25) : (P.ctl ? P.ctl.thr : 0), rpm = P.pitState ? (box ? sp.idle : 6500 + P.v * 40) : (P.rpm || sp.idle);
+    const thr = P.ctl ? P.ctl.thr : 0, rpm = P.rpm || sp.idle;
     const o = v8Drive(V[0].st, rpm, thr, P.gear, sp.revLimit || 12900); o.vol = silent ? 0 : 1; o.tone = onb ? 1 : 0;
     V[0].post(o);
     const dc = cam ? Math.hypot(cam.position.x - P.pose.x, cam.position.z + P.pose.y) : 6;          // TV / heli cams hear it from afar
@@ -691,7 +690,7 @@ class PlayerHUD {
     const S = W.session, T = W.T, e = this.e, A = P.inputIdx === 1 ? SETTINGS.p2.assists : SETTINGS.assists;
     for (let i = this.msgs.length - 1; i >= 0; i--) { const m = this.msgs[i]; m.t -= dt; if (m.t < 0.5) m.el.style.opacity = Math.max(0, m.t / 0.5); if (m.t <= 0) { m.el.remove(); this.msgs.splice(i, 1); } }
     if (P.timing && !P.pitState && this.trace) { const b = Math.floor(P.s / 10); if (b < this.trace.length) this.trace[b] = W.time - P.lapStart; }
-    e.gear.textContent = P.pitState ? 'P' : P.gear === -1 ? 'R' : P.gear === 0 ? 'N' : P.gear;
+    e.gear.textContent = P.pitState === 2 ? 'N' : P.gear === -1 ? 'R' : P.gear === 0 ? 'N' : P.gear;
     e.spd.textContent = Math.round(P.v * 3.6);
     const rf = clamp((P.rpm - 4000) / (P.spec.revLimit - 4000), 0, 1);
     const rq = Math.round(rf * 200); if (rq !== this.rq) { this.rq = rq; e.rpm.style.strokeDasharray = `${rq / 200 * this.C * 0.75} ${this.C}`; }

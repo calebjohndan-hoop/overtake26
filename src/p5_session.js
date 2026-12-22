@@ -524,6 +524,12 @@ function stepFailures(W, h) {
   c.failing = { side, why };                                     // loses drive: coasts down with brake lights, pulls off the line, then stops
   W.onMessage && W.onMessage(null, `<b>${c.driver.code}</b> is slowing on track — ${why}`);
 }
+// Gear, revs and pedals in the pit lane, where the car moves along a set path: for the engine sound, the dial and telemetry.
+function pitRevs(P) {
+  const sp = P.spec, k = 30 / Math.PI / sp.R, box = P.pitState === 2; let g = 1; while (g < 8 && P.v * sp.gears[g] * k > 11500) g++;
+  P.gear = g; P.rpm = Math.max(sp.idle, P.v * sp.gears[g] * k); P.deployW = P.harvestW = P.kerb = 0;
+  P.ctl = Object.assign({}, P.ctl, { thr: box ? 0 : P.pitIn ? P.pitIn.thr : 0.25, brk: box ? 0 : P.pitIn ? P.pitIn.brk : 0 });
+}
 function stepLocalPlayer(W, P, h, input, racing) {
   if (!P.pitState && !P.retired && W.onMessage) {           // facing / driving the wrong way round the lap: warn the driver
     const ii = trackIdx(W.T, P.s), he = Math.cos(P.psi - Math.atan2(W.T.ty[ii], W.T.tx[ii]));
@@ -539,7 +545,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { P.pitIn = W.autopilot && P === W.players[0] || P.autopilot ? null : input; pitStep(P, h, W); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
+  if (P.pitState) { P.pitIn = W.autopilot && P === W.players[0] || P.autopilot ? null : input; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field
