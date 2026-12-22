@@ -160,7 +160,7 @@ function netBeginRace(wire) {
 function netGameDrop(id) {
   const W = STATE.W; if (!W || !W.net) return;
   const c = W.cars.find(c => c.humanId === id && !c.local);
-  if (c) { c.retired = true; c.hidden = true; hudBanner(`${c.driver.name} disconnected`, 'warn'); }
+  if (c) { c.retired = true; c.hidden = true; c.buf = []; hudBanner(`${c.driver.name} disconnected`, 'warn'); }
 }
 function netHostGone(text) { const W = STATE.W; if (!W) return; W.net.dead = true; hudBanner(text || 'Connection to the host lost', 'warn', 6); setTimeout(() => { if (STATE.W === W) toMenu('mp'); }, 5000); }
 
@@ -201,7 +201,7 @@ class NetGame {
           Object.assign(c, keep); c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear];
           if (c.markT) { const mi = Math.floor((c.prog + W.T.L) / MARK); if (mi > c.lastMark && mi < c.markT.length) { for (let k = Math.max(0, c.lastMark + 1); k <= mi; k++) c.markT[k] = W.time; c.lastMark = mi; } }
           if (c.finished && !W.finishOrder.includes(c)) { c.finishLaps = c.lap; W.finishOrder.push(c); if (!W.flag) W.flag = true; }
-          if (c.lastSeen && W.time - c.lastSeen > 8 && !c.retired) { c.retired = true; c.hidden = true; hudBanner(`${c.driver.name} timed out`, 'warn'); }
+          if (c.lastSeen && W.time - c.lastSeen > 8 && !c.retired) { c.retired = true; c.hidden = true; c.buf = []; hudBanner(`${c.driver.name} timed out`, 'warn'); }
         }
       } else { if (c.sample(W.time - delay, h)) c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear]; }
     }
