@@ -6,7 +6,8 @@
 //                            connection offer, race data then flows peer-to-peer.
 //                  'local' — BroadcastChannel between tabs/windows on the same device.
 // =====================================================================================
-const NET_VER = 2, NET_MAX = 8, SNAP_HZ = 20, STATE_HZ = 30;
+// NET_VER: raise it whenever the wire format or the order of teams.json changes (cars are matched by grid seat)
+const NET_VER = 3, NET_MAX = 8, SNAP_HZ = 20, STATE_HZ = 30;
 function loadPeerJS() {
   return new Promise((res, rej) => {
     if (window.Peer) return res(window.Peer);
