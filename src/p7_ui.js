@@ -23,9 +23,24 @@ const limKey = p => (STATE.split && p === 1 ? '\\' : 'I') + (STATE.pads ? ' / L3
 const approach = (v, t, rate, dt) => v < t ? Math.min(t, v + rate * dt) : Math.max(t, v - rate * dt);
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab', 'F8', 'Slash', 'Quote']);
 
+// Menus from the keyboard and gamepad: everything clickable can be tabbed to; Enter / Space or the pad's A button presses it.
+const menuOpen = () => STATE.mode === 'menu' || !!(STATE.paused || STATE.overlay || STATE.resultsShown);
+const MENU_ITEMS = '#menu a, .chip, .tile, .rd, .team, .minit i';
+function menuTabs() {
+  document.querySelectorAll(MENU_ITEMS).forEach(e => { e.tabIndex = 0; e.setAttribute('role', 'button'); if (e.title) e.setAttribute('aria-label', e.title); if (e.matches('.chip')) e.setAttribute('aria-pressed', e.classList.contains('sel')); });
+}
+const menuFocusable = () => [...document.querySelectorAll('#menu [tabindex], #overlay [tabindex], #menu button, #overlay button, #menu input, #menu select, #overlay summary, #menu summary')].filter(e => e.getClientRects().length && !e.disabled);
+function menuPress(e) {                                     // the click may redraw the page: put the focus back on the same item
+  const k = menuFocusable().indexOf(e); e.click();
+  if (!e.isConnected) { menuTabs(); const n = menuFocusable()[k]; if (n) n.focus(); }
+}
+function menuStep(d) { const L = menuFocusable(), k = L.indexOf(document.activeElement); if (L.length) L[k < 0 ? 0 : (k + d + L.length) % L.length].focus(); }
+addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && menuOpen() && e.target.matches && e.target.matches(MENU_ITEMS)) { e.preventDefault(); menuPress(e.target); } });
+for (const id of ['menu', 'overlay']) new MutationObserver(menuTabs).observe(document.getElementById(id), { childList: true, subtree: true });
+
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (STATE.mode === 'session' && (PREVENT.has(e.code) || e.ctrlKey && !STATE.paused)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
+  if (STATE.mode === 'session' && (STATE.replay || !menuOpen()) && (PREVENT.has(e.code) || e.ctrlKey)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
   if (e.repeat) return;
   KEYS[e.code] = true; onKey(e.code);
 });
@@ -201,7 +216,7 @@ function readInput(dt) {
       if (pr(0)) playerAction(p, 'ot'); if (pr(2)) playerAction(p, 'aero'); if (pr(1)) playerAction(p, 'ers'); if (pr(3)) playerAction(p, 'cam');
       if (pr(5)) I.up = true; if (pr(4)) I.down = true; if (pr(8)) playerAction(p, 'pit'); if (pr(10)) playerAction(p, 'lim'); if (pr(12)) toggleAssist('line'); if (pr(13)) playerAction(p, 'reset'); if (pr(14)) doFlashback(); if (pr(15)) adjustBias(p, (P => (P.bb ?? P.spec.brakeBias) >= 0.6 ? -0.03 : 0.005)(W.players[p]));
     }
-    if (STATE.mode === 'menu' && pr(0)) { const f = document.activeElement; if (f && f.click && f !== document.body) f.click(); }
+    if (menuOpen() && !STATE.replay) { if (pr(12) || pr(14)) menuStep(-1); if (pr(13) || pr(15)) menuStep(1); const f = document.activeElement; if (pr(0) && f && f !== document.body) menuPress(f); }
     gpPrev[gp.index] = gp.buttons.map(b => b.pressed);
   });
 }

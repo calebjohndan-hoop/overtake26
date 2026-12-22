@@ -441,7 +441,7 @@ function pageHTML(p) {
     const team = teamById(SETTINGS.team);
     return `<div class="two garage"><div class="teams">${TEAMS.map(t => `<div class="team ${t.id === team.id ? 'sel' : ''}" data-team="${t.id}"><i style="background:linear-gradient(135deg,${t.c1} 55%,${t.c2} 55%,${t.c2} 70%,${t.c3 || '#fff'} 70%)"></i><b>${t.name}</b><small>${t.drivers.map(d => d.name).join(' · ')}</small><span class="perf"><em style="width:${Math.max(4, 100 - teamGap(t) * 45).toFixed(0)}%"></em></span></div>`).join('')}</div>
       <div class="panel"><div class="kicker">YOUR SEAT · #${team.drivers[1].num}</div><h2>${team.name}</h2><p class="note">You take the second seat. Teammate: <b>${team.drivers[0].name}</b>. The bar shows the car's one-lap pace against the field.</p>
-      <div class="sec row"><div><label>Driver name</label><input type="text" id="inName" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Code</label><input type="text" id="inCode" value="${SETTINGS.code}" maxlength="3"></div></div>
+      <div class="sec row"><div><label>Driver name</label><input type="text" id="inName" aria-label="Driver name" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Code</label><input type="text" id="inCode" aria-label="Driver code" value="${SETTINGS.code}" maxlength="3"></div></div>
       <div class="sec"><label>Livery</label><div class="liv"><i style="background:${team.c1}"></i><i style="background:${team.c2}"></i><i style="background:${team.c3 || '#fff'}"></i><span>${(team.pattern || 'sweep').toUpperCase()} · ${(team.finish || 'gloss').toUpperCase()}</span></div></div>
       <p class="note">All teams, drivers and sponsors are fictional.</p></div></div>`;
   }
@@ -484,7 +484,7 @@ function mpHTML(def) {
     const t2 = teamById(SETTINGS.p2.team);
     return `<div class="two">${trackStrip(def.id)}<div class="panel">${tabs}<div class="kicker">TWO PLAYERS · ONE SCREEN</div><h2>${def.event}</h2>
       <div class="sec row"><div><label>Player 1</label><div class="pl"><i style="background:${teamById(SETTINGS.team).c1}"></i>${SETTINGS.name} · ${teamById(SETTINGS.team).short}</div><p class="note">Keys: WASD, Space, R, C</p></div>
-      <div><label>Player 2 name</label><input type="text" id="inP2" value="${SETTINGS.p2.name.replace(/"/g, '')}" maxlength="20"><p class="note">Keys: arrows, Enter, /, ,</p></div></div>
+      <div><label>Player 2 name</label><input type="text" id="inP2" aria-label="Player 2 name" value="${SETTINGS.p2.name.replace(/"/g, '')}" maxlength="20"><p class="note">Keys: arrows, Enter, /, ,</p></div></div>
       <div class="sec"><label>Player 2 team</label><div class="minit">${TEAMS.map(t => `<i class="${t.id === t2.id ? 'sel' : ''}" data-p2team="${t.id}" title="${t.name}" style="background:linear-gradient(135deg,${t.c1} 60%,${t.c2} 60%)"></i>`).join('')}</div></div>
       <div class="sec row"><div><label>Race length</label>${['3', '5', '10', '25%'].map(v => chip('length', v, v.endsWith('%') ? v : v + ' laps', SETTINGS.length)).join('')}</div><div><label>AI field</label>${chip('mpai', 'on', '20 AI cars', mp.ai ? 'on' : 'off')}${chip('mpai', 'off', 'Just us', mp.ai ? 'on' : 'off')}</div></div>
       <div class="sec"><label>Grid</label>${[['mid', 'Mid-pack'], ['back', 'Back'], ['front', 'Front'], ['pace', 'By pace']].map(([k, n]) => chip('mpgrid', k, n, mp.grid)).join('')}</div>
@@ -494,11 +494,11 @@ function mpHTML(def) {
   if (!L) {
     return `<div class="two">${trackStrip(def.id)}<div class="panel">${tabs}<div class="kicker">ONLINE · PEER-TO-PEER</div><h2>Race your friends</h2>
       <p class="note">One player hosts and shares a 5-letter room code. The host runs race control and the AI field; each player's car is simulated on their own machine.</p>
-      <div class="sec row"><div><label>Your name</label><input type="text" id="inName" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Connection</label>${chip('mptr', 'peer', 'Internet', mp.transport)}${chip('mptr', 'local', 'This device', mp.transport)}</div></div>
+      <div class="sec row"><div><label>Your name</label><input type="text" id="inName" aria-label="Driver name" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Connection</label>${chip('mptr', 'peer', 'Internet', mp.transport)}${chip('mptr', 'local', 'This device', mp.transport)}</div></div>
       <div class="cards2"><div class="sub-card"><b>Host a lobby</b><p class="note">Uses the track selected on the left.</p><button class="primary" data-act="host">Create lobby</button></div>
-      <div class="sub-card"><b>Join a lobby</b><input type="text" id="inJoin" placeholder="ROOM CODE" maxlength="5" value="${MENU.joinCode}" style="text-transform:uppercase;letter-spacing:.3em;font-weight:800"><button class="primary" data-act="join">Join</button></div></div>
+      <div class="sub-card"><b>Join a lobby</b><input type="text" id="inJoin" aria-label="Room code" placeholder="ROOM CODE" maxlength="5" value="${MENU.joinCode}" style="text-transform:uppercase;letter-spacing:.3em;font-weight:800"><button class="primary" data-act="join">Join</button></div></div>
       <p class="note">Internet play connects through the free public PeerJS broker (only to exchange connection details) and Google STUN; strict corporate/mobile NATs can block direct connections. "This device" links two windows/tabs of this page for local testing.</p>
-      <details><summary>Advanced</summary><label>Custom PeerJS server (optional)</label><input type="text" id="inPeerHost" value="${mp.peerHost}" placeholder="https://your-peer-server.example:9000/"></details></div></div>`;
+      <details><summary>Advanced</summary><label>Custom PeerJS server (optional)</label><input type="text" id="inPeerHost" aria-label="Custom PeerJS server" value="${mp.peerHost}" placeholder="https://your-peer-server.example:9000/"></details></div></div>`;
   }
   const host = L.role === 'host', me = host ? L.me : L.players.find(p => p.id === L.myId);
   const cfg = L.cfg || {}, tdef = CALENDAR.find(t => t.id === cfg.track) || def;
@@ -506,10 +506,10 @@ function mpHTML(def) {
       <div class="code"><small>ROOM CODE</small><b>${L.code}</b>${host ? '<button data-act="copy">Copy</button>' : ''}</div>
       <div class="status ${/Error|Refused|left/.test(L.status) ? 'bad' : ''}">${L.status || ''}${L.ping != null ? ' · ' + L.ping + ' ms' : ''}</div>
       <div class="plist">${(L.players || []).map(p => { const t = teamById(p.team); return `<div class="pl ${p.id === (host ? 'host' : L.myId) ? 'me' : ''}"><i style="background:linear-gradient(135deg,${t.c1} 60%,${t.c2} 60%)"></i><b>${p.name}</b><small>${t.short}${p.host ? ' · HOST' : ''}</small><span class="rdy ${p.ready ? 'on' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span></div>`; }).join('')}</div>
-      <div class="chat"><div id="chatlog">${(L.chat || []).map(c => c.sys ? `<div class="sys">${c.text}</div>` : `<div><b>${c.name}:</b> ${c.text.replace(/</g, '&lt;')}</div>`).join('')}</div><input type="text" id="inChat" placeholder="Say something… (Enter)" maxlength="140"></div>
+      <div class="chat"><div id="chatlog">${(L.chat || []).map(c => c.sys ? `<div class="sys">${c.text}</div>` : `<div><b>${c.name}:</b> ${c.text.replace(/</g, '&lt;')}</div>`).join('')}</div><input type="text" id="inChat" aria-label="Chat message" placeholder="Say something… (Enter)" maxlength="140"></div>
       <div class="btns">${host ? `<button class="primary go" data-act="mpstart" ${L.players.length < 1 ? 'disabled' : ''}>Start race (${L.players.length} driver${L.players.length === 1 ? '' : 's'}) <span>›</span></button>` : `<button class="primary" data-act="ready">${me && me.ready ? 'Not ready' : 'Ready'}</button>`}<button data-act="leave">Leave</button></div></div>
     <div class="panel"><div class="kicker">RACE SETTINGS ${host ? '' : '· SET BY HOST'}</div><h2>${tdef.event}</h2>
-      ${host ? `<div class="sec"><label>Circuit</label><select id="selTrack">${CALENDAR.map(t => `<option value="${t.id}" ${t.id === cfg.track ? 'selected' : ''}>${t.round ?? ''} · ${t.venue}</option>`).join('')}</select></div>
+      ${host ? `<div class="sec"><label>Circuit</label><select id="selTrack" aria-label="Circuit">${CALENDAR.map(t => `<option value="${t.id}" ${t.id === cfg.track ? 'selected' : ''}>${t.round ?? ''} · ${t.venue}</option>`).join('')}</select></div>
       <div class="sec"><label>Laps</label>${['3', '5', '10', '25%'].map(v => chip('lcfg-laps', v, v.endsWith('%') ? v : v + ' laps', cfg.laps)).join('')}</div>
       <div class="sec row"><div><label>AI field</label>${chip('lcfg-ai', 'true', 'On', String(cfg.ai))}${chip('lcfg-ai', 'false', 'Humans only', String(cfg.ai))}</div><div><label>AI difficulty</label>${['Easy', 'Med', 'Hard', 'Expert'].map((n, i) => chip('lcfg-difficulty', i, n, cfg.difficulty)).join('')}</div></div>
       <div class="sec"><label>Weather</label>${Object.entries(WEATHER).map(([k, w]) => chip('lcfg-weather', k, w.label, cfg.weather || 'clear')).join('')}</div>

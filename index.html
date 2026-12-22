@@ -50,6 +50,7 @@ button.primary { background:var(--acc); color:#021410; border:none; }
 button.primary:hover { background:#4cf0d2; } button[disabled] { opacity:.4; pointer-events:none; }
 button.go { width:100%; padding:16px; font-size:19px; display:flex; justify-content:space-between; margin-top:10px; }
 input[type=text], select { font:600 15px var(--bd); color:var(--txt); background:rgba(0,0,0,.35); border:1px solid var(--line); padding:9px 11px; width:100%; outline:none; }
+#menu :focus-visible, #overlay :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
 input[type=text]:focus, select:focus { border-color:var(--acc); }
 select option { background:#111; }
 .kicker { font:800 12px var(--hd); letter-spacing:.22em; color:var(--acc); text-transform:uppercase; }
@@ -5397,9 +5398,24 @@ const limKey = p => (STATE.split && p === 1 ? '\\' : 'I') + (STATE.pads ? ' / L3
 const approach = (v, t, rate, dt) => v < t ? Math.min(t, v + rate * dt) : Math.max(t, v - rate * dt);
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab', 'F8', 'Slash', 'Quote']);
 
+// Menus from the keyboard and gamepad: everything clickable can be tabbed to; Enter / Space or the pad's A button presses it.
+const menuOpen = () => STATE.mode === 'menu' || !!(STATE.paused || STATE.overlay || STATE.resultsShown);
+const MENU_ITEMS = '#menu a, .chip, .tile, .rd, .team, .minit i';
+function menuTabs() {
+  document.querySelectorAll(MENU_ITEMS).forEach(e => { e.tabIndex = 0; e.setAttribute('role', 'button'); if (e.title) e.setAttribute('aria-label', e.title); if (e.matches('.chip')) e.setAttribute('aria-pressed', e.classList.contains('sel')); });
+}
+const menuFocusable = () => [...document.querySelectorAll('#menu [tabindex], #overlay [tabindex], #menu button, #overlay button, #menu input, #menu select, #overlay summary, #menu summary')].filter(e => e.getClientRects().length && !e.disabled);
+function menuPress(e) {                                     // the click may redraw the page: put the focus back on the same item
+  const k = menuFocusable().indexOf(e); e.click();
+  if (!e.isConnected) { menuTabs(); const n = menuFocusable()[k]; if (n) n.focus(); }
+}
+function menuStep(d) { const L = menuFocusable(), k = L.indexOf(document.activeElement); if (L.length) L[k < 0 ? 0 : (k + d + L.length) % L.length].focus(); }
+addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && menuOpen() && e.target.matches && e.target.matches(MENU_ITEMS)) { e.preventDefault(); menuPress(e.target); } });
+for (const id of ['menu', 'overlay']) new MutationObserver(menuTabs).observe(document.getElementById(id), { childList: true, subtree: true });
+
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (STATE.mode === 'session' && (PREVENT.has(e.code) || e.ctrlKey && !STATE.paused)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
+  if (STATE.mode === 'session' && (STATE.replay || !menuOpen()) && (PREVENT.has(e.code) || e.ctrlKey)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
   if (e.repeat) return;
   KEYS[e.code] = true; onKey(e.code);
 });
@@ -5575,7 +5591,7 @@ function readInput(dt) {
       if (pr(0)) playerAction(p, 'ot'); if (pr(2)) playerAction(p, 'aero'); if (pr(1)) playerAction(p, 'ers'); if (pr(3)) playerAction(p, 'cam');
       if (pr(5)) I.up = true; if (pr(4)) I.down = true; if (pr(8)) playerAction(p, 'pit'); if (pr(10)) playerAction(p, 'lim'); if (pr(12)) toggleAssist('line'); if (pr(13)) playerAction(p, 'reset'); if (pr(14)) doFlashback(); if (pr(15)) adjustBias(p, (P => (P.bb ?? P.spec.brakeBias) >= 0.6 ? -0.03 : 0.005)(W.players[p]));
     }
-    if (STATE.mode === 'menu' && pr(0)) { const f = document.activeElement; if (f && f.click && f !== document.body) f.click(); }
+    if (menuOpen() && !STATE.replay) { if (pr(12) || pr(14)) menuStep(-1); if (pr(13) || pr(15)) menuStep(1); const f = document.activeElement; if (pr(0) && f && f !== document.body) menuPress(f); }
     gpPrev[gp.index] = gp.buttons.map(b => b.pressed);
   });
 }
@@ -7049,7 +7065,7 @@ function pageHTML(p) {
     const team = teamById(SETTINGS.team);
     return `<div class="two garage"><div class="teams">${TEAMS.map(t => `<div class="team ${t.id === team.id ? 'sel' : ''}" data-team="${t.id}"><i style="background:linear-gradient(135deg,${t.c1} 55%,${t.c2} 55%,${t.c2} 70%,${t.c3 || '#fff'} 70%)"></i><b>${t.name}</b><small>${t.drivers.map(d => d.name).join(' · ')}</small><span class="perf"><em style="width:${Math.max(4, 100 - teamGap(t) * 45).toFixed(0)}%"></em></span></div>`).join('')}</div>
       <div class="panel"><div class="kicker">YOUR SEAT · #${team.drivers[1].num}</div><h2>${team.name}</h2><p class="note">You take the second seat. Teammate: <b>${team.drivers[0].name}</b>. The bar shows the car's one-lap pace against the field.</p>
-      <div class="sec row"><div><label>Driver name</label><input type="text" id="inName" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Code</label><input type="text" id="inCode" value="${SETTINGS.code}" maxlength="3"></div></div>
+      <div class="sec row"><div><label>Driver name</label><input type="text" id="inName" aria-label="Driver name" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Code</label><input type="text" id="inCode" aria-label="Driver code" value="${SETTINGS.code}" maxlength="3"></div></div>
       <div class="sec"><label>Livery</label><div class="liv"><i style="background:${team.c1}"></i><i style="background:${team.c2}"></i><i style="background:${team.c3 || '#fff'}"></i><span>${(team.pattern || 'sweep').toUpperCase()} · ${(team.finish || 'gloss').toUpperCase()}</span></div></div>
       <p class="note">All teams, drivers and sponsors are fictional.</p></div></div>`;
   }
@@ -7092,7 +7108,7 @@ function mpHTML(def) {
     const t2 = teamById(SETTINGS.p2.team);
     return `<div class="two">${trackStrip(def.id)}<div class="panel">${tabs}<div class="kicker">TWO PLAYERS · ONE SCREEN</div><h2>${def.event}</h2>
       <div class="sec row"><div><label>Player 1</label><div class="pl"><i style="background:${teamById(SETTINGS.team).c1}"></i>${SETTINGS.name} · ${teamById(SETTINGS.team).short}</div><p class="note">Keys: WASD, Space, R, C</p></div>
-      <div><label>Player 2 name</label><input type="text" id="inP2" value="${SETTINGS.p2.name.replace(/"/g, '')}" maxlength="20"><p class="note">Keys: arrows, Enter, /, ,</p></div></div>
+      <div><label>Player 2 name</label><input type="text" id="inP2" aria-label="Player 2 name" value="${SETTINGS.p2.name.replace(/"/g, '')}" maxlength="20"><p class="note">Keys: arrows, Enter, /, ,</p></div></div>
       <div class="sec"><label>Player 2 team</label><div class="minit">${TEAMS.map(t => `<i class="${t.id === t2.id ? 'sel' : ''}" data-p2team="${t.id}" title="${t.name}" style="background:linear-gradient(135deg,${t.c1} 60%,${t.c2} 60%)"></i>`).join('')}</div></div>
       <div class="sec row"><div><label>Race length</label>${['3', '5', '10', '25%'].map(v => chip('length', v, v.endsWith('%') ? v : v + ' laps', SETTINGS.length)).join('')}</div><div><label>AI field</label>${chip('mpai', 'on', '20 AI cars', mp.ai ? 'on' : 'off')}${chip('mpai', 'off', 'Just us', mp.ai ? 'on' : 'off')}</div></div>
       <div class="sec"><label>Grid</label>${[['mid', 'Mid-pack'], ['back', 'Back'], ['front', 'Front'], ['pace', 'By pace']].map(([k, n]) => chip('mpgrid', k, n, mp.grid)).join('')}</div>
@@ -7102,11 +7118,11 @@ function mpHTML(def) {
   if (!L) {
     return `<div class="two">${trackStrip(def.id)}<div class="panel">${tabs}<div class="kicker">ONLINE · PEER-TO-PEER</div><h2>Race your friends</h2>
       <p class="note">One player hosts and shares a 5-letter room code. The host runs race control and the AI field; each player's car is simulated on their own machine.</p>
-      <div class="sec row"><div><label>Your name</label><input type="text" id="inName" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Connection</label>${chip('mptr', 'peer', 'Internet', mp.transport)}${chip('mptr', 'local', 'This device', mp.transport)}</div></div>
+      <div class="sec row"><div><label>Your name</label><input type="text" id="inName" aria-label="Driver name" value="${SETTINGS.name.replace(/"/g, '')}" maxlength="20"></div><div><label>Connection</label>${chip('mptr', 'peer', 'Internet', mp.transport)}${chip('mptr', 'local', 'This device', mp.transport)}</div></div>
       <div class="cards2"><div class="sub-card"><b>Host a lobby</b><p class="note">Uses the track selected on the left.</p><button class="primary" data-act="host">Create lobby</button></div>
-      <div class="sub-card"><b>Join a lobby</b><input type="text" id="inJoin" placeholder="ROOM CODE" maxlength="5" value="${MENU.joinCode}" style="text-transform:uppercase;letter-spacing:.3em;font-weight:800"><button class="primary" data-act="join">Join</button></div></div>
+      <div class="sub-card"><b>Join a lobby</b><input type="text" id="inJoin" aria-label="Room code" placeholder="ROOM CODE" maxlength="5" value="${MENU.joinCode}" style="text-transform:uppercase;letter-spacing:.3em;font-weight:800"><button class="primary" data-act="join">Join</button></div></div>
       <p class="note">Internet play connects through the free public PeerJS broker (only to exchange connection details) and Google STUN; strict corporate/mobile NATs can block direct connections. "This device" links two windows/tabs of this page for local testing.</p>
-      <details><summary>Advanced</summary><label>Custom PeerJS server (optional)</label><input type="text" id="inPeerHost" value="${mp.peerHost}" placeholder="https://your-peer-server.example:9000/"></details></div></div>`;
+      <details><summary>Advanced</summary><label>Custom PeerJS server (optional)</label><input type="text" id="inPeerHost" aria-label="Custom PeerJS server" value="${mp.peerHost}" placeholder="https://your-peer-server.example:9000/"></details></div></div>`;
   }
   const host = L.role === 'host', me = host ? L.me : L.players.find(p => p.id === L.myId);
   const cfg = L.cfg || {}, tdef = CALENDAR.find(t => t.id === cfg.track) || def;
@@ -7114,10 +7130,10 @@ function mpHTML(def) {
       <div class="code"><small>ROOM CODE</small><b>${L.code}</b>${host ? '<button data-act="copy">Copy</button>' : ''}</div>
       <div class="status ${/Error|Refused|left/.test(L.status) ? 'bad' : ''}">${L.status || ''}${L.ping != null ? ' · ' + L.ping + ' ms' : ''}</div>
       <div class="plist">${(L.players || []).map(p => { const t = teamById(p.team); return `<div class="pl ${p.id === (host ? 'host' : L.myId) ? 'me' : ''}"><i style="background:linear-gradient(135deg,${t.c1} 60%,${t.c2} 60%)"></i><b>${p.name}</b><small>${t.short}${p.host ? ' · HOST' : ''}</small><span class="rdy ${p.ready ? 'on' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span></div>`; }).join('')}</div>
-      <div class="chat"><div id="chatlog">${(L.chat || []).map(c => c.sys ? `<div class="sys">${c.text}</div>` : `<div><b>${c.name}:</b> ${c.text.replace(/</g, '&lt;')}</div>`).join('')}</div><input type="text" id="inChat" placeholder="Say something… (Enter)" maxlength="140"></div>
+      <div class="chat"><div id="chatlog">${(L.chat || []).map(c => c.sys ? `<div class="sys">${c.text}</div>` : `<div><b>${c.name}:</b> ${c.text.replace(/</g, '&lt;')}</div>`).join('')}</div><input type="text" id="inChat" aria-label="Chat message" placeholder="Say something… (Enter)" maxlength="140"></div>
       <div class="btns">${host ? `<button class="primary go" data-act="mpstart" ${L.players.length < 1 ? 'disabled' : ''}>Start race (${L.players.length} driver${L.players.length === 1 ? '' : 's'}) <span>›</span></button>` : `<button class="primary" data-act="ready">${me && me.ready ? 'Not ready' : 'Ready'}</button>`}<button data-act="leave">Leave</button></div></div>
     <div class="panel"><div class="kicker">RACE SETTINGS ${host ? '' : '· SET BY HOST'}</div><h2>${tdef.event}</h2>
-      ${host ? `<div class="sec"><label>Circuit</label><select id="selTrack">${CALENDAR.map(t => `<option value="${t.id}" ${t.id === cfg.track ? 'selected' : ''}>${t.round ?? ''} · ${t.venue}</option>`).join('')}</select></div>
+      ${host ? `<div class="sec"><label>Circuit</label><select id="selTrack" aria-label="Circuit">${CALENDAR.map(t => `<option value="${t.id}" ${t.id === cfg.track ? 'selected' : ''}>${t.round ?? ''} · ${t.venue}</option>`).join('')}</select></div>
       <div class="sec"><label>Laps</label>${['3', '5', '10', '25%'].map(v => chip('lcfg-laps', v, v.endsWith('%') ? v : v + ' laps', cfg.laps)).join('')}</div>
       <div class="sec row"><div><label>AI field</label>${chip('lcfg-ai', 'true', 'On', String(cfg.ai))}${chip('lcfg-ai', 'false', 'Humans only', String(cfg.ai))}</div><div><label>AI difficulty</label>${['Easy', 'Med', 'Hard', 'Expert'].map((n, i) => chip('lcfg-difficulty', i, n, cfg.difficulty)).join('')}</div></div>
       <div class="sec"><label>Weather</label>${Object.entries(WEATHER).map(([k, w]) => chip('lcfg-weather', k, w.label, cfg.weather || 'clear')).join('')}</div>
