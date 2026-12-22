@@ -782,7 +782,11 @@ function disposeTree(root, keepGeo) {
   for (const m of mats) { for (const k of Object.keys(m)) { const v = m[k]; if (v && v.isTexture && !shared.has(v)) v.dispose(); } m.dispose(); }
 }
 // a car's own small parts (brake light, ground shadow); its body, wings and wheels are cached per team and reused
-function disposeCarVisual(v) { for (const o of [v.light, v.shadow, v.bar]) if (o && o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }
+function disposeCarVisual(v) {
+  const drop = o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } };
+  for (const o of [v.light, v.shadow, v.bar]) if (o) drop(o);
+  if (!v.glb) for (const g of [v.rf, v.ff]) if (g) g.traverse(drop);
+}
 function buildWorld(T, profileV) {
   makeTextures();
   if (R3.world) { R3.scene.remove(R3.world); disposeTree(R3.world); }
