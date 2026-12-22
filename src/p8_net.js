@@ -122,7 +122,8 @@ function guestMsg(m) {
     case 'start': if (!m.cfg) break; if (m.cfg.trackDef) safeDef(m.cfg.trackDef); m.cfg.laps = clamp(+m.cfg.laps || 5, 1, 200);
       m.cfg.humans = (m.cfg.humans || []).map(h => Object.assign(netMe(h), { id: netTxt(h.id, 64) })); netBeginRace(m.cfg); break;
     case 'snap': if (STATE.W && STATE.W.net) STATE.W.net.onSnap(m); break;
-    case 'res': if (STATE.W) STATE.W.netResults = (m.rows || []).map(r => ({ idx: +r.idx, total: +r.total, est: !!r.est, pos: +r.pos, gap: +r.gap || 0, points: +r.points || 0, fastest: !!r.fastest, lapsDown: +r.lapsDown || 0, dnf: !!r.dnf })); break;
+    case 'res': if (STATE.W) for (const r of m.rows || []) { const c = STATE.W.cars.find(c => c.idx === +r.idx); if (c) c.dsq = !!r.dsq; }
+      if (STATE.W) STATE.W.netResults = (m.rows || []).map(r => ({ idx: +r.idx, total: +r.total, est: !!r.est, pos: +r.pos, gap: +r.gap || 0, points: +r.points || 0, fastest: !!r.fastest, lapsDown: +r.lapsDown || 0, dnf: !!r.dnf })); break;
     case 'msg': if (STATE.W) hudBanner(String(m.text ?? '').replace(/<(?!\/?b>)[^>]*>/g, ''), netTxt(m.kind, 12), 3); break;   // host banners: bold only
     case 'end': if (STATE.W && STATE.W.net) netHostGone('The host closed the session'); break;
   }
@@ -201,7 +202,7 @@ class NetGame {
         if (c.sample(W.time - delay, h)) {
           Object.assign(c, keep); c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear];
           if (c.markT) { const mi = Math.floor((c.prog + W.T.L) / MARK); if (mi > c.lastMark && mi < c.markT.length) { for (let k = Math.max(0, c.lastMark + 1); k <= mi; k++) c.markT[k] = W.time; c.lastMark = mi; } }
-          if (c.finished && !W.finishOrder.includes(c)) { c.finishLaps = c.lap; W.finishOrder.push(c); if (!W.flag) W.flag = true; }
+          if (c.finished && !W.finishOrder.includes(c)) { c.finishLaps = c.lap; W.finishOrder.push(c); if (!W.flag) W.flag = true; twoCompoundCheck(W, c); }
           if (c.lastSeen && W.time - c.lastSeen > 8 && !c.retired) { c.retired = true; c.hidden = true; c.buf = []; hudBanner(`${c.driver.name} timed out`, 'warn'); }
         }
       } else { if (c.sample(W.time - delay, h)) c.tyreW = [c.netWear, c.netWear, c.netWear, c.netWear]; }
@@ -215,7 +216,7 @@ class NetGame {
         this.acc = 0; const S = W.session;
         this.L.t.broadcast({ t: 'snap', ts: W.time, s: { state: S.state === 'finished' ? 'race' : S.state, lights: S.lights, flag: W.flag, raceT: W.time - W.raceStart, wet: TRACK_WET, rain: W.wx ? W.wx.rain : 0, vsc: !!W.vsc, sc: W.sc ? { s: W.sc.s, d: W.sc.d, v: W.sc.v, state: W.sc.state } : null }, cars: W.cars.map(encodeCar) });
       }
-      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0, dnf: !!r.dnf })) }); } }
+      if (W.flag) { this.resT += h; if (this.resT > 2) { this.resT = 0; this.L.t.broadcast({ t: 'res', rows: raceClassification(W).map(r => ({ idx: r.idx, total: isFinite(r.total) ? r.total : 1e9, est: r.est, pos: r.pos, gap: isFinite(r.gap) ? r.gap : 0, points: r.points, fastest: !!r.fastest, lapsDown: r.lapsDown || 0, dnf: !!r.dnf, dsq: !!r.car.dsq })) }); } }
     } else if (this.acc >= 1 / STATE_HZ) {
       this.acc = 0;
       for (const P of W.players) this.L.t.send('host', { t: 'st', ts: W.time, car: encodeCar(P) });
