@@ -836,6 +836,13 @@ function compileTrack(def) {
     pit.lim[i] = Math.min(pit.lim[i], pit.lim[j] + 0.35 * ds);
   }
   { const A = Array.from(pit.lim, v => Math.min(v, 60)); _smoothLoop(A, 4, 3); for (let i = 0; i < N; i++) pit.lim[i] = A[i] >= 59.9 ? 1e4 : A[i] * 0.88; }   // smooth curve, no kinks (and still inside the fold radius)
+  { // boxes only where the lane keeps its full offset: not where it hugs the track through a tight corner
+    const ok = r => pit.lim[trackIdx(T, pit.sEntry + r)] > pit.laneOff + 5.4, b0 = pit.len - pit.rampOut - 40, mid = (pit.boxStart + b0) / 2;
+    let a = pit.boxStart, b = b0;
+    for (let r = a; r < mid; r += ds) if (!ok(r)) a = r + ds;
+    for (let r = b0; r > mid; r -= ds) if (!ok(r)) b = r - ds;
+    pit.boxStart = a; pit.boxSpacing = (b - a) / 22;
+  }
   _racingLine(T);                                                 // (only needs the widths and kerbs; the tunnel road follows it)
   if (def.pit && def.pit.cross != null) compilePitTunnel(T, def.pit.cross);
   _neighbourClamp(T);
@@ -4375,7 +4382,7 @@ function buildPitComplex(T, G, std, add, night) {
   for (let k = -3; k < 25; k++) {
     const s = (P.sEntry + P.boxStart + k * P.boxSpacing) % T.L, F = frame(s);
     const team = k >= 0 && k < 22 ? TEAMS[Math.floor(k / 2)] : null;
-    if (onRoad(F, -W / 2, W / 2, garage, garage + depth + 1)) continue;                         // a part of the lap runs here: no building on it
+    if (lim(F.i) < P.laneOff + 5.4 || onRoad(F, -W / 2, W / 2, garage, garage + depth + 1)) continue;                         // a part of the lap runs here: no building on it
     B(K, F, 0, garage + depth / 2, 9.5, W * 1.002, 0.5, depth + 2, '#b9bec6', [0.5, 0.5, 0]);                       // roof
     glass.add(new THREE.BoxGeometry(W * 0.96, 3, depth - 0.4), '#ffffff', [0.05, 0.9, 1], boxM(F, 0, garage + depth / 2, 7.6));   // hospitality level
     B(K, F, 0, garage + depth / 2, roomH + 0.35, W * 1.002, 0.7, depth, '#2c3038', [0.8, 0.1, 0]);                   // floor slab between levels

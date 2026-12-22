@@ -306,6 +306,13 @@ function compileTrack(def) {
     pit.lim[i] = Math.min(pit.lim[i], pit.lim[j] + 0.35 * ds);
   }
   { const A = Array.from(pit.lim, v => Math.min(v, 60)); _smoothLoop(A, 4, 3); for (let i = 0; i < N; i++) pit.lim[i] = A[i] >= 59.9 ? 1e4 : A[i] * 0.88; }   // smooth curve, no kinks (and still inside the fold radius)
+  { // boxes only where the lane keeps its full offset: not where it hugs the track through a tight corner
+    const ok = r => pit.lim[trackIdx(T, pit.sEntry + r)] > pit.laneOff + 5.4, b0 = pit.len - pit.rampOut - 40, mid = (pit.boxStart + b0) / 2;
+    let a = pit.boxStart, b = b0;
+    for (let r = a; r < mid; r += ds) if (!ok(r)) a = r + ds;
+    for (let r = b0; r > mid; r -= ds) if (!ok(r)) b = r - ds;
+    pit.boxStart = a; pit.boxSpacing = (b - a) / 22;
+  }
   _racingLine(T);                                                 // (only needs the widths and kerbs; the tunnel road follows it)
   if (def.pit && def.pit.cross != null) compilePitTunnel(T, def.pit.cross);
   _neighbourClamp(T);

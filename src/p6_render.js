@@ -1061,7 +1061,7 @@ function buildPitComplex(T, G, std, add, night) {
   for (let k = -3; k < 25; k++) {
     const s = (P.sEntry + P.boxStart + k * P.boxSpacing) % T.L, F = frame(s);
     const team = k >= 0 && k < 22 ? TEAMS[Math.floor(k / 2)] : null;
-    if (onRoad(F, -W / 2, W / 2, garage, garage + depth + 1)) continue;                         // a part of the lap runs here: no building on it
+    if (lim(F.i) < P.laneOff + 5.4 || onRoad(F, -W / 2, W / 2, garage, garage + depth + 1)) continue;                         // a part of the lap runs here: no building on it
     B(K, F, 0, garage + depth / 2, 9.5, W * 1.002, 0.5, depth + 2, '#b9bec6', [0.5, 0.5, 0]);                       // roof
     glass.add(new THREE.BoxGeometry(W * 0.96, 3, depth - 0.4), '#ffffff', [0.05, 0.9, 1], boxM(F, 0, garage + depth / 2, 7.6));   // hospitality level
     B(K, F, 0, garage + depth / 2, roomH + 0.35, W * 1.002, 0.7, depth, '#2c3038', [0.8, 0.1, 0]);                   // floor slab between levels
