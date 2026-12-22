@@ -694,7 +694,7 @@ class PlayerHUD {
     if (P.pitState === 2) { const pl = P.pitPlan, el = pl ? W.time - pl.t0 : 0; st = pl && el < pl.pen ? `SERVING PENALTY · ${(pl.pen - el).toFixed(1)} s` : `STATIONARY · ${Math.max(0, el - (pl ? pl.pen : 0)).toFixed(1)} s`; }
     else if (P.pitState === 1) st = `PIT LANE · BOX IN ${Math.max(0, Math.round(P.boxRel - fwdDist(T, T.pit.sEntry, P.s)))} M`;
     else if (P.pitState === 3) st = 'RELEASED';
-    else st = P.pitRequest ? `BOX THIS LAP${toEntry < 2500 ? ' · ' + Math.round(toEntry) + ' M' : ''}` : 'STAY OUT';
+    else st = (P.pitRequest ? `BOX THIS LAP${toEntry < 2500 ? ' · ' + Math.round(toEntry) + ' M' : ''}` : 'STAY OUT') + ` · IF YOU BOX: ~P${rejoinPos(W, P)}`;
     e.pbs.textContent = st; e.pbs.className = 'pb-s ' + (P.pitState === 2 ? 'live' : P.pitRequest || P.pitState ? 'box' : '');
   }
   msg(text, dur = 3, kind = '') {

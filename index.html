@@ -2659,6 +2659,17 @@ function pitSpeeding(W, P, v, n) {
   if (W.session.type === 'race') givePenalty(W, P, n === 2 ? 10 : 5, `${n === 2 ? 'dangerous ' : ''}speeding in the pit lane (${kph} km/h)`);
   else W.onMessage && W.onMessage(P, `PIT LANE SPEEDING — ${kph} km/h, limit ${Math.round(W.T.pit.limit * 3.6)}`);
 }
+// What a stop costs in seconds against staying out, and the place the car would come out in. Under a Safety Car or VSC the
+// field is slower, so the same stop costs less. shortcut: traffic and the rivals' own stops are not counted.
+function pitLossS(W) {
+  const T = W.T, p = T.pit, k = W.sc || W.vsc ? 0.6 : 1; let lane = 0, road = 0;
+  for (let r = 0; r < p.len; r += T.ds) { const v = Math.max(10, W.profile ? W.profile.v[trackIdx(T, p.sEntry + r)] : 60), z = r > p.rampIn && r < p.len - p.rampOut; road += T.ds / (v * k); lane += T.ds / (z ? Math.min(v, p.limit) : Math.min(v, (v + p.limit) / 2)); }
+  return Math.max(0, lane - road) + 4.5;                        // stationary time plus braking into the box and the launch
+}
+function rejoinPos(W, P) {
+  const lap = P.bestLap < 1e4 ? P.bestLap : W.T.L / 60, d = (pitLossS(W) + (P.penalty || 0)) * W.T.L / lap * (W.sc || W.vsc ? 0.6 : 1);
+  return 1 + W.cars.filter(o => o !== P && !o.retired && o.prog > P.prog - d).length;
+}
 function givePenalty(W, P, sec, why) {
   P.penalty = (P.penalty || 0) + sec; P.penTotal = (P.penTotal || 0) + sec;
   W.onMessage && W.onMessage(P, `${sec} SECOND TIME PENALTY — ${why}`);
@@ -6101,7 +6112,7 @@ class PlayerHUD {
     if (P.pitState === 2) { const pl = P.pitPlan, el = pl ? W.time - pl.t0 : 0; st = pl && el < pl.pen ? `SERVING PENALTY · ${(pl.pen - el).toFixed(1)} s` : `STATIONARY · ${Math.max(0, el - (pl ? pl.pen : 0)).toFixed(1)} s`; }
     else if (P.pitState === 1) st = `PIT LANE · BOX IN ${Math.max(0, Math.round(P.boxRel - fwdDist(T, T.pit.sEntry, P.s)))} M`;
     else if (P.pitState === 3) st = 'RELEASED';
-    else st = P.pitRequest ? `BOX THIS LAP${toEntry < 2500 ? ' · ' + Math.round(toEntry) + ' M' : ''}` : 'STAY OUT';
+    else st = (P.pitRequest ? `BOX THIS LAP${toEntry < 2500 ? ' · ' + Math.round(toEntry) + ' M' : ''}` : 'STAY OUT') + ` · IF YOU BOX: ~P${rejoinPos(W, P)}`;
     e.pbs.textContent = st; e.pbs.className = 'pb-s ' + (P.pitState === 2 ? 'live' : P.pitRequest || P.pitState ? 'box' : '');
   }
   msg(text, dur = 3, kind = '') {

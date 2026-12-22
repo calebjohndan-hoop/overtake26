@@ -49,5 +49,9 @@ H.placeAt(L.T, L.T.pit.sEntry + 1, 0, 40); H.pitRequest = 'H'; H.nextCompound = 
 let top = 0; for (let k = 0; k < 25 * SIM_HZ && H.pitState === 1; k++) { worldStep(L, 1 / SIM_HZ, { thr:1, brk:0, steer:0 }); if (fwdDist(L.T, L.T.pit.sEntry, H.s) > L.T.pit.rampIn) top = Math.max(top, H.v); }
 assert(H.pitState === 2 && !H.penalty && top * 3.6 < 80.5, 'auto limiter: ' + (top * 3.6).toFixed(1) + ' km/h, penalty ' + H.penalty);
 
+// the place after a stop: never better than now, last of the runners when everyone is within the time it costs
+const loss = pitLossS(L); assert(loss > 12 && loss < 35, 'pit loss ' + loss.toFixed(1)); L.vsc = {}; assert(pitLossS(L) < loss - 3, 'cheaper under the VSC'); L.vsc = null;
+L.cars.forEach((c, k) => { c.prog = 5000 - k * 20; }); assert.strictEqual(rejoinPos(L, L.cars[3]), L.cars.filter(c => !c.retired).length); L.cars.forEach((c, k) => { c.prog = 90000 - k * 4000; }); assert.strictEqual(rejoinPos(L, L.cars[3]), 4);
+
 console.log('ALL PASSED');
 })();`);
