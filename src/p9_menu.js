@@ -594,7 +594,7 @@ function menuClick(e) {
           const dd = JSON.parse(txt), list = Array.isArray(dd) ? dd : [dd];
           for (const tr of list) {
             if (!tr.id || !tr.centreline) throw new Error('track needs "id" and "centreline"');
-            safeDef(tr);
+            safeDef(tr); if (CALENDAR.some(c => c.id === tr.id && !c.custom)) tr.id += '-custom';   // an edited copy never replaces a championship circuit
             tr.event = tr.event || tr.id; tr.venue = tr.venue || tr.id; tr.country = tr.country || ''; tr.layout = tr.layout || 'imported'; tr.laps = tr.laps || 50; tr.round = tr.round ?? 99; tr.custom = true;
             TRACK_CACHE.delete(tr.id); compileTrack(tr); const k = CALENDAR.findIndex(c => c.id === tr.id); if (k >= 0) CALENDAR[k] = tr; else CALENDAR.push(tr);
             if (!tr.lengthM) tr.lengthM = Math.round(getTrack(tr).L); SETTINGS.track = tr.id;
