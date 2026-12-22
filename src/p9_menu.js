@@ -314,6 +314,13 @@ function endSolo() {
     else toMenu('home');
   };
 }
+// Driver of the Day (places gained, with a bonus for the win and the fastest lap, minus penalties) and the fastest pit stop.
+function raceAwardsHTML(rows) {
+  const run = rows.filter(r => !r.dnf && !r.car.dsq && r.car.posLap), score = r => r.car.posLap[0] - r.pos + (r.pos === 1 ? 4 : 0) + (r.fastest ? 1 : 0) - (r.car.penTotal || 0) / 5;
+  if (!run.length) return '';
+  const d = run.reduce((a, b) => score(b) > score(a) ? b : a), st = rows.filter(r => r.car.bestStop).sort((a, b) => a.car.bestStop - b.car.bestStop)[0];
+  return `<p class="note awards"><b>Driver of the Day</b> ${d.car.driver.name} · P${d.car.posLap[0]} to P${d.pos}${st ? ` &nbsp;|&nbsp; <b>Fastest stop</b> ${st.car.team.name} (${st.car.driver.code}) · ${st.car.bestStop.toFixed(2)} s` : ''}</p>`;
+}
 // Race analysis on the results screen: every car's place at the end of each lap (dots: new tyres), then your own laps.
 function raceAnalysisHTML(W, rows) {
   const run = rows.filter(r => r.car.posLap && r.car.posLap.length > 1), n = Math.max(...run.map(r => r.car.posLap.length)) - 1, me = rows.find(r => r.car.local);
@@ -341,7 +348,7 @@ function showRaceResults() {
   o.innerHTML = `<div class="results"><div class="podium-title"><div class="kicker">${W.sprint ? 'SPRINT' : 'RACE'} RESULT · ${W.session.laps} LAPS</div><h1>${W.T.def.event.toUpperCase()}</h1>
       ${me ? `<div class="you">${me.car.dsq ? 'DSQ' : me.dnf ? 'DNF' : ordinal(me.pos)}<small>${me.car.driver.name}${me.points ? ' · +' + me.points + ' PTS' : ''}</small></div>` : ''}
       <div class="top3">${rows.slice(0, 3).map(r => `<div><b>${r.pos}</b><i style="background:${r.car.team.c1}"></i>${r.car.driver.name}<small>${r.car.team.name}</small></div>`).join('')}</div></div>
-    <div class="card wide side">${raceAnalysisHTML(W, rows)}<div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
+    <div class="card wide side">${raceAwardsHTML(rows)}${raceAnalysisHTML(W, rows)}<div class="restable">${rows.map(r => `<div class="rr ${r.car.local ? 'me' : ''} ${r.car.isHuman && !r.car.local ? 'human' : ''}"><span class="p">${r.pos}</span><i class="c" style="background:${r.car.team.c1}"></i><span class="n">${r.car.driver.name}<small>${r.car.team.short}${r.car.style ? ' · ' + styleName(r.car.style) : ''} · ${[...r.car.used].join('-') || '—'} · ${r.car.stops} stop${r.car.stops === 1 ? '' : 's'}${r.car.penServed ? ' · ' + r.car.penServed + 's pen served in pits' : ''}</small></span><span class="t num">${fmtR(r)}${r.car.penalty ? `<i class="penr">+${r.car.penalty}s</i>` : ''}</span><span class="g num">${isFinite(r.car.bestLap) ? fmtTime(r.car.bestLap) : ''}${r.fastest ? '<i class="fl">FL</i>' : ''}</span><span class="pts">${r.points || ''}</span></div>`).join('')}</div>
     ${W.players[0].dsq && !W.players[0].retired ? '<p class="warn">Disqualified: you did not use two different dry tyre compounds (the rule for a dry race).</p>' : ''}
     ${W.fbUsed ? `<p class="note">Flashbacks used: ${W.fbUsed}</p>` : ''}
     <p class="note">Times include unserved time penalties (red). * finishing gap projected from pace when you crossed the line.${W.net ? ' Results update as other players finish.' : ''}</p>
