@@ -4020,7 +4020,7 @@ function updateCarVisuals(alpha, now) {
     if (v.compound !== c.compound && !v.glb) { v.compound = c.compound; for (let i = 0; i < 4; i++) v.wheels[i].geometry = wheelGeo(i < 2, c.compound); if (v.wstat) v.wstat.geometry = wheelSetGeo(c.compound); }
     if (v.lod > 0) continue;                                     // wheel spin, steering and flaps are invisible at a distance
     const harvesting = c.ctl ? c.harvestW > 60e3 && c.ctl.thr > 0.5 : c.harvestFlag ?? (c.thr > 0.5 && c.v * 3.6 > 300);
-    v.light.material.color.setHex((harvesting && (now % 250) < 125) ? 0xff2020 : 0x330000);
+    v.light.material.color.setHex(((harvesting || COMPOUNDS[c.compound].wet) && (now % 250) < 125) ? 0xff2020 : 0x330000);
   }
 }
 
