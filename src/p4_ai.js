@@ -413,7 +413,8 @@ function doPitService(car, W) {
   const wing = car.pitWing != null ? car.pitWing : wd > 0.05;                                  // player's choice, otherwise any real damage
   let work = t, wingT = 0;
   if (wing) { wingT = 6 + 2.5 * wd + Math.random(); work = Math.max(t, wingT); car.wingD = [0, 0]; }   // nose change runs alongside the tyres
-  updateDamage(car);                                                                           // floor damage stays: it can't be fixed in a stop
+  if (W.session.type !== 'race') { car.floorDmg = 0; car.susp = null; car.suspPull = 0; }       // the garage has time to repair everything
+  updateDamage(car);                                                                           // in a race floor damage stays: it can't be fixed in a stop
   car.flat = null; car.boFlag = null;
   if (car.ai && car.susp) { car.retired = true; car.wantPit = false; W.onMessage && W.onMessage(null, `<b>${car.driver.code}</b> retires in the garage — suspension damage`); }
   const pen = car.penalty > 0 && !car.finished ? car.penalty : 0;                                              // a time penalty is served before anyone touches the car

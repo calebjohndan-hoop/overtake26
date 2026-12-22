@@ -31,6 +31,9 @@ P.pitState = 1; P.boxRel = T.pit.boxStart + 200; P.pitSpeeding = 0; P.nextCompou
 P.v = T.pit.limit + 0.1; pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 0); P.v = T.pit.limit + 1; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 5);
 P.v = 40; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 15, W.msgs.slice(-3).join());
 
+// the garage repairs everything in practice
+const Q = mk('practice', 'monza'), D = Q.players[0]; D.floorDmg = 0.4; D.susp = { wheel: 0, broken: true }; D.suspPull = 0.012; doPitService(D, Q); assert(!D.floorDmg && !D.susp && !D.suspPull, 'repaired');
+
 // @@
 
 console.log('ALL PASSED');
