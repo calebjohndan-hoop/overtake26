@@ -24,7 +24,7 @@ const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Spa
 
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (STATE.mode === 'session' && PREVENT.has(e.code)) e.preventDefault();
+  if (STATE.mode === 'session' && (PREVENT.has(e.code) || e.ctrlKey && !STATE.paused)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
   if (e.repeat) return;
   KEYS[e.code] = true; onKey(e.code);
 });

@@ -5392,7 +5392,7 @@ const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Spa
 
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (STATE.mode === 'session' && PREVENT.has(e.code)) e.preventDefault();
+  if (STATE.mode === 'session' && (PREVENT.has(e.code) || e.ctrlKey && !STATE.paused)) e.preventDefault();   // Ctrl is gear down: Ctrl+S / Ctrl+D must not open browser dialogs
   if (e.repeat) return;
   KEYS[e.code] = true; onKey(e.code);
 });
@@ -6509,7 +6509,8 @@ function netLeave() {
   try { if (L.role === 'guest' && L.connected) L.t.send('host', { t: 'bye' }); if (L.role === 'host') L.t.broadcast({ t: 'end' }); } catch (e) {}
   clearInterval(L.pingT); setTimeout(() => L.t.close(), 150); NET.lobby = null;
 }
-addEventListener('beforeunload', () => netLeave());
+addEventListener('beforeunload', e => { if (STATE.mode === 'session' && !STATE.paused && !STATE.resultsShown) e.preventDefault(); });   // Ctrl (gear down) + W (throttle) closes the tab: ask first
+addEventListener('pagehide', () => netLeave());
 
 // ---------------- starting the race ----------------
 function netStartRace() {

@@ -134,7 +134,8 @@ function netLeave() {
   try { if (L.role === 'guest' && L.connected) L.t.send('host', { t: 'bye' }); if (L.role === 'host') L.t.broadcast({ t: 'end' }); } catch (e) {}
   clearInterval(L.pingT); setTimeout(() => L.t.close(), 150); NET.lobby = null;
 }
-addEventListener('beforeunload', () => netLeave());
+addEventListener('beforeunload', e => { if (STATE.mode === 'session' && !STATE.paused && !STATE.resultsShown) e.preventDefault(); });   // Ctrl (gear down) + W (throttle) closes the tab: ask first
+addEventListener('pagehide', () => netLeave());
 
 // ---------------- starting the race ----------------
 function netStartRace() {
