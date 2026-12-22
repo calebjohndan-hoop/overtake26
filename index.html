@@ -2171,7 +2171,10 @@ function puncture(W, car, wheel) {
   const f = car.flat || (car.flat = [0, 0, 0, 0]); if (f[wheel]) return;
   f[wheel] = 1; car.puncture = true; car.flatSince = W.time;
   if (car.ai) { car.wantPit = true; car.nextCompound = aiNextCompound(car, W); W.onMessage && W.onMessage(car, `${car.driver.code} PUNCTURE`); }
-  else W.onMessage && W.onMessage(car, `PUNCTURE — ${WHEEL_NAME[wheel]} · box this lap`);
+  else {
+    if ((W.autopilot && car === W.players[0] || car.autopilot) && !car.pitRequest && W.session.type === 'race') car.pitRequest = aiNextCompound(car, W);   // the AI driving for you boxes at once
+    W.onMessage && W.onMessage(car, `PUNCTURE — ${WHEEL_NAME[wheel]} · box this lap`);
+  }
 }
 function suspensionHit(W, car, wheel, broken) {
   if (car.retired || (car.susp && (car.susp.broken || !broken))) return;

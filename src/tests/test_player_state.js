@@ -34,6 +34,9 @@ P.v = 40; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty
 // the garage repairs everything in practice
 const Q = mk('practice', 'monza'), D = Q.players[0]; D.floorDmg = 0.4; D.susp = { wheel: 0, broken: true }; D.suspPull = 0.012; doPitService(D, Q); assert(!D.floorDmg && !D.susp && !D.suspPull, 'repaired');
 
+// the AI driving the player's car boxes for a puncture
+const R = mk('race', 'monza'), C = R.players[0]; R.autopilot = true; puncture(R, C, 0); assert(C.pitRequest, 'puncture: box call');
+
 // @@
 
 console.log('ALL PASSED');
