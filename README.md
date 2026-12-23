@@ -14,7 +14,7 @@
 ![Multiplayer](https://img.shields.io/badge/multiplayer-WebRTC-2a7fff)
 ![Install](https://img.shields.io/badge/install-none-lightgrey)
 
-<img src="docs/wet-night.jpg" width="100%" alt="A car on a wet street circuit at night, with neon signs and lit walls mirrored in the road">
+<img src="docs/wet-night.jpg" width="100%" alt="A car on a wet street circuit at night, floodlights mirrored in the road and spray hanging in the air">
 
 <table><tr>
 <td><img src="docs/cockpit.jpg" alt="Cockpit camera in the rain with glowing brakes, drops on the lens and a live mirror"></td>
