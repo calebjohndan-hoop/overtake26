@@ -2,7 +2,7 @@
 //  8d. TRACKSIDE — trees with real crowns, forest edge and hills on the horizon, grandstands full of people,
 //      three-beam armco, block barriers, sponsor-painted street walls, debris fence with posts, grass at the edges
 // =====================================================================================
-const SIDE = { near: [] };                                        // near: meshes shown only close to a camera (grass blades)
+const SIDE = { near: [], people: [] };                                        // near: meshes shown only close to a camera (grass blades)
 const sideRnd = seed => { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 // many copies of one geometry, split into square cells so the ones out of view cost nothing
 function scatter(G, geo, mat, list, o = {}) {
@@ -242,4 +242,4 @@ function buildGrassEdge(T, G, okL, okR, bL, bR) {
   }
   SIDE.near = scatter(G, geo, cutoutMaterial(tex), list, { cell: 90 });
 }
-function sideVisible(views) { for (const m of SIDE.near) { const b = m.boundingSphere; m.visible = views.some(v => v.cam.position.distanceTo(b.center) < 90 + b.radius); } }
+function sideVisible(views) { for (const m of SIDE.near.concat(SIDE.people)) { const b = m.boundingSphere; m.visible = views.some(v => v.cam.position.distanceTo(b.center) < 90 + b.radius); } }

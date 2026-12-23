@@ -28,3 +28,13 @@ function crowdTex() {
   const px = new Uint8Array(w * h * 4), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), su = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.render(sc, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, px); R.setRenderTarget(null); R.setClearColor(cc, ca); R.shadowMap.autoUpdate = su; rt.dispose(); geo.dispose(); mat.dispose();
   return (TEX.people = canvasTex(w, h, g => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); g.putImageData(im, 0, 0); }));
 }
+// marshal post: raised stand with a roof behind the fence, two marshals in orange looking at the track
+function marshalPost(K, G, p, side, n) {
+  const M = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h, -p.y), box = (sx, sy, sz, x, y, z, c, q) => K.add(new THREE.BoxGeometry(sx, sy, sz), c, q || [0.7, 0, 0], new THREE.Matrix4().makeTranslation(x, y, z).premultiply(M));
+  box(2.4, 0.5, 2, 0, 0.25, 0, '#8f9499'); for (const x of [-1.12, 1.12]) for (const z of [-0.92, 0.92]) box(0.08, 2.1, 0.08, x, 1.5, z, '#d9dcdf', METAL);
+  box(2.4, 0.75, 0.05, 0, 0.95, side * 0.95, '#ff6a14', [0.5, 0, 0.2]); box(2.4, 1.9, 0.05, 0, 1.45, -side * 0.95, '#e4e6e8'); box(2.7, 0.1, 2.3, 0, 2.55, 0, '#eceef0'); box(2.72, 0.16, 0.05, 0, 2.52, side * 1.16, '#ff6a14');
+  for (const x of [-1.32, 1.36]) K.add(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10), '#c81e1e', PAINT, new THREE.Matrix4().makeTranslation(x, 0.3, side * 0.7).premultiply(M));
+  const B = new Bystanders(), look = k => ({ suit: '#f26a12', legs: k ? '#f26a12' : '#e8e8e4', skin: SKIN[(n + k * 2) % 6], hands: '#1b1d21', cap: k ? '#f4f4f0' : '#1c1e23', plain: true });
+  [[-0.5, 'stand'], [0.55, 'arms']].forEach(([x, pose], k) => B.add(pose, new THREE.Matrix4().makeRotationY(-side * Math.PI / 2 + (k - 0.5) * 0.5).setPosition(x, 0.5, side * 0.4).premultiply(M), look(k)));
+  const m = new THREE.Mesh(B.bake(), TEX.marshalMat || (TEX.marshalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }))); m.geometry.computeBoundingSphere(); m.boundingSphere = m.geometry.boundingSphere; m.visible = false; m.userData.keep = true; SIDE.people.push(m); G.add(m);
+}

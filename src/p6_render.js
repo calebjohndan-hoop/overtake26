@@ -756,7 +756,7 @@ function buildWorld(T, profileV) {
 function batchStatic(G) {
   const groups = new Map();
   for (const m of G.children) {
-    if (!m.isMesh || m.isInstancedMesh || m === R3.line || !m.material || Array.isArray(m.material)) continue;
+    if (!m.isMesh || m.isInstancedMesh || m.userData.keep || m === R3.line || !m.material || Array.isArray(m.material)) continue;
     const k = m.material.uuid; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m);
   }
   for (const list of groups.values()) {
@@ -1152,9 +1152,9 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // marshal posts + night lighting towers
   {
-    const K = new Kit(), heads = [], pools = [], panels = [];
+    const K = new Kit(), heads = [], pools = [], panels = []; SIDE.people = [];
     const inPitZone = s => fwdDist(T, (T.pit.sEntry - 150 + T.L) % T.L, s) < T.pit.len + 300;
-    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); panels.push([s, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 3.3, -p.y)]); }
+    for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; marshalPost(K, G, p, side, panels.length); panels.push([s, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 3.3, -p.y)]); }
     if (panels.length) {                                         // light panel on every post: updateFlagPanels sets the colours
       const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 1.5, 2), new THREE.MeshBasicMaterial({ toneMapped: false }), panels.length); m.frustumCulled = false;
       panels.forEach((q, k) => { m.setMatrixAt(k, q[1]); m.setColorAt(k, _fpc.setHex(0x101317)); }); G.add(m); R3.flagP = { m, s: panels.map(q => q[0]), last: '' };
