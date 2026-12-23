@@ -11,7 +11,7 @@ const NET_VER = 3, NET_MAX = 8, SNAP_HZ = 20, STATE_HZ = 30;
 function loadPeerJS() {
   return new Promise((res, rej) => {
     if (window.Peer) return res(window.Peer);
-    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; s.crossOrigin = 'anonymous'; s.integrity = 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';
     s.onload = () => res(window.Peer); s.onerror = () => rej(new Error('Could not load the PeerJS library (check your connection)')); document.head.appendChild(s);
   });
 }

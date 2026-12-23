@@ -308,7 +308,15 @@ body.split .phud:nth-of-type(2) { border-top:2px solid rgba(255,255,255,.25); }
 #radar.show { opacity:1; }
 @media (max-width:1000px), (pointer:coarse) { #radar { display:none; } .comm { font-size:13px; max-width:60vw; } }
 </style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" },
+"integrity": {
+"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
+"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Sky.js": "sha384-wuDrkXs4/6ZP+utdQQ7XggxDVg1Lt50OuvF4p/Ac5chibUcyJqnBdJqACclm1Hea",
+"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js": "sha384-9ItPPH2vgKbkvgrqTKq7ptGYe+WuAnqlZtlqleJW4/CJjnM5R7C+efD6iS7ADPJ9",
+"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/RGBELoader.js": "sha384-df8Ij6+muzecLENB3U9Z40GSfTjNV/TbniF7LQdZiYn4nHS5Javsoo5xFTWG0EJE",
+"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Lensflare.js": "sha384-YKCK9d/cBPXDA1t1x409tFnt2zGuAAN9EgZ1SVd2Z5tbLvj9qU3AEoCpgpuZI7vI",
+"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv"
+} }</script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -7711,7 +7719,7 @@ const NET_VER = 3, NET_MAX = 8, SNAP_HZ = 20, STATE_HZ = 30;
 function loadPeerJS() {
   return new Promise((res, rej) => {
     if (window.Peer) return res(window.Peer);
-    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; s.crossOrigin = 'anonymous'; s.integrity = 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';
     s.onload = () => res(window.Peer); s.onerror = () => rej(new Error('Could not load the PeerJS library (check your connection)')); document.head.appendChild(s);
   });
 }
