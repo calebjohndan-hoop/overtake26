@@ -1532,27 +1532,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   // vegetation / buildings
   const b = R3.bounds, margin = 650, rnd = (a, c) => a + Math.random() * (c - a);
   plantTrees(T, G, env, R3.land, (x, y, r) => clearOf(x, y, r) && lmFree(x, y) && pitFree(x, y, r) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 17));
-  if (env.theme === 'street' || env.theme === 'desert') {
-    const count = Math.round((env.theme === 'street' ? 460 : 100) * q.trees + 40);
-    const winTex = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#2a3038'; g.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 10) for (let x = 4; x < w; x += 10) { g.fillStyle = Math.random() < (night ? 0.55 : 0.25) ? (night ? '#ffd890' : '#9cc3e6') : '#151a20'; g.fillRect(x, y, 6, 6); } }, true);
-    const mat = new THREE.MeshStandardMaterial({ map: env.theme === 'street' ? winTex : null, roughness: 0.6, metalness: 0.2, emissive: night ? 0xffffff : 0x000000, emissiveMap: night ? winTex : null, emissiveIntensity: night ? 0.7 : 0 });
-    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const im = new THREE.InstancedMesh(box, mat, count); im.castShadow = R3.quality === 'ultra'; im.receiveShadow = true;
-    const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    let n = 0;
-    for (let tries = 0; tries < count * 8 && n < count; tries++) {
-      let x, y, yaw;
-      if (env.theme === 'street') { const s = rnd(0, T.L), i = trackIdx(T, s), side = Math.random() < 0.5 ? 1 : -1, off = side * ((side > 0 ? T.barL[i] : T.barR[i]) + rnd(16, 70)); x = T.x[i] + T.nx[i] * off; y = T.y[i] + T.ny[i] * off; yaw = Math.atan2(T.ty[i], T.tx[i]); }
-      else { x = rnd(b.minX - margin, b.maxX + margin); y = rnd(b.minY - margin, b.maxY + margin); yaw = Math.random() * 6; }
-      const fw = rnd(12, 28), fd = rnd(12, 28);
-      if (!clearOf(x, y, 8) || !lmFree(x, y) || !pitFree(x, y, Math.hypot(fw, fd) / 2)) continue;
-      const hgt = env.theme === 'street' ? rnd(10, 85) : rnd(3, 9);
-      pv.set(x, groundY, -y); qq.setFromAxisAngle(up, yaw); sv.set(fw, hgt, fd); m.compose(pv, qq, sv); im.setMatrixAt(n, m);
-      if (env.theme === 'street') col.setHSL(rnd(0.55, 0.62), rnd(0.05, 0.2), rnd(0.55, 0.95)); else col.setHSL(0.09, 0.35, rnd(0.6, 0.8));
-      im.setColorAt(n, col); n++;
-    }
-    im.count = n; G.add(im);
-  }
+  if (env.theme === 'street' || env.theme === 'desert') buildCity(T, G, env, groundY, (x, y) => clearOf(x, y, 5) && lmFree(x, y) && pitFree(x, y, 3) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 14), i => Math.max(T.barL[i], T.barR[i], T.pit.laneOff + 24));
 }
 
 // ---------------- particles: sparks, tyre smoke, dust ----------------

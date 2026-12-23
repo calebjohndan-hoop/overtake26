@@ -33,3 +33,59 @@ function nightEnv() {
   for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; box([0.5, 0.42, 0.3], 26, 10 + (k * 7 % 5) * 6, Math.cos(a) * 200, 14, Math.sin(a) * 200); }
   return s;
 }
+// ---------------- city ----------------
+// near / far: building heights beside the track and on the skyline; tone: wall colours; glass: share of glass towers; neon: share with lit edges
+const CITY = { singapore: { near: [16, 70], far: [70, 240], glass: 0.6, neon: 0.2 }, lasvegas: { near: [10, 55], far: [50, 190], glass: 0.5, neon: 0.28 }, jeddah: { near: [6, 18], far: [12, 80], glass: 0.25, neon: 0.1 },
+  baku: { near: [13, 34], far: [18, 130], glass: 0.12, neon: 0.05, tone: 0.09 }, monaco: { near: [14, 42], far: [22, 70], glass: 0.05, neon: 0, tone: 0.08 }, madrid: { near: [9, 26], far: [14, 110], glass: 0.4, neon: 0 }, miami: { near: [6, 15], far: [15, 90], glass: 0.35, neon: 0.1 } };
+const FACADE_FS = `
+varying vec3 vP, vNo; varying vec2 vHalf, vWx; varying vec3 vSd; float fRo, fMe; vec3 fEm;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void facade(inout vec3 c) {
+  fRo = 0.9; fMe = 0.0; fEm = vec3(0.0); float sd = vSd.x, H = vSd.y, st = vSd.z; if (vNo.y > 0.5) { c = vec3(0.10, 0.10, 0.105); return; }
+  bool xs = abs(vNo.x) > 0.5; float u = xs ? vP.z : vP.x, hw = xs ? vHalf.y : vHalf.x, v = vP.y; bool shop = v < 4.6 && H > 9.0;
+  float bw = shop ? 5.0 : st < 0.5 ? 1.5 : st < 1.5 ? 2.9 : 5.4; bw = 2.0 * hw / max(1.0, floor(2.0 * hw / bw + 0.5)); vec2 q = vec2((u + hw) / bw, shop ? v / 4.6 : (v - 4.6) / 3.5), id = floor(q), f = fract(q), aa = fwidth(vec2((u + hw) / bw, v / 3.5)) + 1e-4;
+  vec4 b = shop ? vec4(0.06, 0.94, 0.05, 0.72) : st < 0.5 ? vec4(0.035, 0.965, 0.07, 0.99) : st < 1.5 ? vec4(0.24, 0.76, 0.26, 0.86) : vec4(0.02, 0.98, 0.34, 0.86);
+  vec2 lo = smoothstep(b.xz - aa * 0.6, b.xz + aa * 0.6, f), hi = 1.0 - smoothstep(b.yw - aa * 0.6, b.yw + aa * 0.6, f); float w = lo.x * lo.y * hi.x * hi.y, far = smoothstep(0.3, 0.9, max(aa.x, aa.y)); w = mix(w, (b.y - b.x) * (b.w - b.z), far);
+  if (H - v < 1.1) w = 0.0; float r = h1(id + sd * 91.0 + (xs ? 17.0 : 0.0)), r2 = h1(id.yx * 1.7 + sd * 37.0), p = 0.05 + 0.3 * h1(vec2(sd, 3.0)), fl = step(0.92, h1(vec2(id.y, sd * 7.0)));
+  float lit = mix(max(step(1.0 - p, r), fl * step(0.12, r)), p, far); if (shop) lit = mix(step(0.25, r), 0.75, far);
+  c *= 0.86 + 0.14 * smoothstep(0.0, 0.1, f.y) + 0.1 * (h1(floor(vP.xy * 0.4 + sd)) - 0.5); c *= 0.75 + 0.25 * smoothstep(0.0, 12.0, v);                                    // floor joints, patches, dirt near the street
+  if (st > 0.5 && st < 1.5 && !shop) c *= 1.0 - 0.45 * (1.0 - far) * step(0.18, f.x) * step(f.x, 0.82) * step(f.y, 0.26) * step(0.17, f.y);                                  // shade below the sills
+  vec3 glass = mix(vec3(0.10, 0.14, 0.17), vec3(0.24, 0.32, 0.36), fract(sd * 13.0)) * (0.7 + 0.6 * r2); c = mix(c, glass, w); fRo = mix(0.9, 0.09, w); fMe = w * 0.85 * (1.0 - 0.8 * uNight);
+  vec3 warm = mix(vec3(1.0, 0.56, 0.22), vec3(0.75, 0.88, 1.0), step(st < 0.5 ? 0.6 : 0.88, r2)); if (shop) warm = mix(warm, 0.5 + 0.5 * cos(6.283 * (r2 + vec3(0.0, 0.33, 0.67))), 0.3);
+  float blind = step(0.45, h1(id * 3.1 + sd)) * 0.7 * smoothstep(0.42, 0.5, f.y + 0.4 * h1(id + 5.0) - 0.2);                      // blinds half down, ceiling lights, someone's furniture
+  fEm = warm * w * lit * (0.12 + 0.88 * r2 * r2) * (0.5 + 0.7 * f.y) * (1.0 - blind * (1.0 - far)) * (0.75 + 0.5 * h1(floor(q * vec2(5.0, 3.0)) + sd)) * (shop ? 2.0 : 0.75);
+  if (vHalf.x < 0.0 || fract(sd * 57.0) < NEON) { vec3 ne = 0.5 + 0.5 * cos(6.283 * (fract(sd * 23.0) + vec3(0.0, 0.33, 0.67))); fEm += ne * 3.5 * max(smoothstep(0.45, 0.25, hw - abs(u)), smoothstep(0.9, 0.6, H - v)); }
+  float k = lampK(vWx); c *= mix(1.0, 0.12 + 0.6 * k, uNight) ; fEm *= uNight;
+}
+`;
+function cityMaterial(neon) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 }); m.defines.NEON = neon.toFixed(2);
+  m.onBeforeCompile = sh => {
+    lampUniforms(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float seed; varying vec3 vP, vNo, vSd; varying vec2 vHalf, vWx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vP = position * sc; vNo = normal; vHalf = sc.xz * 0.5; vSd = vec3(fract(seed), sc.y, floor(seed)); vWx = (instanceMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LAMP_GLSL + FACADE_FS).replace('#include <color_fragment>', '#include <color_fragment>\nfacade(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRo;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMe;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = fEm;');
+  };
+  m.customProgramCacheKey = () => 'city'; return m;
+}
+// blocks line both sides of a street circuit, a taller row stands behind, the skyline surrounds it. free(x, y): clear of track, pits, stands and landmarks
+function buildCity(T, G, env, gy, free, clearD) {
+  const street = env.theme === 'street', C = CITY[T.def.id] || { near: [3, 8], far: [4, 12], glass: 0, neon: 0, tone: 0.09 }, r = sideRnd(971), k = R3.q.trees, b = R3.bounds, put = [], rn = (a, c) => a + r() * (c - a), up = new THREE.Vector3(0, 1, 0), list = [];
+  const box = (x, y, yaw, w, h, d, y0, seed, col) => list.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, gy + y0, -y), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(w, h, d)), c: col, seed });
+  const block = (x, y, yaw, w, d, h, near) => {
+    const R = Math.hypot(w, d) / 2, cy = Math.cos(yaw), sy = Math.sin(yaw); if (put.some(p => Math.hypot(p[0] - x, p[1] - y) < (p[2] + R) * 0.8)) return false;
+    for (const [a, c] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) if (!free(x + (cy * a * w - sy * c * d) / 2, y + (sy * a * w + cy * c * d) / 2)) return false;
+    put.push([x, y, R]); const glass = r() < C.glass * (h > 30 ? 1.3 : 0.6), seed = r() * 0.999 + (glass ? 0 : r() < 0.7 ? 1 : 2), l = rn(0.3, 0.62), col = new THREE.Color().setHSL(C.tone ?? rn(0.05, 0.62), C.tone ? rn(0.12, 0.38) : rn(0.02, 0.12), l);
+    if (h > 45 && r() < 0.75) { const p = rn(8, 16); box(x, y, yaw, w, p, d, 0, seed, col); w *= rn(0.62, 0.85); d *= rn(0.62, 0.85); if (h > 90 && r() < 0.5) { box(x, y, yaw, w * 0.72, h * 0.2, d * 0.72, h, seed, col); } }     // podium, then the tower
+    box(x, y, yaw, w, h, d, 0, seed, col); if (h > 12) box(x + rn(-0.2, 0.2) * w, y + rn(-0.2, 0.2) * d, yaw, w * rn(0.2, 0.4), rn(2.5, 5), d * rn(0.2, 0.4), h, 1.999, new THREE.Color(0.2, 0.2, 0.21)); return true;                         // plant room on the roof
+  };
+  if (street) {
+    for (let row = 0; row < 2; row++) for (const sd of [1, -1]) for (let s = rn(0, 20); s < T.L;) {
+      const w = rn(14, 34), d = rn(14, 26), i = trackIdx(T, s + w / 2), off = sd * (clearD(i) + 7 + d / 2 + (row ? rn(34, 60) : rn(0, 6))), h = row ? rn(C.near[0] * 1.3, C.near[1] * 1.6) : C.near[0] + Math.pow(r(), 1.6) * (C.near[1] - C.near[0]);
+      const ok = r() < 0.55 + 0.4 * k && block(T.x[i] + T.nx[i] * off, T.y[i] + T.ny[i] * off, Math.atan2(T.ty[i], T.tx[i]), w, d, h, true); s += ok ? w + rn(1, 9) : 14;
+    }
+    for (let n = 0, t = 0; n < 240 * k && t < 2400; t++) { const x = rn(b.minX - 900, b.maxX + 900), y = rn(b.minY - 900, b.maxY + 900), e = Math.max(b.minX - x, x - b.maxX, b.minY - y, y - b.maxY, 0); if (block(x, y, rn(0, 1.57), rn(22, 46), rn(22, 46), C.near[1] * 0.6 + (C.far[1] - C.near[1] * 0.6) * Math.pow(r(), 2.2) * (e > 60 ? 1 : 0.4), false)) n++; }
+  } else for (let n = 0, t = 0; n < 90 * k + 20 && t < 900; t++) if (block(rn(b.minX - 650, b.maxX + 650), rn(b.minY - 650, b.maxY + 650), rn(0, 6), rn(10, 26), rn(10, 26), rn(C.near[0], C.near[1]), false)) n++;
+  if (!list.length) return;
+  const mat = cityMaterial(C.neon), cells = new Map(); for (const e of list) { const q = Math.floor(e.m.elements[12] / 420) + ':' + Math.floor(e.m.elements[14] / 420); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(e); }
+  for (const l of cells.values()) for (const im of scatter(G, new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat, l, { cell: 1e6, cast: street && R3.q.shadows >= 2048 })) im.geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(l.map(e => e.seed)), 1));
+}
