@@ -109,9 +109,6 @@ function makeTextures() {
   TEX.ready = true;
   const gv = noiseData(256, 4, 31); for (let i = 0; i < gv.length; i++) gv[i] = gv[i] * 0.3 + Math.random() * 0.7;
   TEX.concrete = texFromField(256, gv, v => [150 + v * 30, 150 + v * 30, 154 + v * 30]);
-  TEX.tecpro = canvasTex(256, 64, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#1d4fb0' : '#d62b2b'; g.fillRect(i * 32, 0, 32, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(i * 32 + 2, 4, 28, 6); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(i * 32, 0, 2, h); } }, true);
-  TEX.armco = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#9aa1a8'; g.fillRect(0, 0, w, h); for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 12 + k * 16, w, 3); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 20 + k * 16, w, 3); } g.fillStyle = '#3a3f46'; g.fillRect(0, 0, 4, h); }, true);
-  TEX.wall = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#d7d9dc'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9171e'; g.fillRect(0, 0, w, 10); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 0, 2, h); }, true);
   TEX.fence = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,205,210,0.9)'; g.lineWidth = 2; for (let i = -64; i < 128; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } g.fillStyle = '#555b62'; g.fillRect(0, 0, 4, h); g.fillRect(0, 0, w, 3); }, true);
   TEX.checker = canvasTex(64, 16, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#eee'; g.fillRect(x * 4, y * 4, 4, 4); } }, true);
   TEX.crowd = canvasTex(256, 128, (g, w, h) => {                 // rows of spectators: shirts (team colours + muted) and heads
@@ -718,18 +715,8 @@ function buildWorld(T, profileV) {
   const barClearR = Uint8Array.from({ length: N }, (_, i) => offRoadAt(i, -Math.min(T.barR[i], inR[i])) && offRoadAt((i + N - 1) % N, -Math.min(T.barR[(i + N - 1) % N], inR[(i + N - 1) % N])) ? 1 : 0);
   // no barrier where the inside of a hairpin is tighter than the track is wide: it would fold across the road
   const okL = i => Math.abs(T.barL[i] - T.barL[(i + N - 1) % N]) < 1.2 && !(T.foldL && T.foldL[i]) && barClearL[i], okR = i => Math.abs(T.barR[i] - T.barR[(i + N - 1) % N]) < 1.2 && !(T.foldR && T.foldR[i]) && barClearR[i];
-  const street = env.theme === 'street';
-  const wallTex = street ? TEX.wall : TEX.armco;
-  const barrier = (mask, off, side, tex, hgt) => add(strip(T, { mask, a: off, b: off, ha: () => -0.1, hb: () => hgt, vLen: tex === TEX.tecpro ? 8 : 4, uB: 1 }), std({ map: tex, roughness: 0.6, metalness: tex === TEX.armco ? 0.6 : 0 }), true, true);
   const bL = i => Math.min(T.barL[i], inL[i]), bR = i => -Math.min(T.barR[i], inR[i]);
-  barrier(i => okL(i) && T.surfL[i] === SURF.GRAVEL, bL, 1, TEX.tecpro, 1.15); barrier(i => okL(i) && T.surfL[i] !== SURF.GRAVEL, bL, 1, wallTex, 1.0);
-  barrier(i => okR(i) && T.surfR[i] === SURF.GRAVEL, bR, -1, TEX.tecpro, 1.15); barrier(i => okR(i) && T.surfR[i] !== SURF.GRAVEL, bR, -1, wallTex, 1.0);
-  if (q.fence) {
-    const fm = std({ map: TEX.fence, transparent: true, alphaTest: 0.35, roughness: 0.5, metalness: 0.5 });
-    const inP = i => fwdDist(T, T.pit.sEntry, i * T.ds) < T.pit.len;
-    add(strip(T, { mask: i => okL(i) && !(T.pit.sign > 0 && inP(i)), a: bL, b: bL, ha: () => 1.05, hb: () => 4.2, vLen: 2.5 }), fm, false, false);
-    add(strip(T, { mask: i => okR(i) && !(T.pit.sign < 0 && inP(i)), a: bR, b: bR, ha: () => 1.05, hb: () => 4.2, vLen: 2.5 }), fm, false, false);
-  }
+  buildBarriers(T, G, q, add, std, okL, okR, bL, bR, env.theme === 'street');
   // bridges
   if (T.bridge.some(v => v)) {
     add(strip(T, { mask: i => T.bridge[i], a: i => T.wl[i] + 0.7, b: i => -T.wr[i] - 0.7, ha: () => -1.2, hb: () => -1.2 }), std({ color: 0x7c8087, roughness: 0.8 }));
