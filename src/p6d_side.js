@@ -196,16 +196,6 @@ function buildBarriers(T, G, q, add, std, okL, okR, bL, bR, street) {
   scatter(G, pk.build(), pbrMaterial({ clearcoat: 0 }), post, { cell: 320 });
 }
 // ---------------- grandstands ----------------
-function crowdTex() {                                             // 32 seated and standing people, in team colours and everyday clothes
-  return TEX.people || (TEX.people = canvasTex(1024, 256, (g) => {
-    const r = sideRnd(31), sh = ['#a3182b', '#d9711c', '#24406f', '#d9d9d6', '#2a6f66', '#cfae3a', '#23262c', '#5a5f69', '#e2e2df', '#93a5b5', '#bfb6a6', '#8f2430', '#47687f', '#3c5a45', '#c9a0a6', '#1d1f24'], sk = ['#e9bf9c', '#d2a078', '#a86f4c', '#6e4a33', '#f0cdb0'], hr = ['#2a1d14', '#5b3a20', '#14110f', '#b48a50', '#77716a'];
-    for (let k = 0; k < 32; k++) { const x = (k % 16) * 64 + 32, y = (k / 16 | 0) * 128, c = sh[k % 16], s = sk[r() * 5 | 0], up = r() < 0.22, cap = r() < 0.45, leg = r() < 0.5 ? '#27324a' : '#4b4a48';
-      g.fillStyle = leg; g.fillRect(x - 15, y + 92, 13, 36); g.fillRect(x + 2, y + 92, 13, 36); g.fillStyle = s; g.fillRect(x - 5, y + 32, 10, 12);
-      g.fillStyle = c; g.beginPath(); g.roundRect(x - 19, y + 40, 38, 58, 11); g.fill(); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 6, y + 48, 13, 50); g.strokeStyle = c; g.lineWidth = 10; g.lineCap = 'round';
-      for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x + d * 17, y + 48); if (up) g.lineTo(x + d * 23, y + 22); else { g.lineTo(x + d * 23, y + 72); g.lineTo(x + d * 9, y + 88); } g.stroke(); g.fillStyle = s; g.beginPath(); g.arc(up ? x + d * 23 : x + d * 7, y + (up ? 14 : 90), 5.5, 0, 6.3); g.fill(); }
-      g.fillStyle = s; g.beginPath(); g.ellipse(x, y + 23, 10.5, 13, 0, 0, 6.3); g.fill(); g.fillStyle = cap ? sh[(k * 7 + 3) % 16] : hr[r() * 5 | 0]; g.beginPath(); g.ellipse(x, y + 17, 11.5, 9.5, 0, Math.PI, 6.3); g.fill(); if (cap) g.fillRect(x - 13, y + 15, 26, 4); }
-  }));
-}
 // spots: [{ i, s, side, bar, yaw }], one 18 m bay each (already tested clear of the track)
 function buildStands(T, G, spots, add, night) {
   if (!spots.length) return;
@@ -219,8 +209,8 @@ function buildStands(T, G, spots, add, night) {
       for (const [a, b] of [[-8.3, -0.6], [0.6, 8.3]]) { box(a, b, y + 0.02, y + 0.42, z - 0.4, z - 0.34, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); box(a, b, y + 0.38, y + 0.44, z - 0.36, z + 0.02, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); }
       for (let x = -8.05; x < 8.2; x += 0.52) {
         if (Math.abs(x) < 0.75 || r() > full) continue;
-        const stand = r() < 0.16, k = r() * 32 | 0, u0 = (k % 16) / 16, v1 = 1 - (k / 16 | 0) * 0.5, yy = y + (stand ? 0 : 0.02), w = 0.27, h = stand ? 1.72 : 1.28, l = (0.62 - 0.36 * smooth01((n - 2) / 8)) * (0.75 + r() * 0.35), v = P.length / 3, jx = x + (r() - 0.5) * 0.12;
-        for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { _v1.set(jx + a * w * (stand ? 1.15 : 1), yy + b * h, z + 0.05).applyMatrix4(base); P.push(_v1.x, _v1.y, _v1.z); _v1.set(0, 0.45, 0.9).transformDirection(base); N.push(_v1.x, _v1.y, _v1.z); C.push(l, l, l); U.push(u0 + (a > 0) / 16, v1 - (b ? 0.002 : 0.496)); }
+        const stand = r() < 0.16, k = (r() * 16 | 0) + (stand ? 16 : 0), u0 = (k % 16) / 16, v1 = 1 - (k / 16 | 0) * 0.5, yy = y - (stand ? 0 : 0.1), w = 0.5, h = 2, l = (0.62 - 0.36 * smooth01((n - 2) / 8)) * (0.75 + r() * 0.35), v = P.length / 3, jx = x + (r() - 0.5) * 0.12;
+        for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { _v1.set(jx + a * w, yy + b * h, z + 0.05).applyMatrix4(base); P.push(_v1.x, _v1.y, _v1.z); _v1.set(0, 0.45, 0.9).transformDirection(base); N.push(_v1.x, _v1.y, _v1.z); C.push(l, l, l); U.push(u0 + (a > 0) / 16, v1 - (b ? 0.002 : 0.496)); }
         I.push(v, v + 1, v + 2, v, v + 2, v + 3);
       }
     }

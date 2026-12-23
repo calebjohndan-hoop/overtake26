@@ -3,7 +3,6 @@
 //      Pit crew, garage mechanics and pit-wall engineers all use it. Figure axes: +x to the front, +y up, z to the side.
 // =====================================================================================
 const BODY = { hipW: 0.095, waist: 0.13, chest: 0.3, shW: 0.18, uarm: 0.285, farm: 0.265, thigh: 0.435, shin: 0.42 };
-const PERSON_PARTS = ['chest', 'pelvis', 'uarm', 'farm', 'hand', 'thigh', 'shin', 'boot', 'helmet', 'face', 'cap', 'stool'];
 // closed skin through oval rows [y, half depth, half width, forward shift]; look(x, y, z) -> [r, g, b, takes the team colour, roughness, cloth]
 function personLoft(rows, n, look, uv) {
   const P = [], C = [], T = [], M = [], U = [], I = [], R = rows.length;
@@ -14,7 +13,7 @@ function personLoft(rows, n, look, uv) {
   return g;
 }
 function personSolid(geo, m, col, tint = 0, rough = 0.6) { const g = geo.applyMatrix4(m), n = g.attributes.position.count, f = (v, s) => new THREE.Float32BufferAttribute(Array.from({ length: n * s }, (_, i) => v[i % s]), s); g.setAttribute('color', f(col, 3)); g.setAttribute('tint', f([tint], 1)); g.setAttribute('surf', f([rough, 0], 2)); g.setAttribute('uv', f([0.99, 0.01], 2)); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); return g; }
-function personGeo(part, near) {
+function personGeo(part, near, pads = true) {
   const n = near ? 18 : 7, W = [0.92, 0.92, 0.92], suit = [...W, 1, 0.86, 1], dark = [0.02, 0.021, 0.024, 0, 0.7, 0], mt = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), round = (R, rad) => { const out = []; R.forEach(([y, a, b = a, o = 0], i) => { if (!i) out.push([y - rad, 0.001, 0.001, o], [y - rad * 0.7, a * 0.7, b * 0.7, o]); out.push([y, a, b, o]); if (i === R.length - 1) out.push([y + rad * 0.7, a * 0.7, b * 0.7, o], [y + rad, 0.001, 0.001, o]); }); return out; };
   if (part === 'chest') return personLoft(round([[0, 0.112, 0.148], [0.06, 0.118, 0.156, 0.004], [0.14, 0.124, 0.172, 0.01], [0.22, 0.128, 0.19, 0.012], [0.29, 0.12, 0.2, 0.006], [0.335, 0.104, 0.176], [0.368, 0.086, 0.125, -0.004], [0.392, 0.072, 0.09], [0.43, 0.062, 0.066, 0.006]], 0.03), n + 4, (x, y, z) => y > 0.4 ? dark : Math.abs(z) > 0.15 && y > 0.12 && y < 0.3 ? [0.55, 0.55, 0.56, 1, 0.86, 1] : suit, (u, v, p) => p[1] < 0.05 || p[1] > 0.335 ? [0.99, 0.01] : [(p[0] > 0 ? 0.25 - p[2] / 0.4 * 0.46 : 0.75 + p[2] / 0.4 * 0.46), 0.04 + (p[1] - 0.05) / 0.285 * 0.92]);
   if (part === 'pelvis') return personLoft(round([[-0.1, 0.085, 0.12], [-0.05, 0.12, 0.168, -0.008], [0.01, 0.13, 0.176, -0.01], [0.07, 0.12, 0.164, -0.004], [0.098, 0.116, 0.158], [0.1, 0.121, 0.162], [0.132, 0.12, 0.16], [0.134, 0.113, 0.15]], 0.04), n, (x, y) => y > 0.099 && y < 0.133 ? dark : suit);
@@ -22,7 +21,7 @@ function personGeo(part, near) {
   if (part === 'farm') return personLoft(round([[0, 0.05], [0.06, 0.053], [0.15, 0.045], [0.228, 0.037], [0.23, 0.042], [BODY.farm, 0.041]], 0.03), n, (x, y) => y > 0.229 ? [0.75, 0.75, 0.75, 0, 0.8, 0] : suit);
   if (part === 'hand') { const g = personLoft([[-0.01, 0.018, 0.026], [0.02, 0.02, 0.036, 0.002], [0.07, 0.019, 0.045, 0.008], [0.1, 0.018, 0.043, 0.02], [0.128, 0.016, 0.04, 0.04], [0.142, 0.015, 0.036, 0.064], [0.138, 0.012, 0.03, 0.086], [0.13, 0.001, 0.001, 0.094]], near ? 12 : 7, () => [1, 1, 1, 1, 0.75, 0]); const t = personLoft([[0, 0.001, 0.001], [0.006, 0.013, 0.013], [0.05, 0.012, 0.012], [0.062, 0.001, 0.001]], near ? 8 : 5, () => [1, 1, 1, 1, 0.75, 0]).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.55, 0, -0.5)).setPosition(0.008, 0.03, 0.034)); return mergeGeometries([g, t]); }
   if (part === 'thigh') return personLoft(round([[0, 0.094, 0.09], [0.07, 0.099, 0.092, -0.004], [0.2, 0.083, 0.08], [0.33, 0.069, 0.068, 0.004], [BODY.thigh, 0.063, 0.063, 0.006]], 0.055), n, (x, y, z) => suit);
-  if (part === 'shin') return personLoft(round([[0, 0.062, 0.06, 0.006], [0.07, 0.065, 0.06], [0.15, 0.064, 0.058, -0.012], [0.27, 0.053, 0.05, -0.008], [0.36, 0.056, 0.053], [BODY.shin, 0.058, 0.055]], 0.03), n, (x, y, z) => x > 0.03 && y < 0.13 ? [0.05, 0.05, 0.055, 0, 0.8, 0] : suit);      // knee pads
+  if (part === 'shin') return personLoft(round([[0, 0.062, 0.06, 0.006], [0.07, 0.065, 0.06], [0.15, 0.064, 0.058, -0.012], [0.27, 0.053, 0.05, -0.008], [0.36, 0.056, 0.053], [BODY.shin, 0.058, 0.055]], 0.03), n, (x, y, z) => pads && x > 0.03 && y < 0.13 ? [0.05, 0.05, 0.055, 0, 0.8, 0] : suit);      // knee pads
   if (part === 'boot') return personLoft([[-0.1, 0.001, 0.001, 0.04], [-0.095, 0.03, 0.03, 0.036], [-0.07, 0.046, 0.04, 0.048], [0, 0.056, 0.045, 0.056], [0.06, 0.042, 0.049, 0.042], [0.12, 0.031, 0.048, 0.031], [0.165, 0.023, 0.036, 0.024], [0.182, 0.001, 0.001, 0.02]], near ? 12 : 7, (x) => x < 0.014 ? [0.5, 0.5, 0.5, 0, 0.8, 0] : dark).applyMatrix4(new THREE.Matrix4().set(0, 1, 0, 0, 1, 0, 0, -0.085, 0, 0, -1, 0, 0, 0, 0, 1));
   if (part === 'helmet') {
     const rows = []; for (let i = 0; i <= (near ? 14 : 8); i++) { const a = Math.PI * i / (near ? 14 : 8), y = -Math.cos(a), r = Math.sin(a); rows.push([y * (y < 0 ? 0.135 : 0.13), r * 0.136 + 0.0005, r * 0.112 + 0.0005, y < 0 ? 0.012 * r : 0]); }
@@ -32,9 +31,10 @@ function personGeo(part, near) {
     const g = personLoft([[-0.17, 0.05, 0.052, -0.012], [-0.11, 0.05, 0.052, -0.006], [-0.108, 0.03, 0.03, 0.04], [-0.1, 0.062, 0.05, 0.02], [-0.06, 0.084, 0.063, 0.008], [-0.02, 0.09, 0.071, 0.004], [0.03, 0.094, 0.075], [0.075, 0.088, 0.071, -0.004], [0.108, 0.056, 0.048, -0.008], [0.12, 0.001, 0.001, -0.008]], near ? 18 : 11, (x, y, z) => x < -0.02 && y > -0.06 || y > 0.06 ? [0.045, 0.03, 0.02, 0, 0.9, 0] : x > 0.05 && y > 0.004 && y < 0.03 && Math.abs(z) > 0.014 && Math.abs(z) < 0.05 ? [0.12, 0.09, 0.08, 1, 0.5, 0] : [1, 1, 1, 1, 0.6, 0]);
     return mergeGeometries([g, personSolid(new THREE.SphereGeometry(0.013, 8, 6), mt(0.093, -0.016, 0), [0.95, 0.9, 0.9], 1), ...[1, -1].map(s => personSolid(new THREE.SphereGeometry(0.016, 6, 5), mt(-0.002, -0.005, s * 0.074), [0.9, 0.85, 0.85], 1))]);
   }
-  if (part === 'cap') {
+  if (part === 'cap' || part === 'headset') {
     const g = personLoft([[0.036, 0.098, 0.079], [0.06, 0.098, 0.079], [0.09, 0.09, 0.073], [0.115, 0.066, 0.055], [0.13, 0.001, 0.001]], near ? 18 : 10, () => [0.92, 0.92, 0.92, 1, 0.8, 0]), brim = personSolid(new THREE.CylinderGeometry(0.075, 0.075, 0.006, 14), new THREE.Matrix4().makeScale(1.15, 1, 0.92).setPosition(0.092, 0.043, 0), [0.6, 0.6, 0.6], 1, 0.8), X = new THREE.Matrix4().makeRotationX(Math.PI / 2), cup = s => personSolid(new THREE.CylinderGeometry(0.038, 0.034, 0.034, 12), mt(-0.004, 0, s * 0.088).multiply(X), [0.02, 0.02, 0.022], 0, 0.5);
-    return mergeGeometries([g, brim, cup(1), cup(-1), personSolid(new THREE.TorusGeometry(0.105, 0.007, 5, 14, Math.PI), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.004, 0.03, 0), [0.02, 0.02, 0.022], 0, 0.5), personSolid(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, 0, 1.3)).setPosition(0.05, -0.045, 0.068), [0.02, 0.02, 0.022])]);
+    if (part === 'cap') return mergeGeometries([g, brim]);
+    return mergeGeometries([cup(1), cup(-1), personSolid(new THREE.TorusGeometry(0.105, 0.007, 5, 14, Math.PI), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.004, 0.03, 0), [0.02, 0.02, 0.022], 0, 0.5), personSolid(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, 0, 1.3)).setPosition(0.05, -0.045, 0.068), [0.02, 0.02, 0.022])]);
   }
   const c = [0.03, 0.032, 0.036], B = (x, y, z, m) => personSolid(new THREE.BoxGeometry(x, y, z), m, c, 0, 0.7);                                              // stool: seat, back, post, foot
   return mergeGeometries([B(0.44, 0.06, 0.44, mt(0.08, -0.12, 0)), B(0.05, 0.42, 0.4, mt(-0.16, 0.16, 0)), personSolid(new THREE.CylinderGeometry(0.025, 0.03, 0.4, 8), mt(0.06, -0.33, 0), [0.4, 0.4, 0.42], 0, 0.3), personSolid(new THREE.CylinderGeometry(0.21, 0.23, 0.03, 14), mt(0.06, -0.52, 0), c)]);
@@ -62,7 +62,7 @@ function posePerson(Q, root, put) {
   const V = _pp1, bone = (part, a, b, fx, fy, fz) => { V.y.subVectors(b, a).normalize(); V.x.set(fx, fy, fz).addScaledVector(V.y, -(fx * V.y.x + fy * V.y.y + fz * V.y.z)).normalize(); V.z.crossVectors(V.x, V.y); V.m.makeBasis(V.x, V.y, V.z).setPosition(a).premultiply(root); put(part, V.m); };
   const s = Math.sin(Q.lean), c = Math.cos(Q.lean), s2 = Math.sin(Q.lean * 0.45), c2 = Math.cos(Q.lean * 0.45), [hx, hy] = Q.hip, wx = hx + s2 * BODY.waist, wy = hy + c2 * BODY.waist, B2 = V.up;
   bone('pelvis', V.A.set(hx, hy, 0), B2.set(wx, wy, 0), 1, 0, 0); bone('chest', V.A.set(wx, wy, 0), B2.set(wx + s, wy + c, 0), 1, 0, 0);
-  const la = Q.look || 0, hs = Math.sin(la), hc = Math.cos(la), nx = wx + s * 0.43 + hs * 0.13, ny = wy + c * 0.43 + hc * 0.13; for (const part of Q.cap ? ['face', 'cap'] : ['helmet']) bone(part, V.A.set(nx, ny, 0), B2.set(nx + hs, ny + hc, 0), 1, 0, 0);
+  const la = Q.look || 0, hs = Math.sin(la), hc = Math.cos(la), nx = wx + s * 0.43 + hs * 0.13, ny = wy + c * 0.43 + hc * 0.13; for (const part of Q.cap ? Q.cap === 'bare' ? ['face'] : Q.cap === 'plain' ? ['face', 'cap'] : ['face', 'cap', 'headset'] : ['helmet']) bone(part, V.A.set(nx, ny, 0), B2.set(nx + hs, ny + hc, 0), 1, 0, 0);
   for (const k of [0, 1]) {
     const z = k ? -1 : 1, H = Q.hands[k], F = Q.feet[k];
     V.A.set(wx + s * BODY.chest, wy + c * BODY.chest, z * BODY.shW); V.B.set(H[0], H[1], H[2]);
@@ -81,7 +81,7 @@ const personColor = (part, L) => part === 'hand' ? L.hands : part === 'face' ? L
 // everybody who stays in place (garages, pit wall): collected first, then drawn with one call per body part
 class Bystanders {
   constructor() { this.list = {}; }
-  add(pose, root, L) { posePerson({ ...PERSON_POSE[pose], cap: true }, root, (part, m) => (this.list[part] || (this.list[part] = [])).push([m.clone(), new THREE.Color(personColor(part, L))])); }
+  add(pose, root, L) { posePerson({ ...PERSON_POSE[pose], cap: L.bare ? 'bare' : L.plain ? 'plain' : true }, root, (part, m) => (this.list[part] || (this.list[part] = [])).push([m.clone(), new THREE.Color(personColor(part, L))])); }
   build(G) { for (const part in this.list) { const A = this.list[part], im = new THREE.InstancedMesh(personGeo(part, false), personMaterial(), A.length); A.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); }); im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = false; G.add(im); } }
 }
 

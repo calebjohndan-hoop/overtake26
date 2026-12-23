@@ -5510,7 +5510,6 @@ function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats)
 //      Pit crew, garage mechanics and pit-wall engineers all use it. Figure axes: +x to the front, +y up, z to the side.
 // =====================================================================================
 const BODY = { hipW: 0.095, waist: 0.13, chest: 0.3, shW: 0.18, uarm: 0.285, farm: 0.265, thigh: 0.435, shin: 0.42 };
-const PERSON_PARTS = ['chest', 'pelvis', 'uarm', 'farm', 'hand', 'thigh', 'shin', 'boot', 'helmet', 'face', 'cap', 'stool'];
 // closed skin through oval rows [y, half depth, half width, forward shift]; look(x, y, z) -> [r, g, b, takes the team colour, roughness, cloth]
 function personLoft(rows, n, look, uv) {
   const P = [], C = [], T = [], M = [], U = [], I = [], R = rows.length;
@@ -5521,7 +5520,7 @@ function personLoft(rows, n, look, uv) {
   return g;
 }
 function personSolid(geo, m, col, tint = 0, rough = 0.6) { const g = geo.applyMatrix4(m), n = g.attributes.position.count, f = (v, s) => new THREE.Float32BufferAttribute(Array.from({ length: n * s }, (_, i) => v[i % s]), s); g.setAttribute('color', f(col, 3)); g.setAttribute('tint', f([tint], 1)); g.setAttribute('surf', f([rough, 0], 2)); g.setAttribute('uv', f([0.99, 0.01], 2)); if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); return g; }
-function personGeo(part, near) {
+function personGeo(part, near, pads = true) {
   const n = near ? 18 : 7, W = [0.92, 0.92, 0.92], suit = [...W, 1, 0.86, 1], dark = [0.02, 0.021, 0.024, 0, 0.7, 0], mt = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), round = (R, rad) => { const out = []; R.forEach(([y, a, b = a, o = 0], i) => { if (!i) out.push([y - rad, 0.001, 0.001, o], [y - rad * 0.7, a * 0.7, b * 0.7, o]); out.push([y, a, b, o]); if (i === R.length - 1) out.push([y + rad * 0.7, a * 0.7, b * 0.7, o], [y + rad, 0.001, 0.001, o]); }); return out; };
   if (part === 'chest') return personLoft(round([[0, 0.112, 0.148], [0.06, 0.118, 0.156, 0.004], [0.14, 0.124, 0.172, 0.01], [0.22, 0.128, 0.19, 0.012], [0.29, 0.12, 0.2, 0.006], [0.335, 0.104, 0.176], [0.368, 0.086, 0.125, -0.004], [0.392, 0.072, 0.09], [0.43, 0.062, 0.066, 0.006]], 0.03), n + 4, (x, y, z) => y > 0.4 ? dark : Math.abs(z) > 0.15 && y > 0.12 && y < 0.3 ? [0.55, 0.55, 0.56, 1, 0.86, 1] : suit, (u, v, p) => p[1] < 0.05 || p[1] > 0.335 ? [0.99, 0.01] : [(p[0] > 0 ? 0.25 - p[2] / 0.4 * 0.46 : 0.75 + p[2] / 0.4 * 0.46), 0.04 + (p[1] - 0.05) / 0.285 * 0.92]);
   if (part === 'pelvis') return personLoft(round([[-0.1, 0.085, 0.12], [-0.05, 0.12, 0.168, -0.008], [0.01, 0.13, 0.176, -0.01], [0.07, 0.12, 0.164, -0.004], [0.098, 0.116, 0.158], [0.1, 0.121, 0.162], [0.132, 0.12, 0.16], [0.134, 0.113, 0.15]], 0.04), n, (x, y) => y > 0.099 && y < 0.133 ? dark : suit);
@@ -5529,7 +5528,7 @@ function personGeo(part, near) {
   if (part === 'farm') return personLoft(round([[0, 0.05], [0.06, 0.053], [0.15, 0.045], [0.228, 0.037], [0.23, 0.042], [BODY.farm, 0.041]], 0.03), n, (x, y) => y > 0.229 ? [0.75, 0.75, 0.75, 0, 0.8, 0] : suit);
   if (part === 'hand') { const g = personLoft([[-0.01, 0.018, 0.026], [0.02, 0.02, 0.036, 0.002], [0.07, 0.019, 0.045, 0.008], [0.1, 0.018, 0.043, 0.02], [0.128, 0.016, 0.04, 0.04], [0.142, 0.015, 0.036, 0.064], [0.138, 0.012, 0.03, 0.086], [0.13, 0.001, 0.001, 0.094]], near ? 12 : 7, () => [1, 1, 1, 1, 0.75, 0]); const t = personLoft([[0, 0.001, 0.001], [0.006, 0.013, 0.013], [0.05, 0.012, 0.012], [0.062, 0.001, 0.001]], near ? 8 : 5, () => [1, 1, 1, 1, 0.75, 0]).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.55, 0, -0.5)).setPosition(0.008, 0.03, 0.034)); return mergeGeometries([g, t]); }
   if (part === 'thigh') return personLoft(round([[0, 0.094, 0.09], [0.07, 0.099, 0.092, -0.004], [0.2, 0.083, 0.08], [0.33, 0.069, 0.068, 0.004], [BODY.thigh, 0.063, 0.063, 0.006]], 0.055), n, (x, y, z) => suit);
-  if (part === 'shin') return personLoft(round([[0, 0.062, 0.06, 0.006], [0.07, 0.065, 0.06], [0.15, 0.064, 0.058, -0.012], [0.27, 0.053, 0.05, -0.008], [0.36, 0.056, 0.053], [BODY.shin, 0.058, 0.055]], 0.03), n, (x, y, z) => x > 0.03 && y < 0.13 ? [0.05, 0.05, 0.055, 0, 0.8, 0] : suit);      // knee pads
+  if (part === 'shin') return personLoft(round([[0, 0.062, 0.06, 0.006], [0.07, 0.065, 0.06], [0.15, 0.064, 0.058, -0.012], [0.27, 0.053, 0.05, -0.008], [0.36, 0.056, 0.053], [BODY.shin, 0.058, 0.055]], 0.03), n, (x, y, z) => pads && x > 0.03 && y < 0.13 ? [0.05, 0.05, 0.055, 0, 0.8, 0] : suit);      // knee pads
   if (part === 'boot') return personLoft([[-0.1, 0.001, 0.001, 0.04], [-0.095, 0.03, 0.03, 0.036], [-0.07, 0.046, 0.04, 0.048], [0, 0.056, 0.045, 0.056], [0.06, 0.042, 0.049, 0.042], [0.12, 0.031, 0.048, 0.031], [0.165, 0.023, 0.036, 0.024], [0.182, 0.001, 0.001, 0.02]], near ? 12 : 7, (x) => x < 0.014 ? [0.5, 0.5, 0.5, 0, 0.8, 0] : dark).applyMatrix4(new THREE.Matrix4().set(0, 1, 0, 0, 1, 0, 0, -0.085, 0, 0, -1, 0, 0, 0, 0, 1));
   if (part === 'helmet') {
     const rows = []; for (let i = 0; i <= (near ? 14 : 8); i++) { const a = Math.PI * i / (near ? 14 : 8), y = -Math.cos(a), r = Math.sin(a); rows.push([y * (y < 0 ? 0.135 : 0.13), r * 0.136 + 0.0005, r * 0.112 + 0.0005, y < 0 ? 0.012 * r : 0]); }
@@ -5539,9 +5538,10 @@ function personGeo(part, near) {
     const g = personLoft([[-0.17, 0.05, 0.052, -0.012], [-0.11, 0.05, 0.052, -0.006], [-0.108, 0.03, 0.03, 0.04], [-0.1, 0.062, 0.05, 0.02], [-0.06, 0.084, 0.063, 0.008], [-0.02, 0.09, 0.071, 0.004], [0.03, 0.094, 0.075], [0.075, 0.088, 0.071, -0.004], [0.108, 0.056, 0.048, -0.008], [0.12, 0.001, 0.001, -0.008]], near ? 18 : 11, (x, y, z) => x < -0.02 && y > -0.06 || y > 0.06 ? [0.045, 0.03, 0.02, 0, 0.9, 0] : x > 0.05 && y > 0.004 && y < 0.03 && Math.abs(z) > 0.014 && Math.abs(z) < 0.05 ? [0.12, 0.09, 0.08, 1, 0.5, 0] : [1, 1, 1, 1, 0.6, 0]);
     return mergeGeometries([g, personSolid(new THREE.SphereGeometry(0.013, 8, 6), mt(0.093, -0.016, 0), [0.95, 0.9, 0.9], 1), ...[1, -1].map(s => personSolid(new THREE.SphereGeometry(0.016, 6, 5), mt(-0.002, -0.005, s * 0.074), [0.9, 0.85, 0.85], 1))]);
   }
-  if (part === 'cap') {
+  if (part === 'cap' || part === 'headset') {
     const g = personLoft([[0.036, 0.098, 0.079], [0.06, 0.098, 0.079], [0.09, 0.09, 0.073], [0.115, 0.066, 0.055], [0.13, 0.001, 0.001]], near ? 18 : 10, () => [0.92, 0.92, 0.92, 1, 0.8, 0]), brim = personSolid(new THREE.CylinderGeometry(0.075, 0.075, 0.006, 14), new THREE.Matrix4().makeScale(1.15, 1, 0.92).setPosition(0.092, 0.043, 0), [0.6, 0.6, 0.6], 1, 0.8), X = new THREE.Matrix4().makeRotationX(Math.PI / 2), cup = s => personSolid(new THREE.CylinderGeometry(0.038, 0.034, 0.034, 12), mt(-0.004, 0, s * 0.088).multiply(X), [0.02, 0.02, 0.022], 0, 0.5);
-    return mergeGeometries([g, brim, cup(1), cup(-1), personSolid(new THREE.TorusGeometry(0.105, 0.007, 5, 14, Math.PI), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.004, 0.03, 0), [0.02, 0.02, 0.022], 0, 0.5), personSolid(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, 0, 1.3)).setPosition(0.05, -0.045, 0.068), [0.02, 0.02, 0.022])]);
+    if (part === 'cap') return mergeGeometries([g, brim]);
+    return mergeGeometries([cup(1), cup(-1), personSolid(new THREE.TorusGeometry(0.105, 0.007, 5, 14, Math.PI), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.004, 0.03, 0), [0.02, 0.02, 0.022], 0, 0.5), personSolid(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, 0, 1.3)).setPosition(0.05, -0.045, 0.068), [0.02, 0.02, 0.022])]);
   }
   const c = [0.03, 0.032, 0.036], B = (x, y, z, m) => personSolid(new THREE.BoxGeometry(x, y, z), m, c, 0, 0.7);                                              // stool: seat, back, post, foot
   return mergeGeometries([B(0.44, 0.06, 0.44, mt(0.08, -0.12, 0)), B(0.05, 0.42, 0.4, mt(-0.16, 0.16, 0)), personSolid(new THREE.CylinderGeometry(0.025, 0.03, 0.4, 8), mt(0.06, -0.33, 0), [0.4, 0.4, 0.42], 0, 0.3), personSolid(new THREE.CylinderGeometry(0.21, 0.23, 0.03, 14), mt(0.06, -0.52, 0), c)]);
@@ -5569,7 +5569,7 @@ function posePerson(Q, root, put) {
   const V = _pp1, bone = (part, a, b, fx, fy, fz) => { V.y.subVectors(b, a).normalize(); V.x.set(fx, fy, fz).addScaledVector(V.y, -(fx * V.y.x + fy * V.y.y + fz * V.y.z)).normalize(); V.z.crossVectors(V.x, V.y); V.m.makeBasis(V.x, V.y, V.z).setPosition(a).premultiply(root); put(part, V.m); };
   const s = Math.sin(Q.lean), c = Math.cos(Q.lean), s2 = Math.sin(Q.lean * 0.45), c2 = Math.cos(Q.lean * 0.45), [hx, hy] = Q.hip, wx = hx + s2 * BODY.waist, wy = hy + c2 * BODY.waist, B2 = V.up;
   bone('pelvis', V.A.set(hx, hy, 0), B2.set(wx, wy, 0), 1, 0, 0); bone('chest', V.A.set(wx, wy, 0), B2.set(wx + s, wy + c, 0), 1, 0, 0);
-  const la = Q.look || 0, hs = Math.sin(la), hc = Math.cos(la), nx = wx + s * 0.43 + hs * 0.13, ny = wy + c * 0.43 + hc * 0.13; for (const part of Q.cap ? ['face', 'cap'] : ['helmet']) bone(part, V.A.set(nx, ny, 0), B2.set(nx + hs, ny + hc, 0), 1, 0, 0);
+  const la = Q.look || 0, hs = Math.sin(la), hc = Math.cos(la), nx = wx + s * 0.43 + hs * 0.13, ny = wy + c * 0.43 + hc * 0.13; for (const part of Q.cap ? Q.cap === 'bare' ? ['face'] : Q.cap === 'plain' ? ['face', 'cap'] : ['face', 'cap', 'headset'] : ['helmet']) bone(part, V.A.set(nx, ny, 0), B2.set(nx + hs, ny + hc, 0), 1, 0, 0);
   for (const k of [0, 1]) {
     const z = k ? -1 : 1, H = Q.hands[k], F = Q.feet[k];
     V.A.set(wx + s * BODY.chest, wy + c * BODY.chest, z * BODY.shW); V.B.set(H[0], H[1], H[2]);
@@ -5588,7 +5588,7 @@ const personColor = (part, L) => part === 'hand' ? L.hands : part === 'face' ? L
 // everybody who stays in place (garages, pit wall): collected first, then drawn with one call per body part
 class Bystanders {
   constructor() { this.list = {}; }
-  add(pose, root, L) { posePerson({ ...PERSON_POSE[pose], cap: true }, root, (part, m) => (this.list[part] || (this.list[part] = [])).push([m.clone(), new THREE.Color(personColor(part, L))])); }
+  add(pose, root, L) { posePerson({ ...PERSON_POSE[pose], cap: L.bare ? 'bare' : L.plain ? 'plain' : true }, root, (part, m) => (this.list[part] || (this.list[part] = [])).push([m.clone(), new THREE.Color(personColor(part, L))])); }
   build(G) { for (const part in this.list) { const A = this.list[part], im = new THREE.InstancedMesh(personGeo(part, false), personMaterial(), A.length); A.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); }); im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = false; G.add(im); } }
 }
 
@@ -5937,6 +5937,37 @@ function buildPitComplex(T, G, std, add, night) {
 }
 
 // =====================================================================================
+//  8l. PEOPLE AROUND THE TRACK — spectators, marshals and the podium, all made from the figure in p6j_crew.js
+// =====================================================================================
+Object.assign(PERSON_POSE, {
+  watch: { hip: [0, 0.56], lean: 0.12, hands: [[0.3, 0.68, 0.09], [0.32, 0.68, -0.08]], feet: [[0.4, 0.09, 0.13], [0.42, 0.09, -0.12]], look: 0.03 },
+  clap: { hip: [0, 0.56], lean: 0.02, hands: [[0.33, 1.02, 0.04], [0.34, 1.04, -0.03]], feet: [[0.4, 0.09, 0.15], [0.36, 0.09, -0.15]], look: 0 },
+  phone: { hip: [0, 0.56], lean: 0.05, hands: [[0.34, 1.2, 0.05], [0.34, 1.2, -0.05]], feet: [[0.42, 0.09, 0.12], [0.3, 0.09, -0.14]], look: 0 },
+  cheer: { hip: [0, 0.94], lean: -0.04, hands: [[0.12, 1.92, 0.3], [0.1, 1.9, -0.33]], feet: [[0, 0.09, 0.15], [0.05, 0.09, -0.15]], look: -0.12 },
+  wave: { hip: [0, 0.94], lean: 0, hands: [[0.1, 1.95, 0.24], [0.1, 0.9, -0.26]], feet: [[0, 0.09, 0.12], [0.04, 0.09, -0.13]], look: -0.05 },
+});
+// the collected figures as one plain mesh with their colours in it (no team print)
+Bystanders.prototype.bake = function () {
+  const out = [], geo = {};
+  for (const part in this.list) for (const [m, c] of this.list[part]) {
+    const g = (geo[part] || (geo[part] = personGeo(part, false, false))).clone().applyMatrix4(m), C = g.attributes.color, t = g.attributes.tint; for (let i = 0; i < C.count; i++) { const k = t.getX(i); C.setXYZ(i, C.getX(i) * lerp(1, c.r, k), C.getY(i) * lerp(1, c.g, k), C.getZ(i) * lerp(1, c.b, k)); }
+    for (const a of ['tint', 'surf', 'uv']) g.deleteAttribute(a); out.push(g);
+  }
+  return mergeGeometries(out);
+};
+// 16 seated and 16 standing spectators, photographed once from the front into a sheet (one cell is 1 m wide and 2 m high)
+function crowdTex() {
+  if (TEX.people) return TEX.people;
+  const r = sideRnd(31), pick = a => a[r() * a.length | 0], top = ['#a3182b', '#d9711c', '#24406f', '#d9d9d6', '#2a6f66', '#cfae3a', '#23262c', '#5a5f69', '#e2e2df', '#93a5b5', '#bfb6a6', '#8f2430', '#47687f', '#3c5a45', '#c9a0a6', '#1d1f24'], B = new Bystanders();
+  for (let k = 0; k < 32; k++) { const skin = pick(SKIN); B.add(k < 16 ? pick(['watch', 'watch', 'clap', 'phone']) : pick(['cheer', 'wave', 'stand', 'arms']), new THREE.Matrix4().makeRotationY((r() - 0.5) * 0.9).setPosition(0, k < 16 ? 2.02 : 0.02, k % 16 - 7.5), { suit: top[k % 16], legs: pick(['#27324a', '#3b4a68', '#4b4a48', '#1f2126', '#8a7f6d']), skin, hands: skin, cap: pick(top), plain: true, bare: r() < 0.55 }); }
+  const w = 2048, h = 512, R = R3.renderer, rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-8, 8, 4, 0, 0.1, 20), geo = B.bake(), mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(1.0 / 2.2));'); }; mat.customProgramCacheKey = () => 'crowdshot';
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 6, 2); sc.add(new THREE.Mesh(geo, mat), sun, new THREE.HemisphereLight(0xffffff, 0x8a8378, 2.4)); cam.position.set(8, 0, 0); cam.lookAt(0, 0, 0);
+  const px = new Uint8Array(w * h * 4), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), su = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.render(sc, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, px); R.setRenderTarget(null); R.setClearColor(cc, ca); R.shadowMap.autoUpdate = su; rt.dispose(); geo.dispose(); mat.dispose();
+  return (TEX.people = canvasTex(w, h, g => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); g.putImageData(im, 0, 0); }));
+}
+
+// =====================================================================================
 //  8c. GROUND — tarmac, kerbs, paint, run-off, grass, gravel. All of it is one shader fed by scanned surfaces (Poly Haven, CC0)
 //      laid out in world metres, so strips join without seams. The track adds the rubbered line, braking skids and wear;
 //      wetness darkens and polishes the surface, fills puddles, and tells the picture step how mirror-like each pixel is (alpha).
@@ -6273,16 +6304,6 @@ function buildBarriers(T, G, q, add, std, okL, okR, bL, bR, street) {
   scatter(G, pk.build(), pbrMaterial({ clearcoat: 0 }), post, { cell: 320 });
 }
 // ---------------- grandstands ----------------
-function crowdTex() {                                             // 32 seated and standing people, in team colours and everyday clothes
-  return TEX.people || (TEX.people = canvasTex(1024, 256, (g) => {
-    const r = sideRnd(31), sh = ['#a3182b', '#d9711c', '#24406f', '#d9d9d6', '#2a6f66', '#cfae3a', '#23262c', '#5a5f69', '#e2e2df', '#93a5b5', '#bfb6a6', '#8f2430', '#47687f', '#3c5a45', '#c9a0a6', '#1d1f24'], sk = ['#e9bf9c', '#d2a078', '#a86f4c', '#6e4a33', '#f0cdb0'], hr = ['#2a1d14', '#5b3a20', '#14110f', '#b48a50', '#77716a'];
-    for (let k = 0; k < 32; k++) { const x = (k % 16) * 64 + 32, y = (k / 16 | 0) * 128, c = sh[k % 16], s = sk[r() * 5 | 0], up = r() < 0.22, cap = r() < 0.45, leg = r() < 0.5 ? '#27324a' : '#4b4a48';
-      g.fillStyle = leg; g.fillRect(x - 15, y + 92, 13, 36); g.fillRect(x + 2, y + 92, 13, 36); g.fillStyle = s; g.fillRect(x - 5, y + 32, 10, 12);
-      g.fillStyle = c; g.beginPath(); g.roundRect(x - 19, y + 40, 38, 58, 11); g.fill(); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 6, y + 48, 13, 50); g.strokeStyle = c; g.lineWidth = 10; g.lineCap = 'round';
-      for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x + d * 17, y + 48); if (up) g.lineTo(x + d * 23, y + 22); else { g.lineTo(x + d * 23, y + 72); g.lineTo(x + d * 9, y + 88); } g.stroke(); g.fillStyle = s; g.beginPath(); g.arc(up ? x + d * 23 : x + d * 7, y + (up ? 14 : 90), 5.5, 0, 6.3); g.fill(); }
-      g.fillStyle = s; g.beginPath(); g.ellipse(x, y + 23, 10.5, 13, 0, 0, 6.3); g.fill(); g.fillStyle = cap ? sh[(k * 7 + 3) % 16] : hr[r() * 5 | 0]; g.beginPath(); g.ellipse(x, y + 17, 11.5, 9.5, 0, Math.PI, 6.3); g.fill(); if (cap) g.fillRect(x - 13, y + 15, 26, 4); }
-  }));
-}
 // spots: [{ i, s, side, bar, yaw }], one 18 m bay each (already tested clear of the track)
 function buildStands(T, G, spots, add, night) {
   if (!spots.length) return;
@@ -6296,8 +6317,8 @@ function buildStands(T, G, spots, add, night) {
       for (const [a, b] of [[-8.3, -0.6], [0.6, 8.3]]) { box(a, b, y + 0.02, y + 0.42, z - 0.4, z - 0.34, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); box(a, b, y + 0.38, y + 0.44, z - 0.36, z + 0.02, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); }
       for (let x = -8.05; x < 8.2; x += 0.52) {
         if (Math.abs(x) < 0.75 || r() > full) continue;
-        const stand = r() < 0.16, k = r() * 32 | 0, u0 = (k % 16) / 16, v1 = 1 - (k / 16 | 0) * 0.5, yy = y + (stand ? 0 : 0.02), w = 0.27, h = stand ? 1.72 : 1.28, l = (0.62 - 0.36 * smooth01((n - 2) / 8)) * (0.75 + r() * 0.35), v = P.length / 3, jx = x + (r() - 0.5) * 0.12;
-        for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { _v1.set(jx + a * w * (stand ? 1.15 : 1), yy + b * h, z + 0.05).applyMatrix4(base); P.push(_v1.x, _v1.y, _v1.z); _v1.set(0, 0.45, 0.9).transformDirection(base); N.push(_v1.x, _v1.y, _v1.z); C.push(l, l, l); U.push(u0 + (a > 0) / 16, v1 - (b ? 0.002 : 0.496)); }
+        const stand = r() < 0.16, k = (r() * 16 | 0) + (stand ? 16 : 0), u0 = (k % 16) / 16, v1 = 1 - (k / 16 | 0) * 0.5, yy = y - (stand ? 0 : 0.1), w = 0.5, h = 2, l = (0.62 - 0.36 * smooth01((n - 2) / 8)) * (0.75 + r() * 0.35), v = P.length / 3, jx = x + (r() - 0.5) * 0.12;
+        for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { _v1.set(jx + a * w, yy + b * h, z + 0.05).applyMatrix4(base); P.push(_v1.x, _v1.y, _v1.z); _v1.set(0, 0.45, 0.9).transformDirection(base); N.push(_v1.x, _v1.y, _v1.z); C.push(l, l, l); U.push(u0 + (a > 0) / 16, v1 - (b ? 0.002 : 0.496)); }
         I.push(v, v + 1, v + 2, v, v + 2, v + 3);
       }
     }
