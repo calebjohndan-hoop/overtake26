@@ -12,6 +12,15 @@ const lookOn = () => LOOK.on && R3.views.length === 1;
 const LK_VS = 'in vec3 position; in vec2 uv; out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LK_HEAD = 'precision highp float; precision highp int; in vec2 vUv; out vec4 o;\n';
 // view-space position from the depth buffer
+const AGX_GLSL = `vec3 agx(vec3 c) {                                 // AgX display transform (Troy Sobotka), fitted curve by Benjamin Wrensch
+  const mat3 A = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+  const mat3 B = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+  c = clamp((log2(max(A * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
+  vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = l + (pow(max(c, 0.0), vec3(uCon)) - l) * uSat;   // punchier than the neutral curve, like a TV grade
+  return pow(max(B * c, 0.0), vec3(2.2));
+}
+`;
 const LK_DEPTH = `
 uniform highp sampler2D tDepth; uniform vec2 uNF, uTan, uOff;
 float linZ(float d) { return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
@@ -79,15 +88,7 @@ void main() { o = vec4(g(vec2(0)) * 0.25 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g
 void main() { vec3 c = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(tA, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(texture(tB, vUv).rgb + c / 16.0, 1.0); }`,
   // motion blur, glow, tone curve, grade
   fin: LK_DEPTH + `uniform sampler2D tA, tBloom; uniform vec2 uRes; uniform mat4 uCamW, uPrevVP; uniform mat4 uCarI[${LOOK_CARS}], uCarP[${LOOK_CARS}]; uniform int uCars; uniform float uShut, uTime, uDrops, uExp, uSat, uCon, uVig, uGrain, uBloom, uWarm;
-vec3 agx(vec3 c) {                                 // AgX display transform (Troy Sobotka), fitted curve by Benjamin Wrensch
-  const mat3 A = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
-  const mat3 B = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
-  c = clamp((log2(max(A * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
-  vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = l + (pow(max(c, 0.0), vec3(uCon)) - l) * uSat;   // punchier than the neutral curve, like a TV grade
-  return pow(max(B * c, 0.0), vec3(2.2));
-}
-vec3 lens(vec2 uv) {                             // drops on the lens: xy = how far they bend the picture, z = cover
+${AGX_GLSL}vec3 lens(vec2 uv) {                             // drops on the lens: xy = how far they bend the picture, z = cover
   vec3 r = vec3(0.0); float asp = uRes.x / uRes.y;
   for (int L = 0; L < 3; L++) {
     vec2 g = uv * vec2(asp, 1.0) * (L == 0 ? 5.0 : L == 1 ? 11.0 : 21.0); g.y += L == 0 ? uTime * 0.05 : 0.0; vec2 id = floor(g); vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9))) + float(L) * 17.0) * 43758.5453);
