@@ -9,7 +9,7 @@ const QUALITY = {
   high:   { pr: 1.25, shadows: 2048, post: true,  msaa: 4, trees: 1.0,  fog: [550, 4200], fence: true,  crowd: 1.0 },
   ultra:  { pr: 2.0, shadows: 4096, post: true,  msaa: 4, trees: 1.4,  fog: [650, 5200], fence: true,  crowd: 1.0 },
 };
-const R3 = { renderer: null, scene: null, world: null, cars: [], line: null, lights: [], tvCams: [], views: [], shake: 0, composer: null, fx: null, mode: 'race' };
+const R3 = { renderer: null, scene: null, world: null, cars: [], line: null, lights: [], tvCams: [], views: [], shake: 0, fx: null, mode: 'race' };
 
 function initRenderer(quality) {
   const q = QUALITY[quality] || QUALITY.high;
@@ -33,7 +33,7 @@ function initRenderer(quality) {
   R3.scene.add(R3.hemi, R3.sun, R3.sun.target);
   R3.pmrem = new THREE.PMREMGenerator(r);
   R3.views = [makeView()];
-  if (q.post) setupComposer();
+  if (q.post) initLook();
   window.addEventListener('resize', onResize);
   initShowroom();
 }
@@ -41,24 +41,9 @@ function makeView() { return { cam: new THREE.PerspectiveCamera(60, 1, 0.05, 120
 function onResize() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
   r.setSize(w, h, false);
-  if (R3.composer) R3.composer.setPixelRatio(r.getPixelRatio());
   for (const v of R3.views) { v.cam.aspect = (w * v.rect[2]) / (h * v.rect[3]); v.cam.updateProjectionMatrix(); }
-  if (R3.composer) { R3.composer.setSize(w, h); }
+  lookResize();
   if (R3.show) { R3.show.cam.aspect = w / h; R3.show.cam.updateProjectionMatrix(); }
-}
-function setupComposer() {
-  const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
-  const rt = new THREE.WebGLRenderTarget(w * r.getPixelRatio(), h * r.getPixelRatio(), { type: THREE.HalfFloatType, samples: R3.q.msaa });
-  const comp = new EffectComposer(r, rt);
-  R3.renderPass = new RenderPass(R3.scene, R3.views[0].cam);
-  comp.addPass(R3.renderPass);
-  R3.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.28, 0.55, 0.9);
-  { const ss = R3.bloom.setSize.bind(R3.bloom); R3.bloom.setSize = (bw, bh) => ss(Math.max(1, Math.round(bw / 2)), Math.max(1, Math.round(bh / 2))); }   // glow at half resolution: a quarter of the cost
-  comp.addPass(R3.bloom);
-  R3.mblur = new ShaderPass(MBLUR_SHADER); R3.mblur.enabled = false; comp.addPass(R3.mblur);
-  comp.addPass(new OutputPass());
-  R3.composer = comp;
-  comp.setPixelRatio(r.getPixelRatio()); comp.setSize(w, h);     // the passed target was pre-multiplied: re-size once so bloom isn't rendered at pr² resolution
 }
 // Dynamic resolution: keeps the frame rate up on integrated GPUs by trading pixel density (never above the preset).
 function adaptResolution(dt) {
@@ -223,6 +208,7 @@ function photoWait(kind, timeout) {
 }
 async function precompileScene() {
   const r = R3.renderer; if (!r || !r.compileAsync) return;
+  R3.scene.fog = lookOn() ? null : R3.fog;
   try { await r.compileAsync(R3.scene, R3.views[0].cam); } catch (e) {}
   renderViews();                                                  // first frame: post-processing passes compile here
 }
@@ -736,9 +722,8 @@ function buildEnvironment(env) {
   }
   R3.sunDir = sunDir;
   R3.hemi.groundColor.set(th.hemiG);
-  const q = R3.q; sc.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1));
+  const q = R3.q; R3.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1)); lookWeather(night, grey, wet);
   R3.renderer.setClearColor(horizon);
-  if (R3.bloom) { R3.bloom.strength = night ? 0.85 : 0.22; R3.bloom.threshold = night ? 0.55 : 0.92; R3.bloom.enabled = R3.quality === 'ultra'; }   // glow only on Ultra: it costs ~30% of the frame on integrated GPUs   // bloom is ~half the GPU frame on integrated graphics; daylight barely shows it
   // photographic sky (HDRI): replaces the analytic sky once downloaded
   const token = R3.envToken = (R3.envToken || 0) + 1;
   loadSky(night ? 'night' : grey ? 'overcast' : 'clear', S => {
@@ -753,7 +738,7 @@ function buildEnvironment(env) {
       R3.renderer.toneMappingExposure = grey ? (wet ? 0.95 : 1.05) : 0.85;
       if (!grey && S.sunDir.y > 0.2) R3.sunDir.copy(S.sunDir);
       const hc = S.horizon.clone().multiplyScalar(grey ? 1 : 0.9); hc.r = Math.min(hc.r, 1.2); hc.g = Math.min(hc.g, 1.2); hc.b = Math.min(hc.b, 1.2);
-      sc.fog.color.copy(wet ? hc.multiplyScalar(0.85) : hc);
+      R3.fog.color.copy(wet ? hc.multiplyScalar(0.85) : hc); LOOK.haze.col.copy(R3.fog.color);
     }
   });
 }
@@ -1620,13 +1605,6 @@ function sunFlare(night) {
   }
   R3.flare.visible = !night && SETTINGS.glare !== false && R3.quality !== 'low';
 }
-// motion blur (optional): a light radial blur that grows with speed, as on a broadcast onboard camera
-const MBLUR_SHADER = {
-  uniforms: { tDiffuse: { value: null }, strength: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.55) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; uniform float strength; uniform vec2 center; varying vec2 vUv; void main(){ vec2 dir = vUv - center; float m = smoothstep(0.12, 0.65, length(dir)); vec4 acc = vec4(0.0); float w = 0.0; for (int i = 0; i < 8; i++) { float t = float(i) / 7.0, k = 1.0 - t * 0.55; acc += texture2D(tDiffuse, vUv - dir * strength * m * t) * k; w += k; } gl_FragColor = acc / w; }',
-};
-
 function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   const N = T.N, q = R3.q;
   const at = (s, d, up) => { const i = trackIdx(T, s); return { x: T.x[i] + T.nx[i] * d, y: T.y[i] + T.ny[i] * d, h: T.h[i] + (up || 0), yaw: Math.atan2(T.ty[i], T.tx[i]), i }; };
@@ -1929,7 +1907,7 @@ function updateParticles(W, dt, focus) {
 const CAM_NAMES = ['CHASE', 'FAR CHASE', 'T-CAM', 'COCKPIT', 'NOSE', 'TV', 'ORBIT', 'FRONT WING', 'REAR VIEW', 'HELICAM'];
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX');
 function updateView(view, dt, T, alpha, session) {
-  const car = view.car; if (!car) return;
+  R3.fdt = dt; const car = view.car; if (!car) return;
   const cam = view.cam, a = car.prev, b = car.pose;
   const x = lerp(a.x, b.x, alpha), y = lerp(a.y, b.y, alpha), h = lerp(a.h, b.h, alpha), yaw = _lerpA(a.yaw, b.yaw, alpha);
   const pitch = lerp(a.pitch, b.pitch, alpha), roll = lerp(a.roll, b.roll, alpha), spd = car.v;
@@ -2024,11 +2002,8 @@ function updateSunShadow(focusCar) {
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
-  if (R3.mblur) {                                                 // optional speed blur on the driver's cameras
-    const v0 = R3.views[0], car = v0 && v0.car, on = SETTINGS.mblur === true && R3.views.length === 1 && !!car && STATE.mode === 'session';
-    R3.mblur.enabled = on; if (on) R3.mblur.uniforms.strength.value = [0, 1, 2, 3, 4, 7, 9].includes(v0.mode) ? clamp((car.v * 3.6 - 120) / 220, 0, 1) * 0.055 : 0;
-  }
-  if (R3.views.length === 1 && R3.composer && ((R3.bloom && R3.bloom.enabled) || (R3.mblur && R3.mblur.enabled))) { R3.renderPass.camera = R3.views[0].cam; R3.composer.render(); renderMirror(R3.views[0]); return; }   // glow (night): post chain
+  R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
+  if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
   for (const v of R3.views) { const [x, y, vw, vh] = v.rect; r.setViewport(x * w, y * h, vw * w, vh * h); r.setScissor(x * w, y * h, vw * w, vh * h); r.render(R3.scene, v.cam); }
