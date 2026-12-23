@@ -1351,11 +1351,11 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 'pit': {                                              // broadcast-style camera on the pit box during the stop
-      const g = T.pit.sign, ca = Math.cos(pc.yaw), sa = Math.sin(pc.yaw), A = 5.4, Lr = -g * 3.4;
-      _v1.set(pc.cx + ca * A - sa * Lr, pc.h + 3.7, -(pc.cy + sa * A + ca * Lr));
+      const g = T.pit.sign, ca = Math.cos(pc.yaw), sa = Math.sin(pc.yaw), dr = Math.sin(performance.now() / 2600), A = 5.5 + dr * 0.35, Lr = -g * (2.7 - dr * 0.5);      // drifts a little, like a camera on a crane
+      _v1.set(pc.cx + ca * A - sa * Lr, pc.h + 2.9, -(pc.cy + sa * A + ca * Lr));
       if (!view.pitInit) { view.pos.copy(_v1); view.pitInit = true; } else view.pos.lerp(_v1, 1 - Math.exp(-dt * 4));
       cam.position.copy(view.pos); cam.up.set(0, 1, 0);
-      cam.lookAt((x + pc.cx - ca * 0.3) / 2, h + 0.1, -(y + pc.cy - sa * 0.3) / 2); fov = 56;
+      cam.lookAt((x + pc.cx - ca * 0.3) / 2, h + 0.35, -(y + pc.cy - sa * 0.3) / 2); fov = 54;
       break;
     }
     case 6: { view.orbit += dt * 0.3; cam.position.set(x + Math.cos(view.orbit) * 7, h + 1.5, -(y + Math.sin(view.orbit) * 7)); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.5, -y); fov = 42; lensD = 0.022; break; }
