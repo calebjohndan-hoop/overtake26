@@ -3502,7 +3502,7 @@ function lookRender(scene, cam, dt, show) {               // show: the garage an
   set(P.aob, { tA: T.ao.texture, uDir: [1 / T.ao.width, 0] }); lookDraw(P.aob, T.ao2); set(P.aob, { tA: T.ao2.texture, uDir: [0, 1 / T.ao.height] }); lookDraw(P.aob, T.ao);
   const H = LOOK.haze, G = show ? LK_SHOW : LOOK.grade;
   const wet = !show && SURFACE.wet.value > 0.03; if (wet) { set(P.ssr, { ...D, tScene: T.scene.texture }); P.ssr.uniforms.uCamW.value.copy(cam.matrixWorld); lookDraw(P.ssr, T.ssr); }
-  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, tR: T.ssr.texture, uWetR: wet ? 1 : 0, uHz: show ? LK_PLAIN : [H.den, H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
+  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, tR: T.ssr.texture, uWetR: wet ? 1 : 0, uHz: show ? LK_PLAIN : [H.den * Math.min(1, tanY / 0.5), H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
   let src = T.res; T.b.forEach((b, k) => { set(P.bd, { tA: src.texture, uPx: [1 / src.width, 1 / src.height], uFirst: k ? 0 : 1 }); lookDraw(P.bd, b); src = b; });
   for (let k = 4; k >= 0; k--) { set(P.bu, { tA: src.texture, tB: T.b[k].texture, uPx: [1 / src.width, 1 / src.height] }); lookDraw(P.bu, T.u[k]); src = T.u[k]; }
   const f = P.fin.uniforms, at = _lkV.setFromMatrixPosition(cam.matrixWorld), cut = !LOOK.pos || LOOK.pos.distanceTo(at) > 25,      // a camera cut: nothing to blur from
