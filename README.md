@@ -17,10 +17,10 @@
 <img src="docs/wet-night.jpg" width="100%" alt="A car on a wet street circuit at night, floodlights mirrored in the road and spray hanging in the air">
 
 <table><tr>
-<td><img src="docs/cockpit.jpg" alt="Cockpit camera in the rain with glowing brakes, drops on the lens and a live mirror"></td>
+<td><img src="docs/cockpit.jpg" alt="Cockpit camera: gloved hands on the steering wheel with its display, glowing brakes and cars in the mirrors"></td>
 <td><img src="docs/tv.jpg" alt="Television camera with a long lens at a street circuit"></td>
 </tr><tr>
-<td align="center"><sub>Cockpit camera · glowing brakes · live mirror</sub></td>
+<td align="center"><sub>Cockpit · working wheel display and mirrors</sub></td>
 <td align="center"><sub>TV camera · long-lens blur</sub></td>
 </tr><tr>
 <td><img src="docs/rain-tv.jpg" alt="Cars nose to tail on a wet track, seen by a television camera"></td>
