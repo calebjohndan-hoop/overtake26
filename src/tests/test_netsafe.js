@@ -1,9 +1,10 @@
 // Peer data is untrusted: names, codes and teams from the network must come out as plain text and a known team.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const dir = fs.existsSync(path.join(__dirname, 'p8_net.js')) ? __dirname : path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(dir, 'p8_net.js'), 'utf8').split('\n').filter(l => /^const netTxt|^function netMe/.test(l)).join('\n');
+const guard = 'const clamp = (v, a, b) => Math.min(b, Math.max(a, v));' + fs.readFileSync(path.join(dir, 'p1a_guard.js'), 'utf8');
+const src = guard + fs.readFileSync(path.join(dir, 'p8_net.js'), 'utf8').split('\n').filter(l => /^function netMe/.test(l)).join('\n');
 const TEAMS = [{ id: 'vireo' }, { id: 'kairos' }];
-const { netTxt, netMe } = new Function('TEAMS', src + '; return { netTxt, netMe };')(TEAMS);
+const { netTxt, netMe, safeDef, mergeSaved, boldOnly } = new Function('TEAMS', src + '; return { netTxt, netMe, safeDef, mergeSaved, boldOnly };')(TEAMS);
 const bad = netMe({ name: '<img src=x onerror=alert(1)>', code: '"><s', team: 'nope', id: 'host', ready: true });
 assert.deepStrictEqual(Object.keys(bad).sort(), ['code', 'name', 'team']);          // no id / ready / other fields get through
 assert(!/[<>"']/.test(bad.name + bad.code), bad);
@@ -15,4 +16,9 @@ const p5 = fs.readFileSync(path.join(dir, 'p5_session.js'), 'utf8'), dc = p5.sli
 const decodeCar = new Function(dc + '; return decodeCar;')();
 const evil = Array(31).fill('<img src=x onerror=alert(1)>'), d = decodeCar(evil);
 assert(!JSON.stringify(d).includes('<'), 'no text in a car state'); assert.strictEqual(d.meta.compound, 'M'); assert.strictEqual(decodeCar(null).x, 0);
+// shared circuits: plain text everywhere, sane sizes, broken ones refused
+const sq = [[0, 0], [800, 0], [800, 800], [0, 800]], ok = safeDef(JSON.parse('{"__proto__":{"x":1},"id":"a<b>","event":"<img onerror=1>","laps":1e9,"env":{"theme":"\\"><script>","trees":1e9},"centreline":' + JSON.stringify(sq) + '}'));
+assert(!/[<>]/.test(JSON.stringify(ok)) && ok.laps === 200 && ok.env.trees === 3000 && ok.x === undefined, ok);
+for (const c of [null, 'x', [[0, 0]], [[0, 0], [1, 'a'], [2, 2], [3, 3]], sq.map(p => p.map(v => v * 100)), { path: [['S', 1e9]] }]) assert.throws(() => safeDef({ id: 'a', centreline: c }));
+for (const t of JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf8'))) assert.deepStrictEqual(safeDef(t).centreline, t.centreline, t.id);      // every real circuit passes unchanged
 console.log('test_netsafe PASS');

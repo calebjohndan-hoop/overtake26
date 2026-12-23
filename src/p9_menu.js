@@ -597,12 +597,11 @@ function menuClick(e) {
     case 'export': { const blob = new Blob([JSON.stringify(def, null, 1)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = def.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); break; }
     case 'import': {
       const fi = $('fileIn'); fi.value = '';
-      fi.onchange = () => { const f = fi.files[0]; if (!f) return; f.text().then(txt => {
+      fi.onchange = () => { const f = fi.files[0]; if (!f) return; if (f.size > 5e6) return showError(new Error('This circuit file is larger than 5 MB')); f.text().then(txt => {
         try {
-          const dd = JSON.parse(txt), list = Array.isArray(dd) ? dd : [dd];
+          const dd = JSON.parse(txt), list = (Array.isArray(dd) ? dd : [dd]).slice(0, 40).map(safeDef);
           for (const tr of list) {
-            if (!tr.id || !tr.centreline) throw new Error('track needs "id" and "centreline"');
-            safeDef(tr); if (CALENDAR.some(c => c.id === tr.id && !c.custom)) tr.id += '-custom';   // an edited copy never replaces a championship circuit
+            if (CALENDAR.some(c => c.id === tr.id && !c.custom)) tr.id += '-custom';   // an edited copy never replaces a championship circuit
             tr.event = tr.event || tr.id; tr.venue = tr.venue || tr.id; tr.country = tr.country || ''; tr.layout = tr.layout || 'imported'; tr.laps = tr.laps || 50; tr.round = tr.round ?? 99; tr.custom = true;
             TRACK_CACHE.delete(tr.id); compileTrack(tr); const k = CALENDAR.findIndex(c => c.id === tr.id); if (k >= 0) CALENDAR[k] = tr; else CALENDAR.push(tr);
             if (!tr.lengthM) tr.lengthM = Math.round(getTrack(tr).L); SETTINGS.track = tr.id;
@@ -704,7 +703,7 @@ function boot() {
   try {
     TEAMS.push(...JSON.parse(document.getElementById('data-teams').textContent));
     CALENDAR.push(...JSON.parse(document.getElementById('data-calendar').textContent));
-    try { for (const t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) { safeDef(t); const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } } catch (e) {}
+    try { for (let t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) try { t = safeDef(t); const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } catch (e) {} } catch (e) {}
     CALENDAR.sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
     initRenderer(SETTINGS.quality); makeTextures(); showroomCars([]); STATE.view = 'menu'; renderMenu('home'); initTouch();
     setTimeout(() => { loadCarModels(); if (STATE.view === 'menu' && STATE.mode !== 'session') menuShowCar(); }, 50);      // the menu is up at once, the car follows when it is built
