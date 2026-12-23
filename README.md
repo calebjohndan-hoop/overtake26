@@ -90,6 +90,7 @@ flowchart LR
 | Module | Responsibility |
 |---|---|
 | `p1_core` | 2026 regulation constants, tyre compounds, weather, maths utilities |
+| `p1a_guard` | Checks everything from outside: other players, circuit files, saved data |
 | `p2_track` | Circuit compiler: arc-length resampling, curvature, elevation, kerbs, run-off, crossings, pit-lane geometry, neighbour-aware terrain, racing line |
 | `p3_physics` | Player vehicle dynamics, tyre model, traction control/ABS, AI-drive autopilot |
 | `p4_ai` | Opponent agents, overtaking and defending, collisions, damage, pit-lane state machine and strategy |
@@ -325,9 +326,17 @@ A second local player drives with the arrow keys or a second gamepad.
 - **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and ground. If the photos fail to load, the game falls back to its own textures.
 - **From source:** the game's code is in [`src/`](src/): the ten modules (`p0_style.html` to `p9_menu.js`), the team and circuit data and the build script. `python src/assemble2.py index.html` rebuilds the single-file game. The headless tests are in [`src/tests/`](src/tests/) and run with Node, for example `node src/tests/test_stewards.js`.
 
+## Security
+
+- **Only the game's own code runs.** A content security policy, written by the build with fingerprints of the game's two scripts, blocks any other script in the page.
+- **Libraries are checked.** Three.js and PeerJS must match a known fingerprint, or the browser refuses them.
+- **Nothing from outside is trusted.** Names, chat, race data, circuit files and saved settings are reduced to plain text and sane numbers before use (`node src/tests/test_netsafe.js`).
+- **Lobbies limit abuse.** Random room codes, at most 90 messages a second per guest, no connections beyond a full lobby.
+- **What stays visible:** online play connects players directly, so they can see each other's IP address.
+
 ## Drive it with your own code
 
-Set `window.ot26Driver` in the browser console (or a bookmarklet) to a function, and it drives player 1's car instead of the keyboard or pad, 120 times a second. It gets the car's state in track coordinates and returns the pedals and steering. The pause menu's driver aids still apply. Set it back to `null` to take over again. A driver that throws is switched off.
+Set `window.ot26Driver` in the browser console to a function, and it drives player 1's car instead of the keyboard or pad, 120 times a second. It gets the car's state in track coordinates and returns the pedals and steering. The pause menu's driver aids still apply. Set it back to `null` to take over again. A driver that throws is switched off.
 
 ```js
 window.ot26Driver = o => {   // o.s, o.d (m left of the centre line), o.v (m/s), o.heading (rad, + = left), o.lineD, o.ahead[k] = { dist, curvature, lineD } every 10 m
