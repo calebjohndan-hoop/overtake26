@@ -126,7 +126,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 - **Fixed-timestep, interpolated simulation.** The world advances in exact 1/120 s ticks and the player's car in 1/240 s sub-steps, whatever the display does. Rendering interpolates between the last two physics states, so the car handles the same at 30 FPS as at 144 FPS and never stutters on uneven frames.
 - **Cheap opponents, accurate player.** The 21 AI cars are point-mass agents that follow a racing-line speed profile, precomputed per circuit with a forward/backward grip-limited pass. Only the human-driven car pays for the full tyre model.
 - **Three-level car LOD.** Full model within 55 m; within 300 m, a low-poly body plus a merged wheel set (one draw call); beyond that, the body alone.
-- **Detailed car model, few draw calls.** The CC0 open-wheel model is meshopt/KTX2-compressed. At load it's merged into a handful of vertex-coloured meshes per team, with paint regions recoloured per livery.
+- **Detailed car model, few draw calls.** The car is built in code from cross-sections when the game starts, merged into a handful of meshes, and each team paints its own livery on it.
 - **Batching and instancing.**
   - Trackside meshes that share a material are merged into single draw calls at load.
   - Crowds, trees and every pit crew are instanced, so all crews on screen cost one draw call per pose.
@@ -322,7 +322,7 @@ A second local player drives with the arrow keys or a second gamepad.
 ## Run it
 
 - **Online:** open <https://calebjohndan-hoop.github.io/overtake26/>. Chrome or Edge is recommended, and a gamepad or wheel is optional.
-- **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and car model. If those downloads fail, the game falls back to procedural textures and its built-in car.
+- **Locally:** download `index.html` and open it. You need an internet connection the first time, for Three.js and the optional photo skies and ground. If the photos fail to load, the game falls back to its own textures.
 - **From source:** the game's code is in [`src/`](src/): the ten modules (`p0_style.html` to `p9_menu.js`), the team and circuit data and the build script. `python src/assemble2.py index.html` rebuilds the single-file game. The headless tests are in [`src/tests/`](src/tests/) and run with Node, for example `node src/tests/test_stewards.js`.
 
 ## Drive it with your own code
@@ -343,13 +343,12 @@ This one laps Monza in about 90 s. With the Telemetry CSV it is a test bench for
 
 ## Built with
 
-Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, InstancedMesh, GLTF + meshopt + KTX2) · Web Audio API (AudioWorklet) · Gamepad API (with rumble) · WebRTC data channels via PeerJS · BroadcastChannel · Node.js test harness · Python build script.
+Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, InstancedMesh) · Web Audio API (AudioWorklet) · Gamepad API (with rumble) · WebRTC data channels via PeerJS · BroadcastChannel · Node.js test harness · Python build script.
 
 ## Credits & data
 
 - **Circuit centre-lines:** [OpenF1](https://openf1.org) lap telemetry and the [TUMFTM racetrack database](https://github.com/TUMFTM/racetrack-database).
 - **HDRI skies and ground textures:** [Poly Haven](https://polyhaven.com) (CC0).
-- **Car model:** "Open-Wheel Formula Car" by [tevy](https://tevy.dev) (CC0).
 - **Libraries:** [Three.js](https://threejs.org) (MIT) and [PeerJS](https://peerjs.com) (MIT).
 
 <div align="center"><sub>An engineering portfolio project — real-time simulation, rendering and networking under real hardware limits.</sub></div>
