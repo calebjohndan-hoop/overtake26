@@ -3338,7 +3338,7 @@ function stepRedFlag(W, h) {
 // =====================================================================================
 //  7b. LOOK — the camera image. The scene is drawn in HDR and then finished the way a broadcast picture is:
 //      contact shading (ambient occlusion), wet-road reflections, distance haze, glow, motion blur, film tone curve.
-//      Split screen and the Low / Medium presets draw straight to the screen instead (see lookOn).
+//      Split screen gets the tone curve only (see lookSplit); the Low / Medium presets draw straight to the screen.
 // =====================================================================================
 const LOOK = { on: false, rt: null, p: {}, last: new THREE.Matrix4(), pos: null, t: 0,
   haze: { col: new THREE.Color(0xbfd0e0), sun: new THREE.Color(0xffe2b0), den: 0.00022, height: 180, sky: 0.5 },
@@ -3456,15 +3456,16 @@ function lookCars(cam, u) {
   for (const { v, d } of L) { if (d > 150 * 150 || !v.lookPrev) continue; u.uCarI.value[n].copy(v.root.matrixWorld).invert(); u.uCarP.value[n].copy(v.lookPrev); n++; }
   u.uCars.value = n; for (const v of R3.cars) (v.lookPrev || (v.lookPrev = new THREE.Matrix4())).copy(v.root.matrixWorld);
 }
-function lookRender(scene, cam, dt) {
+const LK_PLAIN = [0, 200, 0, 0], LK_SHOW = { exposure: 1.15, sat: 1.12, contrast: 1.14, vignette: 0.3, grain: 0.01, bloom: 0.07, warm: 0 };
+function lookRender(scene, cam, dt, show) {               // show: the garage and podium scene, without weather
   const r = R3.renderer, T = LOOK.rt, P = LOOK.p, set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; if (u.value && u.value.set && Array.isArray(o[k])) u.value.set(...o[k]); else u.value = o[k]; } };
   r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
   r.setRenderTarget(T.scene); r.render(scene, cam);
   const pe = cam.projectionMatrix.elements, tanY = 1 / pe[5], D = { tDepth: T.scene.depthTexture, uNF: [cam.near, cam.far], uTan: [1 / pe[0], tanY], uOff: [pe[8], pe[9]] }, au = r.autoClear; r.autoClear = false;
   set(P.ao, { ...D, uRes: [T.ao.width, T.ao.height], uProj: T.ao.height / (2 * tanY) }); lookDraw(P.ao, T.ao);
   set(P.aob, { tA: T.ao.texture, uDir: [1 / T.ao.width, 0] }); lookDraw(P.aob, T.ao2); set(P.aob, { tA: T.ao2.texture, uDir: [0, 1 / T.ao.height] }); lookDraw(P.aob, T.ao);
-  const H = LOOK.haze, G = LOOK.grade;
-  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, uHz: [H.den, H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
+  const H = LOOK.haze, G = show ? LK_SHOW : LOOK.grade;
+  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, uHz: show ? LK_PLAIN : [H.den, H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
   let src = T.res; T.b.forEach((b, k) => { set(P.bd, { tA: src.texture, uPx: [1 / src.width, 1 / src.height], uFirst: k ? 0 : 1 }); lookDraw(P.bd, b); src = b; });
   for (let k = 4; k >= 0; k--) { set(P.bu, { tA: src.texture, tB: T.b[k].texture, uPx: [1 / src.width, 1 / src.height] }); lookDraw(P.bu, T.u[k]); src = T.u[k]; }
   const f = P.fin.uniforms, at = _lkV.setFromMatrixPosition(cam.matrixWorld), cut = !LOOK.pos || LOOK.pos.distanceTo(at) > 25,      // a camera cut: nothing to blur from
@@ -3474,6 +3475,14 @@ function lookRender(scene, cam, dt) {
   lookDraw(P.fin, null); r.autoClear = au;
   _lkM.copy(cam.matrixWorld).invert(); LOOK.last.multiplyMatrices(cam.projectionMatrix, _lkM);
   (LOOK.pos || (LOOK.pos = new THREE.Vector3())).setFromMatrixPosition(cam.matrixWorld);
+}
+// two players: both views in the HDR buffer, then the tone curve once over the whole screen
+function lookSplit(scene, views) {
+  const r = R3.renderer, T = LOOK.rt, t = T.scene, G = LOOK.grade, f = LOOK.p.fin, au = r.autoClear; t.scissorTest = true;
+  for (const v of views) { const [x, y, w, h] = v.rect; t.viewport.set(x * T.w, y * T.h, w * T.w, h * T.h); t.scissor.copy(t.viewport); r.setRenderTarget(t); r.render(scene, v.cam); }
+  t.scissorTest = false; t.viewport.set(0, 0, T.w, T.h); t.scissor.copy(t.viewport); r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  const set = { tA: t.texture, tDepth: t.depthTexture, tBloom: null, uShut: 0, uTime: 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: 0, uGrain: 0, uBloom: 0, uWarm: G.warm }; for (const k in set) f.uniforms[k].value = set[k];
+  f.uniforms.uRes.value.set(T.w, T.h); r.autoClear = false; lookDraw(f, null); r.autoClear = au; LOOK.pos = null;
 }
 // haze and grade for the time of day and the weather
 function lookWeather(night, grey, wet) {
