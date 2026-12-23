@@ -5090,7 +5090,7 @@ class Particles {
 }
 function initParticles() {
   if (R3.fx) for (const s of Object.values(R3.fx)) R3.scene.remove(s.pts);
-  R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xc4c8cc, 0.7, false, 1.9, 1.1, -0.6, 0.55, 4), dust: new Particles(500, 0xb09a78, 0.9, false, 1.7, 1.6, -0.2, 0.6, 4) };
+  R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(900, 0xd9dcdf, 0.62, false, 1.7, 1.5, -0.5, 0.5, 5), dust: new Particles(500, 0xb09a78, 0.9, false, 1.7, 1.6, -0.2, 0.6, 4) };
   if (R3.wetness > 0 || R3.dynWx) R3.fx.spray = new Particles(2400, 0xdfe4ea, 1.6, false, 1.9, 1.5, -0.25, 0.42 * Math.min(1, R3.wetness * 1.4), 3.4);
   for (const s of Object.values(R3.fx)) { s.floor = -1e9; R3.scene.add(s.pts); }
   initTyreMarks();
@@ -5137,6 +5137,7 @@ function updateParticles(W, dt, focus) {
     const yaw = P.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), v = c.v;
     const wpt = (lx, lz) => [P.x + cy * lx + sy * lz, P.y + sy * lx - cy * lz];       // car-local (x fwd, z right) -> world 2D
     // a car with a mechanical failure trails smoke from the engine cover as it coasts to a stop
+    const tyreSmoke = (a, b) => { const [x, y] = wpt(a, b + (Math.random() - 0.5) * 0.3); R3.fx.smoke.emit(x, P.h + 0.12 + Math.random() * 0.25, -y, cy * v * 0.35 + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.1, -sy * v * 0.35 + (Math.random() - 0.5) * 2.4); };      // drawn along by the car, then left hanging
     if (c.failing && Math.random() < 0.85) for (let k = 0; k < 2; k++) { const [x, y] = wpt(-1.6 - Math.random() * 0.6, (Math.random() - 0.5) * 0.5); R3.fx.smoke.emit(x, P.h + 0.9 + Math.random() * 0.3, -y, -cy * v * 0.3 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 1.2, sy * v * 0.3 + (Math.random() - 0.5) * 1.2); }
     if (c.flat && v > 6) for (let w = 0; w < 4; w++) if (c.flat[w] && Math.random() < 0.55) {          // rim on the asphalt
       const [x, y] = wpt(w < 2 ? REGS.wheelbase * 0.55 : -REGS.wheelbase * 0.45, w % 2 ? 0.79 : -0.79);
@@ -5158,12 +5159,12 @@ function updateParticles(W, dt, focus) {
       const n = Math.min(3, Math.floor((v - 8) / 38 * Math.min(1, R3.wetness * 1.5) * (c === focus ? 0.35 : 1) + Math.random()));   // own car: light spray so the chase view stays clear
       for (let k = 0; k < n; k++) { const [x, y] = wpt(-REGS.wheelbase * 0.5 - 0.5, (Math.random() - 0.5) * 1.7); R3.fx.spray.emit(x, P.h + 0.35 + Math.random() * 0.4, -y, cy * v * 0.42 + (Math.random() - 0.5) * 3, 1.2 + v * 0.03 + Math.random() * 1.6, -sy * v * 0.42 + (Math.random() - 0.5) * 3); }
     }
-    if (c.lockup > 0 && Math.random() < 0.7) { const [x, y] = wpt(REGS.wheelbase * 0.55, Math.random() < 0.5 ? 0.79 : -0.79); R3.fx.smoke.emit(x, P.h + 0.25, -y, (Math.random() - 0.5) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2); }
+    if (c.lockup > 0 && R3.wetness < 0.3) for (let k = 0; k < 3; k++) tyreSmoke(1.6 - Math.random() * v * dt, k % 2 ? 0.79 : -0.79);
     if (!c.ctl) { for (let w = 0; w < 2; w++) { const [x, y] = wpt(REGS.wheelbase * 0.55, w ? 0.79 : -0.79); tyreMark(c, w, x, y, P.h, c.lockup > 0 ? 0.9 : 0); } continue; }
     for (let w = 0; w < 4; w++) {
       const lx = w < 2 ? REGS.wheelbase * 0.55 : -REGS.wheelbase * 0.45, lz = w % 2 ? 0.79 : -0.79, [x, y] = wpt(lx, lz);
       tyreMark(c, w, x, y, P.h, v > 3 && c.surf[w] !== SURF.GRAVEL && c.surf[w] !== SURF.GRASS ? clamp((c.sl[w] - 1.15) * 2.2, 0, 1) : 0);
-      if (c.sl[w] > 1.35 && v > 3 && Math.random() < 0.6) R3.fx.smoke.emit(x, P.h + 0.25, -y, (Math.random() - 0.5) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2);
+      if (c.sl[w] > 1.35 && v > 3 && R3.wetness < 0.3) for (let k = 0; k < 2; k++) tyreSmoke((w < 2 ? 1.6 : -1.8) - Math.random() * v * dt, w % 2 ? 0.79 : -0.79);
       if ((c.surf[w] === SURF.GRAVEL || c.surf[w] === SURF.GRASS) && v > 8 && Math.random() < 0.7) R3.fx.dust.emit(x, P.h + 0.2, -y, -cy * v * 0.2 + (Math.random() - 0.5) * 3, 1 + Math.random() * 1.5, sy * v * 0.2 + (Math.random() - 0.5) * 3);
     }
   }
