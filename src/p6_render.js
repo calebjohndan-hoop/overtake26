@@ -450,20 +450,17 @@ function updateFlagPanels(W, now) {
   const on = now % 600 < 300, hex = F.s.map(s => on && flagPanelHex(W, s) || 0x101317), key = hex.join(); if (key === F.last) return;
   F.last = key; hex.forEach((h, k) => F.m.setColorAt(k, _fpc.setHex(h))); F.m.instanceColor.needsUpdate = true;
 }
-// Safety Car: dark car with a yellow light bar
 function updateSafetyCar(W, now) {
   const C = W.sc, show = C && C.state !== 'gone';
   if (!show) { if (R3.scVis) R3.scVis.root.visible = false; return; }
   if (!R3.scVis) {
-    const team = Object.assign({}, TEAMS[0], { id: 'safetycar', name: 'SAFETY CAR', short: 'SAFETY CAR', c1: '#1b1d22', c2: '#ffd21f', c3: '#ffffff', pattern: 'sweep', finish: 'gloss' });
-    const m = createCarModel(team, null, 'M');
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 1.2), new THREE.MeshBasicMaterial({ color: 0xffa000, toneMapped: false })); bar.position.set(-0.2, 1.02, 0); m.root.add(bar); m.bar = bar;
+    const m = safetyCarModel();
     R3.scene.add(m.root); R3.scVis = m;
   }
   const T = W.T, g = R3.scVis; sampleTrack(T, C.s, _scs);
   g.root.visible = true; g.root.position.set(_scs.x + _scs.nx * (C.d || 0), _scs.h, -(_scs.y + _scs.ny * (C.d || 0)));
   g.root.rotation.set(0, Math.atan2(_scs.ty, _scs.tx), Math.atan(_scs.slope || 0));
-  if (!STATE.paused) g.wheels.forEach((w, i) => { w.rotation[g.glb ? 'x' : 'z'] += (i % 2 ? -1 : 1) * (C.v || 0) / 0.36 / 60; });
+  if (!STATE.paused) g.wheels.forEach((w, i) => { w.rotation.z -= (i % 2 ? -1 : 1) * (C.v || 0) / GT_R / 60; });
   g.bar.material.color.setHex((now % 500) < 250 ? 0xffa000 : 0x442200);
 }
 const _scs = {};
@@ -635,6 +632,7 @@ function disposeTree(root, keepGeo) {
 }
 // a car's own small parts (brake light, ground shadow); its body, wings and wheels are cached per team and reused
 function disposeCarVisual(v) {
+  if (v.gt) { v.tex.dispose(); return disposeTree(v.root); }
   if (v.glb) disposeGlbCar(v);
   const drop = o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } };
   for (const o of [v.light, v.shadow, v.bar]) if (o) drop(o);
