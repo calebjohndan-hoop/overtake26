@@ -24,4 +24,7 @@ for (const t of JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf
 // saved settings: damaged values fall back, text stays plain
 const st = mergeSaved({ name: 'Player', cam: 0, p2: { name: 'P2' } }, { name: 5, cam: { a: 1 }, p2: 'x', extra: '<b>' });
 assert.deepStrictEqual(st, { name: '5', cam: 0, p2: { name: 'P2' }, extra: 'b' }); assert.deepStrictEqual(mergeSaved({ a: 1 }, null), { a: 1 });
+assert.strictEqual(boldOnly('<b>BOX</b> <<b>img src=x onerror=alert(1)>'), '<b>BOX</b> img src=x onerror=alert(1)>'); assert.strictEqual(boldOnly('<img src=x onerror=alert(1) '), '&lt;img src=x onerror=alert(1) ');
+const fl = fs.readFileSync(path.join(dir, 'p8_net.js'), 'utf8'), flood = new Function(fl.slice(fl.indexOf('function netFlood'), fl.indexOf('function hostMsg')) + '; return netFlood;')(), Lb = {};
+assert.strictEqual(Array.from({ length: 200 }, () => flood(Lb, 'a', 'st')).filter(x => !x).length, 90); assert.strictEqual(Array.from({ length: 20 }, () => flood(Lb, 'b', 'chat')).filter(x => !x).length, 6);
 console.log('test_netsafe PASS');
