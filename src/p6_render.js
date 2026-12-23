@@ -1771,10 +1771,12 @@ function updateSunShadow(focusCar) {
   R3.sun.position.copy(c).addScaledVector(R3.sunDir, 400); R3.sun.target.position.copy(c);
 }
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
+const LENS_WET = [0.32, 0.32, 1, 0.8, 1, 0.55, 0.3, 1, 1, 0.5];     // how much rain reaches the lens, per camera (on the car: most)
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
   SURFACE.time.value = performance.now() / 1000 % 500; sideVisible(R3.views);
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
+  LOOK.drops = R3.rain && R3.rain.visible ? Math.min(1, R3.rainNow * 1.6) * (LENS_WET[R3.views[0].mode] ?? 0.5) : 0;
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
   if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }

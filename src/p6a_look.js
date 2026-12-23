@@ -78,7 +78,7 @@ void main() { o = vec4(g(vec2(0)) * 0.25 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g
   bu: `uniform sampler2D tA, tB; uniform vec2 uPx;
 void main() { vec3 c = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(tA, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(texture(tB, vUv).rgb + c / 16.0, 1.0); }`,
   // motion blur, glow, tone curve, grade
-  fin: LK_DEPTH + `uniform sampler2D tA, tBloom; uniform vec2 uRes; uniform mat4 uCamW, uPrevVP; uniform mat4 uCarI[${LOOK_CARS}], uCarP[${LOOK_CARS}]; uniform int uCars; uniform float uShut, uTime, uExp, uSat, uCon, uVig, uGrain, uBloom, uWarm;
+  fin: LK_DEPTH + `uniform sampler2D tA, tBloom; uniform vec2 uRes; uniform mat4 uCamW, uPrevVP; uniform mat4 uCarI[${LOOK_CARS}], uCarP[${LOOK_CARS}]; uniform int uCars; uniform float uShut, uTime, uDrops, uExp, uSat, uCon, uVig, uGrain, uBloom, uWarm;
 vec3 agx(vec3 c) {                                 // AgX display transform (Troy Sobotka), fitted curve by Benjamin Wrensch
   const mat3 A = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
   const mat3 B = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
@@ -86,6 +86,15 @@ vec3 agx(vec3 c) {                                 // AgX display transform (Tro
   vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = l + (pow(max(c, 0.0), vec3(uCon)) - l) * uSat;   // punchier than the neutral curve, like a TV grade
   return pow(max(B * c, 0.0), vec3(2.2));
+}
+vec3 lens(vec2 uv) {                             // drops on the lens: xy = how far they bend the picture, z = cover
+  vec3 r = vec3(0.0); float asp = uRes.x / uRes.y;
+  for (int L = 0; L < 3; L++) {
+    vec2 g = uv * vec2(asp, 1.0) * (L == 0 ? 5.0 : L == 1 ? 11.0 : 21.0); g.y += L == 0 ? uTime * 0.05 : 0.0; vec2 id = floor(g); vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9))) + float(L) * 17.0) * 43758.5453);
+    float life = fract(uTime * (0.06 + 0.09 * h.z) + h.x * 7.0); if (h.y > 0.42 * uDrops) continue; vec2 p = fract(g) - 0.5 - (h.xz - 0.5) * 0.5; p.x *= 1.0 + 0.3 * h.z; float rad = (0.07 + 0.13 * h.z) * smoothstep(0.0, 0.03, life) * (1.0 - 0.6 * life), m = smoothstep(rad, rad * 0.75, length(p));
+    r.xy += p / max(rad, 1e-3) * m; r.z = max(r.z, m);
+  }
+  return r;
 }
 void main() {
   float d0 = textureLod(tDepth, vUv, 0.0).r, z0 = linZ(d0); vec3 c = texture(tA, vUv).rgb; vec2 px = 1.0 / uRes, vel = vec2(0.0);
@@ -98,6 +107,7 @@ void main() {
     if (vl > 1.0) { px = vec2(0.0); }
   }
   if (px.x > 0.0) { vec3 n = texture(tA, vUv + vec2(px.x, 0)).rgb + texture(tA, vUv - vec2(px.x, 0)).rgb + texture(tA, vUv + vec2(0, px.y)).rgb + texture(tA, vUv - vec2(0, px.y)).rgb; c = max(c + clamp(c - n * 0.25, -0.12 * c, 0.12 * c), 0.0); }   // light sharpening, limited so edges never ring
+  if (uDrops > 0.0) { vec3 q = lens(vUv); if (q.z > 0.0) c = mix(c, texture(tA, clamp(vUv - q.xy * 0.045, 0.001, 0.999)).rgb * (0.92 + 0.3 * q.y), q.z * 0.9); }
   c += texture(tBloom, vUv).rgb * uBloom;
   vec2 v = vUv - 0.5; c *= 1.0 - uVig * smoothstep(0.12, 0.62, dot(v, v) * 1.6);
   c = agx(c * uExp * (1.0 + uWarm * vec3(0.05, 0.0, -0.06)));
@@ -118,7 +128,7 @@ function initLook() {
   lookPass('ssr', { ...D(), tScene: v(null), uCamW: v(new THREE.Matrix4()) });
   lookPass('bd', { tA: v(null), uPx: V2(), uFirst: v(0) }); lookPass('bu', { tA: v(null), tB: v(null), uPx: V2() });
   const mats = () => v(Array.from({ length: LOOK_CARS }, () => new THREE.Matrix4()));
-  lookPass('fin', { ...D(), tA: v(null), tBloom: v(null), uRes: V2(), uCamW: v(new THREE.Matrix4()), uPrevVP: v(new THREE.Matrix4()), uCarI: mats(), uCarP: mats(), uCars: v(0), uShut: v(0), uTime: v(0), uExp: v(1), uSat: v(1), uCon: v(1), uVig: v(0), uGrain: v(0), uBloom: v(0), uWarm: v(0) });
+  lookPass('fin', { ...D(), tA: v(null), tBloom: v(null), uRes: V2(), uCamW: v(new THREE.Matrix4()), uPrevVP: v(new THREE.Matrix4()), uCarI: mats(), uCarP: mats(), uCars: v(0), uShut: v(0), uTime: v(0), uDrops: v(0), uExp: v(1), uSat: v(1), uCon: v(1), uVig: v(0), uGrain: v(0), uBloom: v(0), uWarm: v(0) });
   LOOK.on = true; lookResize();
 }
 function lookResize() {
@@ -155,7 +165,7 @@ function lookRender(scene, cam, dt, show) {               // show: the garage an
   const f = P.fin.uniforms, at = _lkV.setFromMatrixPosition(cam.matrixWorld), cut = !LOOK.pos || LOOK.pos.distanceTo(at) > 25,      // a camera cut: nothing to blur from
     blur = SETTINGS.mblur !== false && !cut && dt > 0 && dt < 0.1; LOOK.t += dt || 0;
   lookCars(cam, f); f.uCamW.value.copy(cam.matrixWorld); f.uPrevVP.value.copy(LOOK.last);
-  set(P.fin, { ...D, tA: T.res.texture, tBloom: src.texture, uRes: [T.w, T.h], uShut: blur ? 0.45 / 60 / dt : 0, uTime: LOOK.t % 97, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: G.vignette, uGrain: G.grain, uBloom: G.bloom, uWarm: G.warm });
+  set(P.fin, { ...D, tA: T.res.texture, tBloom: src.texture, uRes: [T.w, T.h], uShut: blur ? 0.45 / 60 / dt : 0, uTime: LOOK.t % 97, uDrops: show ? 0 : LOOK.drops || 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: G.vignette, uGrain: G.grain, uBloom: G.bloom, uWarm: G.warm });
   lookDraw(P.fin, null); r.autoClear = au;
   _lkM.copy(cam.matrixWorld).invert(); LOOK.last.multiplyMatrices(cam.projectionMatrix, _lkM);
   (LOOK.pos || (LOOK.pos = new THREE.Vector3())).setFromMatrixPosition(cam.matrixWorld);
@@ -165,7 +175,7 @@ function lookSplit(scene, views) {
   const r = R3.renderer, T = LOOK.rt, t = T.scene, G = LOOK.grade, f = LOOK.p.fin, au = r.autoClear; t.scissorTest = true;
   for (const v of views) { const [x, y, w, h] = v.rect; t.viewport.set(x * T.w, y * T.h, w * T.w, h * T.h); t.scissor.copy(t.viewport); r.setRenderTarget(t); r.render(scene, v.cam); }
   t.scissorTest = false; t.viewport.set(0, 0, T.w, T.h); t.scissor.copy(t.viewport); r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  const set = { tA: t.texture, tDepth: t.depthTexture, tBloom: null, uShut: 0, uTime: 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: 0, uGrain: 0, uBloom: 0, uWarm: G.warm }; for (const k in set) f.uniforms[k].value = set[k];
+  const set = { tA: t.texture, tDepth: t.depthTexture, tBloom: null, uShut: 0, uTime: 0, uDrops: 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: 0, uGrain: 0, uBloom: 0, uWarm: G.warm }; for (const k in set) f.uniforms[k].value = set[k];
   f.uniforms.uRes.value.set(T.w, T.h); r.autoClear = false; lookDraw(f, null); r.autoClear = au; LOOK.pos = null;
 }
 // haze and grade for the time of day and the weather
