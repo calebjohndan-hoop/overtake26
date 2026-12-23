@@ -709,6 +709,7 @@ function buildWorld(T, profileV) {
   const okL = i => Math.abs(T.barL[i] - T.barL[(i + N - 1) % N]) < 1.2 && !(T.foldL && T.foldL[i]) && barClearL[i], okR = i => Math.abs(T.barR[i] - T.barR[(i + N - 1) % N]) < 1.2 && !(T.foldR && T.foldR[i]) && barClearR[i];
   const bL = i => Math.min(T.barL[i], inL[i]), bR = i => -Math.min(T.barR[i], inR[i]);
   buildBarriers(T, G, q, add, std, okL, okR, bL, bR, env.theme === 'street');
+  buildGrassEdge(T, G, okL, okR, bL, bR);
   // bridges
   if (T.bridge.some(v => v)) {
     add(strip(T, { mask: i => T.bridge[i], a: i => T.wl[i] + 0.7, b: i => -T.wr[i] - 0.7, ha: () => -1.2, hb: () => -1.2 }), std({ color: 0x7c8087, roughness: 0.8 }));
@@ -1465,12 +1466,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     if (blocked) continue;
     const mid = at(s, side * (bar + 11)); bays.push({ s, side, bar, yaw, main: s0 === stands[0][0], x: mid.x, y: mid.y });
   }
-  if (gs.P.length) {
-    const g = gs.build(), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, g.attributes.position.getX(k) * 0.04 + g.attributes.position.getZ(k) * 0.04, g.attributes.position.getY(k) * 0.09);
-    const ct = TEX.crowd.clone(); ct.needsUpdate = true;
-    add(g, std({ vertexColors: true, map: ct, roughness: 0.95 }), true, false);
-    add(roof.build(), pbrMaterial({ clearcoat: 0 }), true, true);
-  }
+  buildStands(T, G, bays, add, night);
   // start gantry with the five light pods
   {
     const i0 = trackIdx(T, 3), yaw = Math.atan2(T.ty[i0], T.tx[i0]), K = new Kit();
@@ -1787,7 +1783,7 @@ function updateSunShadow(focusCar) {
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
-  SURFACE.time.value = performance.now() / 1000 % 500;
+  SURFACE.time.value = performance.now() / 1000 % 500; sideVisible(R3.views);
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
   if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
