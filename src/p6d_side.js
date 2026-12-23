@@ -18,9 +18,9 @@ function scatter(G, geo, mat, list, o = {}) {
 function cutoutMaterial(map, o = {}) {
   const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, vertexColors: true });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = SURFACE.time; lampUniforms(sh);
+    sh.uniforms.uTime = SURFACE.time; sh.uniforms.uSkyL = SURFACE.sky; lampUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vWx;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.move || '') + '\nvec4 wx = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwx = instanceMatrix * wx;\n#endif\nvWx = (modelMatrix * wx).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx;\n' + LAMP_GLSL).replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx; uniform float uSkyL;\n' + LAMP_GLSL).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.86, 0.95, 1.08) * uSkyL;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * ' + (map.image.width || 512).toFixed(1) + '; tx.rgb /= max(tx.a, 0.08); tx.a *= 1.0 + 0.3 * max(0.0, log2(max(px.x, px.y))); diffuseColor *= tx; diffuseColor.rgb *= lampK(vWx);');
   };
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;

@@ -182,5 +182,5 @@ function lookSplit(scene, views) {
 function lookWeather(night, grey, wet) {
   Object.assign(LOOK.haze, night ? { den: 0.00012, height: 120, sky: 0.25 } : wet ? { den: 0.0011, height: 260, sky: 0.75 } : grey ? { den: 0.0004, height: 220, sky: 0.6 } : { den: 0.00022, height: 180, sky: 0.45 });
   LOOK.haze.col.copy(R3.fog.color); LOOK.haze.sun.set(night || grey ? 0x000000 : 0xffe9c8); if (night || grey) LOOK.haze.sun.copy(LOOK.haze.col);
-  Object.assign(LOOK.grade, night ? { exposure: 1.5, sat: 1.2, contrast: 1.24, bloom: 0.08, warm: 0 } : wet ? { exposure: 0.98, sat: 1.05, contrast: 1.2, bloom: 0.06, warm: -0.2 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.75, sat: 1.18, contrast: 1.16, bloom: 0.05, warm: 0.2 });
+  Object.assign(LOOK.grade, night ? { exposure: 1.5, sat: 1.2, contrast: 1.24, bloom: 0.08, warm: 0 } : wet ? { exposure: 0.98, sat: 1.05, contrast: 1.2, bloom: 0.06, warm: -0.2 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.62, sat: 1.2, contrast: 1.2, bloom: 0.05, warm: 0.25 });
 }

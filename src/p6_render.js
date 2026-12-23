@@ -560,7 +560,7 @@ function buildEnvironment(env) {
     if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(envScene, 0.02); disposeTree(envScene); sc.environment = R3.envRT.texture;
     horizon = new THREE.Color(0xc9dcef).lerp(new THREE.Color(0xf3e6cf), env.theme === 'desert' ? 0.6 : 0);
     sc.background = null; R3.renderer.toneMappingExposure = 0.55;
-    R3.sun.intensity = 3.0; R3.sun.color.set(0xfff0da); R3.hemi.intensity = 0.45;
+    R3.sun.intensity = 4.6; R3.sun.color.set(0xffeed6); R3.hemi.intensity = 0.15;
   } else {
     horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1;
     const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.01); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
@@ -574,7 +574,7 @@ function buildEnvironment(env) {
     horizon = new THREE.Color(wet ? 0x8d949b : 0xb4bcc4);
     R3.sun.intensity = wet ? 0.9 : 1.4; R3.hemi.intensity = wet ? 1.1 : 1.0; R3.sun.color.set(0xe8eef5);
   }
-  R3.sunDir = sunDir;
+  R3.sunDir = sunDir; SURFACE.sky.value = night ? 0.06 : grey ? 0.1 : 0.3;
   R3.hemi.groundColor.set(th.hemiG);
   const q = R3.q; R3.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1)); lookWeather(night, grey, wet);
   R3.renderer.setClearColor(horizon);
@@ -585,7 +585,7 @@ function buildEnvironment(env) {
     if (R3.envToken !== token) return;
     if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
     sc.background = S.tex; sc.environment = S.env.texture;
-    sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.8;
+    sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.62;
     R3.renderer.toneMappingExposure = grey ? (wet ? 0.95 : 1.05) : 0.85;
     if (!grey && S.sunDir.y > 0.2) R3.sunDir.copy(S.sunDir);
     const hc = S.horizon.clone().multiplyScalar(grey ? 1 : 0.9); hc.r = Math.min(hc.r, 1.2); hc.g = Math.min(hc.g, 1.2); hc.b = Math.min(hc.b, 1.2);

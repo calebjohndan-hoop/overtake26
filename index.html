@@ -3519,7 +3519,7 @@ function lookSplit(scene, views) {
 function lookWeather(night, grey, wet) {
   Object.assign(LOOK.haze, night ? { den: 0.00012, height: 120, sky: 0.25 } : wet ? { den: 0.0011, height: 260, sky: 0.75 } : grey ? { den: 0.0004, height: 220, sky: 0.6 } : { den: 0.00022, height: 180, sky: 0.45 });
   LOOK.haze.col.copy(R3.fog.color); LOOK.haze.sun.set(night || grey ? 0x000000 : 0xffe9c8); if (night || grey) LOOK.haze.sun.copy(LOOK.haze.col);
-  Object.assign(LOOK.grade, night ? { exposure: 1.5, sat: 1.2, contrast: 1.24, bloom: 0.08, warm: 0 } : wet ? { exposure: 0.98, sat: 1.05, contrast: 1.2, bloom: 0.06, warm: -0.2 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.75, sat: 1.18, contrast: 1.16, bloom: 0.05, warm: 0.2 });
+  Object.assign(LOOK.grade, night ? { exposure: 1.5, sat: 1.2, contrast: 1.24, bloom: 0.08, warm: 0 } : wet ? { exposure: 0.98, sat: 1.05, contrast: 1.2, bloom: 0.06, warm: -0.2 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.62, sat: 1.2, contrast: 1.2, bloom: 0.05, warm: 0.25 });
 }
 
 // =====================================================================================
@@ -4084,7 +4084,7 @@ function buildEnvironment(env) {
     if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(envScene, 0.02); disposeTree(envScene); sc.environment = R3.envRT.texture;
     horizon = new THREE.Color(0xc9dcef).lerp(new THREE.Color(0xf3e6cf), env.theme === 'desert' ? 0.6 : 0);
     sc.background = null; R3.renderer.toneMappingExposure = 0.55;
-    R3.sun.intensity = 3.0; R3.sun.color.set(0xfff0da); R3.hemi.intensity = 0.45;
+    R3.sun.intensity = 4.6; R3.sun.color.set(0xffeed6); R3.hemi.intensity = 0.15;
   } else {
     horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1;
     const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.01); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
@@ -4098,7 +4098,7 @@ function buildEnvironment(env) {
     horizon = new THREE.Color(wet ? 0x8d949b : 0xb4bcc4);
     R3.sun.intensity = wet ? 0.9 : 1.4; R3.hemi.intensity = wet ? 1.1 : 1.0; R3.sun.color.set(0xe8eef5);
   }
-  R3.sunDir = sunDir;
+  R3.sunDir = sunDir; SURFACE.sky.value = night ? 0.06 : grey ? 0.1 : 0.3;
   R3.hemi.groundColor.set(th.hemiG);
   const q = R3.q; R3.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1)); lookWeather(night, grey, wet);
   R3.renderer.setClearColor(horizon);
@@ -4109,7 +4109,7 @@ function buildEnvironment(env) {
     if (R3.envToken !== token) return;
     if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
     sc.background = S.tex; sc.environment = S.env.texture;
-    sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.8;
+    sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.62;
     R3.renderer.toneMappingExposure = grey ? (wet ? 0.95 : 1.05) : 0.85;
     if (!grey && S.sunDir.y > 0.2) R3.sunDir.copy(S.sunDir);
     const hc = S.horizon.clone().multiplyScalar(grey ? 1 : 0.9); hc.r = Math.min(hc.r, 1.2); hc.g = Math.min(hc.g, 1.2); hc.b = Math.min(hc.b, 1.2);
@@ -5618,7 +5618,7 @@ function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats)
 //      laid out in world metres, so strips join without seams. The track adds the rubbered line, braking skids and wear;
 //      wetness darkens and polishes the surface, fills puddles, and tells the picture step how mirror-like each pixel is (alpha).
 // =====================================================================================
-const SURFACE = { wet: { value: 0 }, dryLine: { value: 0 }, time: { value: 0 } };
+const SURFACE = { wet: { value: 0 }, dryLine: { value: 0 }, time: { value: 0 }, sky: { value: 0 } };        // sky: light from the sky on leaves and people, which take no light from the environment map
 const GROUND_KIND = { road: 0, tarmac: 1, grass: 2, gravel: 3, kerb: 4, line: 5, plain: 6 };
 // scan -> metres per tile, average colour (to normalise it)
 const SCAN = { asphalt: [2.2, 0.051, 0.041, 0.032], grass: [2.4, 0.32, 0.234, 0.101], gravel: [2.6, 0.417, 0.395, 0.34], sand: [24, 0.286, 0.24, 0.197], concrete: [3.2, 0.09, 0.092, 0.086] };
@@ -5772,9 +5772,9 @@ function scatter(G, geo, mat, list, o = {}) {
 function cutoutMaterial(map, o = {}) {
   const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, vertexColors: true });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = SURFACE.time; lampUniforms(sh);
+    sh.uniforms.uTime = SURFACE.time; sh.uniforms.uSkyL = SURFACE.sky; lampUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vWx;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.move || '') + '\nvec4 wx = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwx = instanceMatrix * wx;\n#endif\nvWx = (modelMatrix * wx).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx;\n' + LAMP_GLSL).replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx; uniform float uSkyL;\n' + LAMP_GLSL).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.86, 0.95, 1.08) * uSkyL;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * ' + (map.image.width || 512).toFixed(1) + '; tx.rgb /= max(tx.a, 0.08); tx.a *= 1.0 + 0.3 * max(0.0, log2(max(px.x, px.y))); diffuseColor *= tx; diffuseColor.rgb *= lampK(vWx);');
   };
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;

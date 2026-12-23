@@ -3,7 +3,7 @@
 //      laid out in world metres, so strips join without seams. The track adds the rubbered line, braking skids and wear;
 //      wetness darkens and polishes the surface, fills puddles, and tells the picture step how mirror-like each pixel is (alpha).
 // =====================================================================================
-const SURFACE = { wet: { value: 0 }, dryLine: { value: 0 }, time: { value: 0 } };
+const SURFACE = { wet: { value: 0 }, dryLine: { value: 0 }, time: { value: 0 }, sky: { value: 0 } };        // sky: light from the sky on leaves and people, which take no light from the environment map
 const GROUND_KIND = { road: 0, tarmac: 1, grass: 2, gravel: 3, kerb: 4, line: 5, plain: 6 };
 // scan -> metres per tile, average colour (to normalise it)
 const SCAN = { asphalt: [2.2, 0.051, 0.041, 0.032], grass: [2.4, 0.32, 0.234, 0.101], gravel: [2.6, 0.417, 0.395, 0.34], sand: [24, 0.286, 0.24, 0.197], concrete: [3.2, 0.09, 0.092, 0.086] };
