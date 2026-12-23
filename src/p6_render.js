@@ -1564,15 +1564,15 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
 
 // ---------------- particles: sparks, tyre smoke, dust ----------------
 class Particles {
-  constructor(max, color, size, additive, life, drag, grav, opacity) {
+  constructor(max, color, size, additive, life, drag, grav, opacity, puff) {       // puff: how many times its size a soft cloud grows to
     this.max = max; this.n = 0; this.life = life; this.drag = drag; this.grav = grav;
     this.p = new Float32Array(max * 3); this.v = new Float32Array(max * 3); this.t = new Float32Array(max).fill(1e9); this.a = new Float32Array(max);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('alpha', new THREE.BufferAttribute(this.a, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: TEX.dot }, color: { value: new THREE.Color(color) }, size: { value: size }, opacity: { value: opacity }, scale: { value: 800 } },
-      vertexShader: 'attribute float alpha; varying float vA; uniform float size; uniform float scale; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = min(size * scale / max(0.5, -mv.z) * (additive_grow), 72.0); gl_Position = projectionMatrix * mv; }'.replace('additive_grow', additive ? '1.0' : '(1.0 + (1.0 - alpha) * 2.2)'),
-      fragmentShader: 'uniform sampler2D map; uniform vec3 color; uniform float opacity; varying float vA; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(color, t.a * vA * opacity); if (gl_FragColor.a < 0.01) discard; }',
+      uniforms: { map: { value: puff ? puffTex() : TEX.dot }, color: { value: new THREE.Color(color) }, size: { value: size }, opacity: { value: opacity }, scale: { value: 800 } },
+      vertexShader: 'attribute float alpha; varying float vA; varying float vR; uniform float size; uniform float scale; void main(){ vA = alpha; vR = float(gl_VertexID) * 2.4 + alpha * 0.7; vec4 mv = modelViewMatrix * vec4(position,1.0); ' + (puff ? 'vA = smoothstep(0.0, 0.7, alpha) * smoothstep(1.0, 0.9, alpha) * smoothstep(1.5, 5.0, -mv.z); ' : '') + 'gl_PointSize = min(size * scale / max(0.5, -mv.z) * (additive_grow), point_cap); gl_Position = projectionMatrix * mv; }'.replace('additive_grow', puff ? `1.0 + (1.0 - alpha) * ${puff.toFixed(1)}` : additive ? '1.0' : '(1.0 + (1.0 - alpha) * 2.2)').replace('point_cap', puff ? '460.0' : '72.0'),
+      fragmentShader: 'uniform sampler2D map; uniform vec3 color; uniform float opacity; varying float vA; varying float vR; void main(){ vec2 q = gl_PointCoord - 0.5; ' + (puff ? 'q = mat2(cos(vR), sin(vR), -sin(vR), cos(vR)) * q; ' : '') + 'vec4 t = texture2D(map, q + 0.5); gl_FragColor = vec4(color, t.a * vA * opacity); if (gl_FragColor.a < 0.004) discard; }',
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false,
     });
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5;
@@ -1592,8 +1592,8 @@ class Particles {
 }
 function initParticles() {
   if (R3.fx) for (const s of Object.values(R3.fx)) R3.scene.remove(s.pts);
-  R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xd9dde2, 1.6, false, 1.6, 1.1, -0.6, 0.35), dust: new Particles(400, 0xb89a6e, 1.8, false, 1.4, 1.6, -0.2, 0.45) };
-  if (R3.wetness > 0 || R3.dynWx) R3.fx.spray = new Particles(1100, 0xdfe4ea, 1.3, false, 0.9, 1.6, -0.2, 0.07 + 0.07 * R3.wetness);
+  R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xc4c8cc, 0.7, false, 1.9, 1.1, -0.6, 0.55, 4), dust: new Particles(500, 0xb09a78, 0.9, false, 1.7, 1.6, -0.2, 0.6, 4) };
+  if (R3.wetness > 0 || R3.dynWx) R3.fx.spray = new Particles(2400, 0xdfe4ea, 1.6, false, 1.9, 1.5, -0.25, 0.42 * Math.min(1, R3.wetness * 1.4), 3.4);
   for (const s of Object.values(R3.fx)) { s.floor = -1e9; R3.scene.add(s.pts); }
   initTyreMarks();
   // falling rain: short streaks in a box that travels with the camera
@@ -1667,8 +1667,8 @@ function updateParticles(W, dt, focus) {
       if (Math.random() < chance) for (let k = 0; k < (comp ? 14 : 5); k++) { const [x, y] = wpt(-1.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.4); R3.fx.sparks.emit(x, P.h + 0.03, -y, -cy * v * (0.55 + Math.random() * 0.3) + (Math.random() - 0.5) * 6, 1 + Math.random() * 2.5, sy * v * (0.55 + Math.random() * 0.3) + (Math.random() - 0.5) * 6); }
     }
     if (R3.fx.spray && v > 14) {                   // rooster tail of spray from the rear tyres and diffuser
-      const n = Math.min(3, Math.floor((v - 10) / 22 * R3.wetness * 2.0 * (c === focus ? 0.25 : 1) + Math.random()));   // own car: light spray so the chase view stays clear
-      for (let k = 0; k < n; k++) { const [x, y] = wpt(-REGS.wheelbase * 0.5 - 0.4, (Math.random() - 0.5) * 1.8); R3.fx.spray.emit(x, P.h + 0.3 + Math.random() * 0.4, -y, cy * v * 0.35 + (Math.random() - 0.5) * 3, 1.0 + Math.random() * 2.2, -sy * v * 0.35 + (Math.random() - 0.5) * 3); }
+      const n = Math.min(3, Math.floor((v - 8) / 38 * Math.min(1, R3.wetness * 1.5) * (c === focus ? 0.35 : 1) + Math.random()));   // own car: light spray so the chase view stays clear
+      for (let k = 0; k < n; k++) { const [x, y] = wpt(-REGS.wheelbase * 0.5 - 0.5, (Math.random() - 0.5) * 1.7); R3.fx.spray.emit(x, P.h + 0.35 + Math.random() * 0.4, -y, cy * v * 0.42 + (Math.random() - 0.5) * 3, 1.2 + v * 0.03 + Math.random() * 1.6, -sy * v * 0.42 + (Math.random() - 0.5) * 3); }
     }
     if (c.lockup > 0 && Math.random() < 0.7) { const [x, y] = wpt(REGS.wheelbase * 0.55, Math.random() < 0.5 ? 0.79 : -0.79); R3.fx.smoke.emit(x, P.h + 0.25, -y, (Math.random() - 0.5) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2); }
     if (!c.ctl) { for (let w = 0; w < 2; w++) { const [x, y] = wpt(REGS.wheelbase * 0.55, w ? 0.79 : -0.79); tyreMark(c, w, x, y, P.h, c.lockup > 0 ? 0.9 : 0); } continue; }

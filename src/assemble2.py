@@ -11,7 +11,7 @@ parts.append("import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';\n
 parts.append("import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';\n")
 parts.append("import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';\n")
 parts.append("import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';\nimport { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';\n")
-for f in ['p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js', 'p6a_look.js', 'p6_render.js', 'p6b_car.js', 'p6c_ground.js', 'p6d_side.js', 'p7_ui.js', 'p8_net.js', 'p9_menu.js']:
+for f in ['p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js', 'p6a_look.js', 'p6_render.js', 'p6b_car.js', 'p6c_ground.js', 'p6d_side.js', 'p6e_weather.js', 'p7_ui.js', 'p8_net.js', 'p9_menu.js']:
     parts.append(r(f) + '\n')
 parts.append('</script>\n</body>\n</html>\n')
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(d, 'build.html')
