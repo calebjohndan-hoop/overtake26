@@ -1667,7 +1667,7 @@ function updateView(view, dt, T, alpha, session) {
   } else switch (mode) {
     case 0: case 1: {
       view.yaw = _lerpA(view.yaw, yaw, 1 - Math.exp(-dt * (mode ? 5 : 8)));
-      const back = (mode ? 9.5 : 6.6) + spd * 0.008, up = mode ? 2.9 : 1.75, cx = Math.cos(view.yaw), cy = Math.sin(view.yaw);
+      const back = (mode ? 8.6 : 5.5) + spd * 0.008, up = mode ? 2.6 : 1.6, cx = Math.cos(view.yaw), cy = Math.sin(view.yaw);
       _v1.set(x - cx * back + jx, h + up + jy, -(y - cy * back));
       if (!view.init) { view.pos.copy(_v1); view.init = true; } else view.pos.lerp(_v1, 1 - Math.exp(-dt * 18));
       cam.position.copy(view.pos); cam.up.set(0, 1, 0);
@@ -1675,7 +1675,7 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 2: case 3: case 4: {
-      const off = mode === 2 ? [-0.52, 1.17] : mode === 3 ? (car.glbEye || [0.22, 0.695]) : [1.9, 0.48];   // cockpit eye sits inside the helmet (its shell is only drawn from outside)
+      const g = car.glbEye, off = mode === 2 ? (g ? [-0.08, 1.12] : [-0.52, 1.17]) : mode === 3 ? g || [0.22, 0.695] : g ? [1.5, 0.71] : [1.9, 0.48];   // cockpit eye sits inside the helmet (its shell is only drawn from outside)
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
       _v1.set(off[0], off[1], 0).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x + jx * 0.4, _v1.y + jy * 0.4, _v1.z);
       _v1.set(40, off[1] - (mode === 3 ? 1.1 : 0.9), 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);

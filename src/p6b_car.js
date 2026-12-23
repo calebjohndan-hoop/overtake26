@@ -1,69 +1,18 @@
 // =====================================================================================
-//  8b. THE CAR — "Open-Wheel Formula Car" by tevy (CC0), loaded at runtime in three levels of detail.
-//      Geometry is shared by all 22 cars; every car has its own material: livery (sponsors, number, panel lines),
-//      carbon weave, tyre markings, baked shading, brake glow. If the download fails the built-in car stays.
+//  8b. THE CAR'S SURFACES — paint, sponsors, carbon, tyres and lights on the shape from p6h_body.js.
+//      The livery is drawn by the shader from the position on the car, so its edges stay sharp however close the camera is;
+//      sponsors and numbers come from one sheet per car. Geometry is shared by all 22 cars.
 // =====================================================================================
-const GLB_URL = 'https://tevy.dev/models/formula-car/v1/';
-const CARGLB = { lods: {}, tex: {}, loading: false, ready: false, failed: false, geo: {} };
+const CARGLB = { lods: {}, ready: false, geo: {} };
 const GLB_SHIFT = 0.17;                                   // model axle midpoint -> our centre of gravity reference
 function loadCarModels() {
-  if (CARGLB.loading || SETTINGS.carModel === false || R3.quality === 'low') return;
-  CARGLB.loading = true;
-  try {
-    const ktx2 = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(R3.renderer);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2), want = R3.quality === 'medium' ? ['lod1', 'lod2'] : ['lod1', 'lod2', 'lod0'];
-    let left = want.length;
-    for (const l of want) loader.load(GLB_URL + l + '.glb', g => {
-      try { CARGLB.lods[l] = prepareGlb(g.scene, l); } catch (e) { CARGLB.failed = true; console.warn('car model', e); }
-      done();
-    }, undefined, () => { if (l !== 'lod0') CARGLB.failed = true; done(); });       // without the finest level the middle one is used close up too
-    const done = () => { if (--left === 0 && !CARGLB.failed) { CARGLB.ready = true; ktx2.dispose(); if (STATE.mode === 'menu') menuShowCar(); } };
-  } catch (e) { CARGLB.failed = true; }
+  if (CARGLB.ready || SETTINGS.carModel === false || R3.quality === 'low') return;
+  if (R3.quality !== 'medium') CARGLB.lods.lod0 = carShape(0);
+  CARGLB.lods.lod1 = carShape(1); CARGLB.lods.lod2 = carShape(2); CARGLB.ready = true;
 }
-// what a surface is: the shader treats each kind differently
-const MAT_ID = { plain: 0, paint: 1, carbon: 2, tyre: 3, helmet: 4, brake: 5, light: 6, display: 7, suit: 8, glass: 0 };
-const glbKind = n => /^helmet/.test(n) ? 'helmet' : /^suit/.test(n) ? 'suit' : /^paint/.test(n) ? 'paint' : /carbon|wheel_cover/.test(n) ? 'carbon' : /^tire/.test(n) ? 'tyre' : /^brake_duct|^rim/.test(n) ? 'brake' : /^rain_light/.test(n) ? 'light' : /^display/.test(n) ? 'display' : /^mirror_glass/.test(n) ? 'glass' : 'plain';
-// livery sheet: left side, right side, top view of the car, each a straight projection in metres (see carLivery)
-const LV = { z: 2.8, side: 0.3125, top: 0.7 };
-function liveryUv(x, y, z, side) {
-  if (side) return x > 0 ? [(LV.z - z) / (2 * LV.z), 1 - (1 - y) * LV.side] : [(z + LV.z) / (2 * LV.z), 1 - LV.side - (1 - y) * LV.side];
-  return [(z + LV.z) / (2 * LV.z), (0.5 + clamp(x / LV.top, -1, 1) * 0.5) * (1 - 2 * LV.side)];
-}
-function prepareGlb(scene, lod) {
-  scene.updateMatrixWorld(true);
-  const root = scene.getObjectByName('formula-car') || scene, inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const partOf = o => { for (let p = o; p && p !== root; p = p.parent) { if (/^wheel_(FL|FR|RL|RR)$/.test(p.name)) return p.name; if (p.name === 'drs_flap') return 'flap'; if (p.name === 'steering_wheel') return 'steer'; } return 'body'; };
-  const parts = {}, pivots = {}, helmet = new THREE.Box3(), dash = new THREE.Box3();
-  for (const [n, k] of [['wheel_FL', 'wheel_FL'], ['wheel_FR', 'wheel_FR'], ['wheel_RL', 'wheel_RL'], ['wheel_RR', 'wheel_RR'], ['drs_flap', 'flap'], ['steering_wheel', 'steer']]) { const o = root.getObjectByName(n); if (o) pivots[k] = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); }
-  const m = new THREE.Matrix4(), full = new THREE.Matrix4(), nm = new THREE.Matrix3(), nf = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), P3 = [0, 1, 2].map(() => new THREE.Vector3()), nn = new THREE.Vector3();
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    const part = partOf(o), base = part === 'body' ? inv : new THREE.Matrix4().copy(pivots[part]).invert().multiply(inv);
-    m.multiplyMatrices(base, o.matrixWorld); nm.getNormalMatrix(m); full.multiplyMatrices(inv, o.matrixWorld); nf.getNormalMatrix(full);
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.getAttribute('position'), N = g.getAttribute('normal'), U = g.getAttribute('uv'), U1 = g.getAttribute('uv1'), mat = o.material, kind = glbKind(mat.name || '');
-    c.copy(mat.color || c.set(0xffffff)); if (kind === 'carbon') c.setRGB(0.05, 0.051, 0.054); if (kind === 'tyre') c.setRGB(0.026, 0.026, 0.027); if (kind === 'glass') c.setRGB(0.75, 0.78, 0.8);
-    if (mat.aoMap) CARGLB.tex['ao' + lod] = mat.aoMap;
-    if (kind === 'carbon' && mat.map) { CARGLB.tex.weave = mat.map; CARGLB.tex.weaveN = mat.normalMap; }
-    if (kind === 'tyre' && mat.normalMap) CARGLB.tex.tyreN = mat.normalMap;
-    const rough = kind === 'carbon' ? 0.55 : kind === 'glass' ? 0.04 : mat.roughness ?? 0.5, metal = kind === 'carbon' ? 0 : kind === 'glass' ? 1 : mat.metalness ?? 0, coat = kind === 'paint' || kind === 'helmet' ? 1 : kind === 'carbon' ? 0.25 : 0, aoU = !mat.aoMap ? null : mat.aoMap.channel ? U1 : U;
-    const T = parts[part] || (parts[part] = { pos: [], nor: [], col: [], pbr: [], uv: [], aux: [] });
-    for (let t = 0; t < P.count; t += 3) {
-      nn.set(0, 0, 0);
-      for (let k = 0; k < 3; k++) { P3[k].set(P.getX(t + k), P.getY(t + k), P.getZ(t + k)).applyMatrix4(full); if (N) nn.add(v.set(N.getX(t + k), N.getY(t + k), N.getZ(t + k)).applyMatrix3(nf)); }
-      const nose = Math.abs(P3[0].x) < 0.3 && P3[0].z > 2.05, side = !nose && Math.abs(nn.x) > Math.abs(nn.y) * 0.75, left = (P3[0].x + P3[1].x + P3[2].x) * 0.3 + nn.x > 0 ? 1 : -1;   // one projection per triangle
-      for (let k = 0; k < 3; k++) {
-        const i = t + k, q = P3[k]; v.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(m); T.pos.push(v.x, v.y, v.z); if (kind === 'display' && part === 'steer') dash.expandByPoint(v);
-        if (kind === 'helmet') helmet.expandByPoint(q);
-        if (N) { v.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(nm).normalize(); T.nor.push(v.x, v.y, v.z); } else T.nor.push(0, 1, 0);
-        T.col.push(c.r, c.g, c.b); T.pbr.push(rough, metal, coat);
-        const uv = kind === 'paint' ? liveryUv(side ? left : part === 'flap' && nn.y < 0 ? -q.x : q.x, q.y, q.z, side) : U ? [U.getX(i), U.getY(i)] : [0, 0]; T.uv.push(uv[0], uv[1]);
-        T.aux.push(MAT_ID[kind], aoU ? aoU.getX(i) : -1, aoU ? aoU.getY(i) : -1);
-      }
-    }
-  });
-  for (const k in parts) for (const a in parts[k]) parts[k][a] = new Float32Array(parts[k][a]);
-  return { parts, pivots, helmet, dash };
-}
+// sponsor sheet: left side, right side, top view of the car, each a straight projection in metres; two strips beside the nose hold wing lettering
+const LV = { z: 2.8, side: 0.3125, top: 0.7 }, STRIP = { z0: 1.02, z1: 2.74, x0: 0.36, x1: 0.68 };
+const decalUv = (k, u, v) => k < 0 ? null : [k * 2 + u, v];              // strip k, position along and up it
 const GLB_ATTR = [['position', 'pos', 3], ['normal', 'nor', 3], ['color', 'col', 3], ['pbr', 'pbr', 3], ['uv', 'uv', 2], ['aux', 'aux', 3]];
 // one geometry per (level, part), shared by every car; 'merged' puts the whole car in one mesh for the far level
 function glbGeo(lod, part, merged) {
@@ -74,8 +23,8 @@ function glbGeo(lod, part, merged) {
     const out = new Float32Array(n);
     for (const p of src) {
       const A = L.parts[p][a]; out.set(A, o);
-      if (a === 'pos' && merged && p !== 'body') for (let i = 0; i < A.length; i += 3) { v.fromArray(A, i).applyMatrix4(L.pivots[p]); v.toArray(out, o + i); }
-      if (a === 'aux' && merged) for (let i = 0; i < A.length; i += 3) if (A[i] === MAT_ID.tyre || A[i] === MAT_ID.brake) out[o + i] = 0;          // wheel markings need wheel-local positions
+      if (a === 'pos' && merged && L.pivots[p]) for (let i = 0; i < A.length; i += 3) { v.fromArray(A, i).applyMatrix4(L.pivots[p]); v.toArray(out, o + i); }
+      if (a === 'aux' && merged) for (let i = 0; i < A.length; i += 3) if (A[i] === MAT_ID.tyre || A[i] === MAT_ID.brake || A[i] === MAT_ID.cover) out[o + i] = 0;          // wheel markings need wheel-local positions
       o += A.length;
     }
     g.setAttribute(name, new THREE.BufferAttribute(out, size));
@@ -86,52 +35,32 @@ function glbGeo(lod, part, merged) {
 // ---------------- livery ----------------
 const lumOf = hex => { const c = new THREE.Color(hex); return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
 const inkOn = hex => lumOf(hex) > 0.3 ? '#101216' : '#ffffff';
+const PATTERNS = ['sweep', 'split', 'arrow', 'fade', 'stripes'];
 function carLivery(team, num) {
-  const W = R3.quality === 'medium' ? 1024 : 1536, H = W / 2, k = W / (2 * LV.z), sh = H * LV.side, th = H * (1 - 2 * LV.side), c1 = team.c1, c2 = team.c2, c3 = team.c3 || '#ffffff', pat = team.pattern || 'sweep';
-  const h0 = team.id.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7) >>> 0, sp = n => SPONSORS[(h0 + n * 5) % SPONSORS.length];
+  const W = R3.quality === 'medium' ? 1024 : 2048, H = W / 2, k = W / (2 * LV.z), sh = H * LV.side, th = H * (1 - 2 * LV.side), c1 = team.c1, c2 = team.c2, pat = team.pattern || 'sweep';
+  const h0 = team.id.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7) >>> 0, sp = n => SPONSORS[(h0 + n * 5) % SPONSORS.length], FONTS = ['italic 900 {} "Barlow Condensed"', '800 {} "Barlow Condensed"', '700 {} Georgia', '900 {} "Arial Black"', 'italic 700 {} "Trebuchet MS"'];
   const t = canvasTex(W, H, g => {
-    g.fillStyle = c1; g.fillRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
-    const poly = (pts, fill) => { g.fillStyle = fill; g.beginPath(); pts.forEach((p, i) => p.length === 2 ? (i ? g.lineTo(...p) : g.moveTo(...p)) : g.bezierCurveTo(...p)); g.fill(); };
-    const line = (pts, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => p.length === 2 ? (i ? g.lineTo(...p) : g.moveTo(...p)) : g.bezierCurveTo(...p)); g.stroke(); };
-    // shapes are drawn in metres: along the car (z, forward +) and up
-    const shapes = () => {
-      if (pat === 'sweep') { const e = [[2.8, 0.36], [1.7, 0.36, 1.0, 0.24, 0.1, 0.33], [-0.9, 0.42, -1.5, 0.60, -2.8, 0.66]]; poly([...e, [-2.8, 0], [2.8, 0]], c2); line(e, 0.022, c3); }
-      else if (pat === 'split') { const e = [[2.8, 0.30], [1.2, 0.36, 0.6, 0.36, -0.2, 0.36], [-1.2, 0.36, -1.7, 0.42, -2.8, 0.60]]; poly([...e, [-2.8, 0], [2.8, 0]], c2); line(e, 0.02, c3); line(e.map(p => p.map((v, i) => i % 2 ? v + 0.045 : v)), 0.01, c3); }
-      else if (pat === 'arrow') { poly([[-2.8, 1], [-1.3, 1], [-0.75, 0.52], [-1.5, 0], [-2.8, 0]], c2); line([[-1.24, 1], [-0.69, 0.52], [-1.44, 0]], 0.03, c3); poly([[2.8, 0.2], [2.8, 0.45], [2.05, 0.42], [2.25, 0.2]], c2); poly([[0.95, 0], [0.3, 0], [0.62, 0.22], [0.95, 0.2]], c2); }
-      else if (pat === 'fade') { const gr = g.createLinearGradient(-2.4, 0, 0.7, 0.5); gr.addColorStop(0, c2); gr.addColorStop(0.45, c2); gr.addColorStop(1, c2 + '00'); g.fillStyle = gr; g.fillRect(-2.8, 0, 3.7, 1); for (let i = 0; i < 6; i++) { const z = 0.55 - i * 0.2, w = 0.02 + i * 0.014; poly([[z, 0], [z + w, 0], [z + w + 0.34, 1], [z + 0.34, 1]], c2); } line([[2.8, 0.31], [1.4, 0.4, 0.8, 0.2, -0.6, 0.17], [-2.8, 0.17]], 0.018, c3); }
-      else { for (let i = 0; i < 3; i++) { const z = -0.35 - i * 0.3; poly([[z, 0], [z + 0.17, 0], [z + 0.62, 1], [z + 0.45, 1]], i === 1 ? c3 : c2); } poly([[-2.8, 0], [-1.35, 0], [-0.9, 1], [-2.8, 1]], c2); poly([[2.8, 0], [2.8, 0.2], [0.6, 0.2], [0.5, 0]], c2); }
-    };
-    const seams = () => {                                            // shut lines, fasteners and cooling slots
-      const s = 'rgba(0,0,0,.6)'; line([[1.98, 0.1], [2.0, 0.5]], 0.006, s); line([[0.86, 0.45], [0.2, 0.5], [-0.6, 0.62, -1.2, 0.55, -1.9, 0.4]], 0.005, s); line([[-0.42, 0.55], [-0.5, 0.95]], 0.005, s); line([[-1.55, 0.2], [-1.6, 0.7]], 0.005, s);
-      for (let i = 0; i < 7; i++) line([[-0.72 - i * 0.075, 0.56 - i * 0.012], [-0.78 - i * 0.075, 0.66 - i * 0.014]], 0.014, 'rgba(0,0,0,.72)');
-      g.fillStyle = 'rgba(0,0,0,.5)'; for (const [z, y] of [[1.95, 0.25], [1.95, 0.42], [0.7, 0.48], [0.1, 0.52], [-0.35, 0.6], [-1.5, 0.3], [-1.5, 0.5], [-1.95, 0.42]]) { g.beginPath(); g.arc(z, y, 0.008, 0, 6.3); g.fill(); }
-      const d = g.createLinearGradient(0, 0.34, 0, 0.02); d.addColorStop(0, 'rgba(24,20,16,0)'); d.addColorStop(1, 'rgba(24,20,16,.42)'); g.fillStyle = d; g.fillRect(-2.8, 0, 5.6, 0.34);          // road film low on the car
-    };
-    const text = (s, x, y, px, col, max, edge) => { g.font = `italic 900 ${px}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; if (edge) { g.lineWidth = px * 0.14; g.lineJoin = 'round'; g.strokeStyle = edge; g.strokeText(s, x, y, max); } g.fillStyle = col; g.fillText(s, x, y, max); };
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const text = (s, x, y, px, col, max, f = 0, edge) => { g.font = FONTS[f].replace('{}', px + 'px') + ', "Arial Narrow", system-ui, sans-serif'; if (edge) { g.lineWidth = px * 0.12; g.lineJoin = 'round'; g.strokeStyle = edge; g.strokeText(s, x, y, max); } g.fillStyle = col; g.fillText(s, x, y, max); };
+    const rear = pat === 'sweep' ? c1 : c2, ink = inkOn(c1), low = pat === 'sweep' || pat === 'stripes' ? c2 : pat === 'split' || pat === 'arrow' ? c1 : c1;
     for (const L of [true, false]) {
-      const y0 = L ? 0 : sh, dir = L ? -1 : 1, X = z => W / 2 + dir * z * k, Y = y => y0 + (1 - y) * sh;
+      const y0 = L ? 0 : sh, dir = L ? -1 : 1, X = z => W / 2 + dir * z * k, Y = y => y0 + (1 - y) * sh, put = (s, z, y, m, max, col, f, edge) => text(s, X(z), Y(y), m * k, col, max * k, f, edge);
       g.save(); g.beginPath(); g.rect(0, y0, W, sh); g.clip();
-      g.save(); g.setTransform(dir * k, 0, 0, -sh, W / 2, y0 + sh); shapes(); seams(); g.restore();
-      const px = m => m * k, low = { sweep: c2, split: c2, arrow: c1, fade: c2, stripes: c1 }[pat] || c2, back = pat === 'sweep' || pat === 'split' ? c1 : c2;
-      text(sp(0), X(0.1), Y(0.25), px(0.2), inkOn(low), px(1.25)); text(sp(1), X(-1.12), Y(0.47), px(0.11), inkOn(back), px(0.7)); text(sp(2), X(1.35), Y(0.4), px(0.085), inkOn(c1), px(0.6));
-      const ink = inkOn(pat === 'fade' ? c2 : c1); text(String(num), X(-0.62), Y(0.77), px(0.2), ink, px(0.4), ink === '#ffffff' ? '#101216' : '#ffffff');
-      for (const [z, y, w] of [[-2.45, 0.62, 0.5], [2.46, 0.24, 0.42]]) { g.fillStyle = c2; g.fillRect(X(z) - px(w / 2), Y(y) - px(0.06), px(w), px(0.12)); text(sp(3), X(z), Y(y), px(0.1), inkOn(c2), px(w * 0.9)); }
+      put(sp(0), -0.16, 0.445, 0.12, 0.8, inkOn(low), 0); put(sp(5), 0.24, 0.385, 0.034, 0.3, '#fff', 1); 
+      put(sp(1), -0.86, 0.68, 0.085, 0.55, inkOn(rear), 3); put(String(num), -0.5, 0.8, 0.13, inkOn(c1), 0.3, 0); 
+      put(sp(2), 0.56, 0.56, 0.05, 0.36, ink, 2); put(sp(3), 1.32, 0.44, 0.07, 0.5, ink, 0); put(sp(7), 1.95, 0.32, 0.035, 0.3, ink, 1); put(sp(8), 0.92, 0.55, 0.04, 0.3, ink, 4); put(sp(9), 1.3, 0.33, 0.028, 0.3, ink, 3);
+      g.fillStyle = 'rgba(0,0,0,.55)';                                                                          // shut lines and fasteners
+      for (const [z, a, b] of [[2.02, 0.1, 0.5], [0.72, 0.1, 0.7], [-0.36, 0.5, 1], [-1.72, 0.1, 0.7]]) g.fillRect(X(z) - k * 0.002, Y(b), k * 0.004, (b - a) * sh);
+      for (const [z, y] of [[1.98, 0.27], [1.98, 0.37], [0.76, 0.3], [0.76, 0.45], [0.76, 0.58], [-0.4, 0.7], [-0.4, 0.9], [-1.68, 0.3], [-1.68, 0.45]]) { g.beginPath(); g.arc(X(z), Y(y), k * 0.0055, 0, 6.3); g.fill(); }
       g.restore();
     }
-    g.save(); g.setTransform(k, 0, 0, -th / 2 / LV.top, W / 2, 2 * sh + th / 2);                                                    // seen from above: forward to the right, the car's left side up
-    if (pat === 'fade') { const gr = g.createLinearGradient(-2.4, 0, 0.7, 0); gr.addColorStop(0, c2); gr.addColorStop(0.45, c2); gr.addColorStop(1, c2 + '00'); g.fillStyle = gr; g.fillRect(-2.8, -1, 3.7, 2); }
-    if (pat === 'arrow') poly([[-2.8, 1], [-0.95, 1], [-0.75, 0.4], [-0.6, 0], [-0.75, -0.4], [-0.95, -1], [-2.8, -1]], c2);
-    if (pat === 'stripes') poly([[-2.8, 1], [-1.0, 1], [-1.0, -1], [-2.8, -1]], c2);
-    poly([[2.8, 0.2], [2.35, 0.2], [1.95, 0.0], [2.35, -0.2], [2.8, -0.2]], c2); line([[2.33, 0.2], [1.92, 0], [2.33, -0.2]], 0.02, c3);
-    if (pat !== 'fade') { g.fillStyle = c2; g.fillRect(-2.4, -0.035, 2.3, 0.07); g.fillStyle = c3; g.fillRect(-2.4, 0.04, 2.3, 0.01); g.fillRect(-2.4, -0.05, 2.3, 0.01); }
-    line([[1.98, -0.3], [1.98, 0.3]], 0.006, 'rgba(0,0,0,.6)'); line([[0.95, -0.4], [0.95, 0.4]], 0.006, 'rgba(0,0,0,.6)');
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) line([[-0.15 - i * 0.09, s * 0.36], [-0.2 - i * 0.09, s * 0.52]], 0.016, 'rgba(0,0,0,.7)');
-    g.restore();
-    const Xt = z => W / 2 + z * k, yc = 2 * sh + th / 2, ky = th / 2 / LV.top;
-    const turned = (s, z, x, m, col, max, rot, edge) => { g.save(); g.translate(Xt(z), yc - x * ky); g.rotate(rot); g.scale(ky / k, 1); text(s, 0, 0, m * k, col, max * k, edge); g.restore(); };
-    turned(String(num), 1.52, 0, 0.24, inkOn(c1), 0.3, Math.PI / 2, inkOn(c1) === '#ffffff' ? '#101216' : '#ffffff');                        // number on the nose, read from the front
-    g.fillStyle = c2; g.fillRect(Xt(-2.8), yc - 0.62 * ky, 0.42 * k, 1.24 * ky); turned(sp(0), -2.62, 0, 0.17, inkOn(c2), 0.86, -Math.PI / 2);  // rear wing flap, read from behind
-    for (const s of [-1, 1]) turned(sp(4), 0.28, s * 0.45, 0.1, inkOn(c1), 0.6, 0);
+    const Xt = z => W / 2 + z * k, yc = 2 * sh + th / 2, ky = th / 2 / LV.top;                                   // seen from above: forward to the right, the car's left side up
+    const turned = (s, z, x, m, col, max, rot, f) => { g.save(); g.translate(Xt(z), yc - x * ky); g.scale(1, ky / k); g.rotate(rot); text(s, 0, 0, m * k, col, max * k, f); g.restore(); };
+    turned(String(num), 1.86, 0, 0.19, ink, 0.2, -Math.PI / 2, 0); turned(sp(2), 1.48, 0, 0.05, ink, 0.22, -Math.PI / 2, 2); turned(sp(3), 1.36, 0, 0.045, ink, 0.24, -Math.PI / 2, 0); turned(sp(6), 2.2, 0, 0.035, ink, 0.15, -Math.PI / 2, 3);
+    g.fillStyle = 'rgba(0,0,0,.9)'; for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { g.beginPath(); const z = -0.32 - i * 0.075, x = s * 0.4; g.moveTo(Xt(z), yc - (x - s * 0.1) * ky); g.lineTo(Xt(z - 0.03), yc - (x + s * 0.1) * ky); g.lineTo(Xt(z - 0.052), yc - (x + s * 0.1) * ky); g.lineTo(Xt(z - 0.03), yc - (x - s * 0.1) * ky); g.fill(); }   // cooling louvres
+    for (const s of [-1, 1]) turned(sp(4), 0.1, s * 0.52, 0.06, inkOn(c1), 0.4, s > 0 ? Math.PI : 0, 1);
+    const w = (STRIP.z1 - STRIP.z0) * k, h = (STRIP.x1 - STRIP.x0) * ky, mid = (STRIP.z0 + STRIP.z1) / 2, xm = (STRIP.x0 + STRIP.x1) / 2;      // wing lettering
+    text(sp(0), Xt(mid), yc - xm * ky, h * 0.98, inkOn(c2), w * 0.92, 0); text(sp(3), Xt(mid), yc + xm * ky, h * 0.98, ink, w * 0.96, 3);
   }, false);
   t.onUpdate = () => { t.image.width = t.image.height = 1; t.onUpdate = null; };      // the GPU has its copy: free the canvas memory
   return t;
@@ -146,48 +75,90 @@ function tyreMarks() {
 }
 
 // ---------------- material ----------------
-
+const SHAPES = `
+float inside3(vec2 q) { q = abs(q); return q.x * q.x * q.x + q.y * q.y * q.y - 1.0; }
+float edge(float d) { float w = max(fwidth(d), 1e-5); return smoothstep(-w, w, d); }
+// team colours over the body: p in metres on the car; w = how much is left as bare carbon
+vec3 livery(vec3 p, out float bare) {
+  float y = p.y, z = p.z, o = uSeed * 0.12, d; vec3 c = uC1;
+  if (uPat == 0) { d = 0.43 - 0.075 * z + 0.05 * sin(z * 1.7) + o * 0.4 - y; c = mix(c, uC3, edge(d + 0.016)); c = mix(c, uC2, edge(d)); }
+  else if (uPat == 1) { d = -z - 0.55 - 1.1 * (y - 0.5) + o; c = mix(c, uC3, edge(d + 0.05) * (1.0 - edge(d + 0.02))); c = mix(c, uC2, edge(d)); d = z - 1.15 + 2.6 * (0.52 - y) - 1.6; c = mix(c, uC2, edge(d)); }
+  else if (uPat == 2) { d = -z - 0.62 + 1.3 * abs(y - 0.56) + o; c = mix(c, uC3, edge(d + 0.045)); c = mix(c, uC2, edge(d)); d = z - 2.28 + abs(p.x) * 1.8; c = mix(c, uC2, edge(d)); }
+  else if (uPat == 3) { float q = -z - 0.1 + 0.55 * (y - 0.4) + o, s = abs(fract((z - y * 0.8) / 0.075) - 0.5) * 2.0; c = mix(c, uC2, edge(clamp(q * 1.15, -0.1, 1.1) - s)); d = z - 2.1 + abs(p.x) * 2.0; c = mix(c, uC2, edge(d)); d = 0.014 - abs(z - 2.02 + abs(p.x) * 2.0); c = mix(c, uC3, edge(d)); }
+  else { d = 0.4 - 0.05 * z - y + o * 0.3; c = mix(c, uC2, edge(d)); float q = z + 1.12 + (y - 0.5) * 0.9; for (int i = 0; i < 3; i++) c = mix(c, i == 1 ? uC3 : uC2, edge(0.035 - 0.008 * float(i) - abs(q + 0.13 * float(i)))); d = -z - 1.55 - (y - 0.5) * 0.9; c = mix(c, uC2, edge(d)); }
+  bare = z > -1.75 ? edge(0.315 - 0.045 * z - y) : 1.0; return c;
+}
+// 2 x 2 twill: 0 or 1 by tow direction, one half where it is too fine to see
+float twill(vec2 q) { q *= 400.0; vec2 c = floor(q), w = fwidth(q); float s = step(1.5, mod(c.x + c.y, 4.0)); s = mix(s, 0.5, 0.5 * abs(fract(s > 0.5 ? q.y : q.x) - 0.5)); return mix(s, 0.5, smoothstep(0.35, 1.0, max(w.x, w.y))); }
+`;
 function carPaint(team, num, lod, compound, share) {
-  const T = CARGLB.tex, blank = TEX.white1 || (TEX.white1 = canvasTex(2, 2, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); }, true, false));
-  const U = share || { uLivery: { value: carLivery(team, num) }, uTyre: { value: new THREE.Color((COMPOUNDS[compound] || COMPOUNDS.M).color) }, uHelm: { value: new THREE.Color(num % 2 ? team.c2 : team.c3 || team.c2) }, uSuit: { value: new THREE.Color(team.c1).lerp(new THREE.Color(team.c2), 0.15) },
-    uMarks: { value: tyreMarks() }, uWeave: { value: T.weave || blank }, uWeaveN: { value: T.weaveN || null }, uTyreN: { value: T.tyreN || null }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
-  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1 }), matte = team.finish === 'matte';
-  m.userData.u = U; const ao = { value: T['ao' + lod] || blank };
+  const blank = TEX.white1 || (TEX.white1 = canvasTex(2, 2, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); }, true, false)), col = h => ({ value: new THREE.Color(h) }), c3 = team.c3 || '#ffffff', seed = team.id.length * 7 + team.id.charCodeAt(1);
+  const U = share || { uLivery: { value: carLivery(team, num) }, uC1: col(team.c1), uC2: col(team.c2), uC3: col(c3), uRing: col(lumOf(team.c1) > lumOf(team.c2) ? team.c1 : team.c2), uPat: { value: Math.max(0, PATTERNS.indexOf(team.pattern || 'sweep')) }, uSeed: { value: seed % 5 - 2 }, uPod: col(num && team.drivers && team.drivers[1].num === num ? '#d8e600' : '#0a0a0b'),
+    uTyre: col((COMPOUNDS[compound] || COMPOUNDS.M).color), uTread: { value: 0 }, uHelm: col(num % 2 ? team.c2 : c3), uHelm2: col(num % 2 ? c3 : team.c1), uSuit: col(team.c1), uMarks: { value: tyreMarks() }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1 }), matte = team.finish === 'matte';
+  m.userData.u = U; const S = STRIP, tv = (1 - 2 * LV.side) / 2;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uAo: ao, uMatte: { value: matte ? 1 : 0 } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pbr; attribute vec3 aux; varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = pbr; vAux = aux; vUvC = uv; vOP = position;');
+    Object.assign(sh.uniforms, U, { uMatte: { value: matte ? 1 : 0 } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pbr; attribute vec3 aux; varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = pbr; vAux = aux; vUvC = uv; vOP = position; vON = normal;');
     const F = [
       ['#include <common>', `#include <common>
-varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP;
-uniform sampler2D uLivery, uMarks, uWeave, uWeaveN, uTyreN, uAo; uniform vec3 uTyre, uHelm, uSuit; uniform sampler2D uDash; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte;
-vec3 carN(vec3 n, vec3 p, vec2 uv, sampler2D t, float k) { vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 q1p = cross(q1, n), q0p = cross(n, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float d = max(dot(T, T), dot(B, B)), s = d == 0.0 ? 0.0 : inversesqrt(d); vec3 m = texture2D(t, uv).xyz * 2.0 - 1.0; return normalize(T * m.x * k * s + B * m.y * k * s + n * m.z); }`],
+varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP; varying vec3 vON;
+uniform sampler2D uLivery, uMarks, uDash; uniform vec3 uTyre, uHelm, uHelm2, uSuit, uC1, uC2, uC3, uRing, uPod; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte, uSeed, uTread; uniform int uPat;
+${SHAPES}`],
       ['#include <color_fragment>', `#include <color_fragment>
-int kind = int(vAux.x + 0.5); float rgh = vPbr.x, coatK = vPbr.z;
-if (kind == 1) { diffuseColor.rgb = texture2D(uLivery, vUvC).rgb; rgh = 0.34; if (uMatte > 0.5) { coatK = 0.12; rgh = 0.5; } }
-else if (kind == 2) diffuseColor.rgb = vColor.rgb * (0.35 + 1.3 * texture2D(uWeave, vUvC).g);
-else if (kind == 4) { diffuseColor.rgb = uHelm; rgh = 0.3; }
-else if (kind == 8) diffuseColor.rgb = uSuit;
-else if (kind == 3) {
-  float r = length(vOP.yz), side = smoothstep(0.075, 0.1, abs(vOP.x)), v = (r - 0.262) / 0.07;                     // sidewall: between the rim and the shoulder
-  if (v > 0.0 && v < 1.0) {
-    vec2 q = vec2(atan(vOP.y, vOP.z * sign(vOP.x)) / 6.28318, v); vec3 mk = texture2D(uMarks, q).rgb, av = vec3(v > 0.8 && v < 0.9 || v > 0.14 && v < 0.22 ? 0.68 : v > 0.22 && v < 0.78 ? 0.05 : 0.0, v > 0.3 && v < 0.7 ? 0.03 : 0.0, 0.0);
-    mk = mix(mk, av, uSpin) * side; diffuseColor.rgb = mix(mix(diffuseColor.rgb, uTyre * 0.85, mk.r), vec3(0.75), mk.g);                            // turning fast, the lettering smears into rings
-  } else if (r > 0.33) { diffuseColor.rgb *= 1.35 + 0.35 * sin(vOP.x * 90.0) * sin(vOP.x * 37.0); rgh = 0.86; }                                    // scrubbed tread
-}
-float carAo = vAux.y < -0.5 ? 1.0 : texture2D(uAo, vAux.yz).r;`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(rgh, rgh * 0.55, uWetC);'],
-      ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * vPbr.y;'],
-      ['#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (kind == 2) normal = carN(normal, -vViewPosition, vUvC, uWeaveN, 0.8); else if (kind == 3) normal = carN(normal, -vViewPosition, vUvC, uTyreN, 0.7);'],
+int kind = int(vAux.x + 0.5), zone = int(vAux.z + 0.5); float rgh = vPbr.x, coatK = vPbr.z, metalK = vPbr.y, carAo = vAux.y, groove = 0.0; vec3 P = vOP, an = abs(vON);
+if (kind == 1) {
+  vec2 uvS = vec2(P.x > 0.0 ? (${LV.z} - P.z) : (P.z + ${LV.z}), P.x > 0.0 ? 1.0 - (1.0 - P.y) * ${LV.side} : ${1 - LV.side} - (1.0 - P.y) * ${LV.side}), uvT = vec2(P.z + ${LV.z}, (1.0 + clamp(P.x / ${LV.top}, -1.0, 1.0)) * ${tv}); uvS.x /= ${2 * LV.z}; uvT.x /= ${2 * LV.z};
+  vec4 dS = texture2D(uLivery, uvS), dT = texture2D(uLivery, uvT), dec = vec4(0.0); float bare = 0.0; rgh = 0.3;
+  if (zone == 0) {
+    if (P.y > 0.52 && inside3(vec2(P.x / ${COCKPIT.w}, (P.z - ${COCKPIT.z}) / ${COCKPIT.l})) < 0.0) discard;
+    if (P.z > 0.37 && P.z < 0.44 && inside3(vec2((abs(P.x) - ${INLET.x}) / ${INLET.w}, (P.y - ${INLET.y}) / ${INLET.h})) < 0.0) discard;
+    if (P.z > -0.235 && P.z < -0.18 && inside3(vec2(P.x / ${SCOOP.w}, (P.y - ${SCOOP.y}) / ${SCOOP.h})) < 0.0) discard;
+  }
+  if (zone == 0 || zone == 6) { diffuseColor.rgb = livery(P, bare); if (zone == 6) bare = 0.0; dec = an.x > an.y * 0.42 ? dS : dT; if (an.z > 0.8) dec.a = 0.0; }
+  else {
+    diffuseColor.rgb = zone == 1 ? uC1 : zone == 3 ? uC3 : uC2;
+    if (zone == 4) { diffuseColor.rgb = mix(uC2, uC1, edge(P.z + 2.2 + (P.y - 0.62) * 0.8)); bare = edge(0.6 - 0.35 * (P.z + 2.2) - P.y); }
+    else if (zone == 5) bare = edge(0.5 - P.z - abs(P.x) * 1.6) * edge(P.z + 0.14);
+    if (vUvC.x > -0.5) { float s = floor(vUvC.x * 0.5 + 0.001), u = vUvC.x - 2.0 * s; vec2 q = vec2((mix(${S.z0}, ${S.z1}, u) + ${LV.z}) / ${2 * LV.z}, (1.0 + (s < 0.5 ? 1.0 : -1.0) * mix(s < 0.5 ? ${S.x0} : ${S.x1}, s < 0.5 ? ${S.x1} : ${S.x0}, vUvC.y) / ${LV.top}) * ${tv}); dec = texture2D(uLivery, q); if (u < 0.0 || u > 1.0 || vUvC.y < 0.0 || vUvC.y > 1.0) dec.a = 0.0; }
+  }
+  if (bare > 0.0) { float t = twill(an.y > 0.7 ? P.zx : P.zy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022 + 0.022 * t), bare); rgh = mix(rgh, 0.36 + 0.16 * t, bare); coatK = mix(coatK, 0.4, bare); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, dec.rgb, dec.a);
+  if (uMatte > 0.5) { coatK *= 0.12; rgh = max(rgh, 0.5); }
+} else if (kind == 2) { float t = twill(an.y > 0.7 ? P.zx : an.x > 0.7 ? P.zy : P.xy); diffuseColor.rgb = vec3(0.02 + 0.022 * t); rgh = vPbr.x - 0.06 + 0.16 * t; if (zone == 5) coatK = 0.6; }
+else if (kind == 4) {
+  vec3 h = (P - vec3(${HELM.map(v => v.toFixed(3)).join(', ')})) / vec3(0.122, 0.124, 0.148); float az = atan(h.x, h.z), v = 1.05 - abs(az) * 0.12, up = h.y;
+  diffuseColor.rgb = mix(uHelm, uHelm2, edge(up - 0.62 + 0.25 * h.z)); diffuseColor.rgb = mix(diffuseColor.rgb, uC3, edge(0.06 - abs(up - 0.5 + 0.25 * h.z))); diffuseColor.rgb = mix(diffuseColor.rgb, uHelm2, edge(-0.42 - up));
+  float vis = edge(0.36 - up - 0.05 * az * az) * edge(up + 0.24 - 0.03 * az * az) * edge(1.28 - abs(az)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.015), vis); diffuseColor.rgb = mix(diffuseColor.rgb, uC1, vis * edge(up - 0.23 + 0.05 * az * az)); rgh = mix(0.25, 0.06, vis);
+} else if (kind == 8) { diffuseColor.rgb = zone == 1 ? uC2 * 0.6 + 0.01 : zone == 2 ? vec3(0.03) : uSuit; }
+else if (kind == 9) {
+  float r = length(P.yz), a = atan(P.y, P.z), slot = edge(0.3 - abs(fract(a * 1.5915) - 0.5)) * edge(r - 0.085) * edge(0.158 - r); slot = mix(slot, 0.6 * edge(r - 0.085) * edge(0.158 - r), uSpin);
+  diffuseColor.rgb = mix(vec3(0.03), vec3(0.004), slot); rgh = 0.35 + slot * 0.4; coatK *= 1.0 - slot; float ringK = edge(0.0085 - abs(r - 0.188)); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, ringK); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, edge(0.004 - abs(r - 0.076)));
+} else if (kind == 3) {
+  float r = length(P.yz), v = (r - 0.25) / 0.088, ax = abs(P.x), a = atan(P.y, P.z * sign(P.x)) / 6.28318, wall = smoothstep(0.35, 0.62, an.x);
+  if (r < 0.341) {
+    vec3 mk = texture2D(uMarks, vec2(a, v)).rgb, av = vec3(v > 0.8 && v < 0.9 || v > 0.14 && v < 0.22 ? 0.68 : v > 0.22 && v < 0.78 ? 0.05 : 0.0, v > 0.3 && v < 0.7 ? 0.03 : 0.0, 0.0);
+    mk = mix(mk, av, uSpin) * wall * step(0.0, v) * step(v, 1.0); diffuseColor.rgb = mix(mix(diffuseColor.rgb, uTyre * 0.85, mk.r), vec3(0.75), mk.g); rgh = 0.6 + 0.1 * sin(r * 1400.0);
+  } else {
+    float s = a * 2.26, n = sin(P.x * 90.0) * sin(P.x * 37.0) + 0.5 * sin(P.x * 311.0); diffuseColor.rgb *= 1.25 + 0.22 * n; rgh = 0.78 + 0.06 * n;                              // scrubbed tread
+    if (uTread > 0.5) {
+      float w = uTread > 1.5 ? 0.17 : 0.11, g1 = abs(fract((s + ax * 0.9) / 0.0754) - 0.5), chan = max(edge(0.006 - abs(ax - 0.028)), edge(0.005 - abs(ax - 0.085)));
+      groove = max(mix(edge(w - g1), w * 2.0, uSpin * 0.85), chan * step(1.5, uTread) + chan * 0.7); diffuseColor.rgb *= 1.0 - 0.85 * groove; rgh = mix(rgh, 0.95, groove);
+    }
+  }
+} else if (zone == 7) diffuseColor.rgb = uPod;`],
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(rgh, rgh * (kind == 3 ? 0.5 : 0.6), uWetC);'],
+      ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * metalK;'],
       ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (kind == 6) totalEmissiveRadiance += vec3(9.0, 0.15, 0.08) * uRainL;
+if (kind == 6) { vec2 q = fract(P.xy / 0.0145) - 0.5; float led = smoothstep(0.5, 0.2, length(q)), far = smoothstep(0.3, 0.9, fwidth(P.y) / 0.0145); diffuseColor.rgb = vec3(0.05, 0.004, 0.004); totalEmissiveRadiance += mix(vec3(2.6, 0.03, 0.02) + vec3(16.0, 1.2, 0.6) * led, vec3(9.0, 0.35, 0.2), far) * uRainL; }
 else if (kind == 7) { diffuseColor.rgb = vec3(0.004); totalEmissiveRadiance += texture2D(uDash, vec2(1.0 - (vOP.x - uDashBox.x) * uDashBox.z, (vOP.y - uDashBox.y) * uDashBox.w)).rgb * 0.7; }
-else if (kind == 5) { float r = length(vOP.yz); totalEmissiveRadiance += vec3(5.0, 0.9, 0.08) * uBrake * smoothstep(0.23, 0.12, r); }`],
-      ['#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat * coatK;') + '\nif (kind == 2) { material.specularColor *= 0.55; material.specularF90 = 0.45; }'],
-      ['#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= carAo; reflectedLight.indirectSpecular *= mix(carAo, 1.0, 0.25); clearcoatSpecularIndirect *= mix(carAo, 1.0, 0.35);'],
+else if (kind == 5) { float r = length(vOP.yz); totalEmissiveRadiance += vec3(5.0, 0.9, 0.08) * uBrake * smoothstep(0.21, 0.12, r); }`],
+      ['#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat * coatK;') + '\nif (kind == 2 || kind == 3) { material.specularColor *= 0.6; material.specularF90 = 0.5; }'],
+      ['#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= carAo; reflectedLight.indirectSpecular *= mix(carAo, 1.0, 0.2); clearcoatSpecularIndirect *= mix(carAo, 1.0, 0.3);'],
     ];
     for (const [a, b] of F) sh.fragmentShader = sh.fragmentShader.replace(a, b);
   };
-  m.customProgramCacheKey = () => 'carpaint1';
+  m.customProgramCacheKey = () => 'carpaint2';
   return m;
 }
 
@@ -209,19 +180,18 @@ const GLB_WHEELS = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
 function contactShadow() {                                // soft dark patch the car always leaves on the road, whatever the light
   const t = TEX.contact || (TEX.contact = canvasTex(256, 128, (g, w, h) => {
     const s = w / 6; g.clearRect(0, 0, w, h); g.filter = 'blur(6px)'; g.fillStyle = 'rgba(0,0,0,.95)'; const box = (x0, x1, y, hw) => g.fillRect(w / 2 + x0 * s, h / 2 + (y - hw) * s, (x1 - x0) * s, hw * 2 * s);
-    box(-2.2, 1.7, 0, 0.62); box(-1.3, 0.9, 0, 0.78); box(2.1, 2.75, 0, 0.92); g.fillStyle = '#000'; for (const y of [-0.8, 0.8]) { box(1.55, 2.1, y, 0.17); box(-2.05, -1.45, y, 0.22); }
+    box(-1.9, 1.5, 0, 0.5); box(-1.1, 0.75, 0, 0.7); box(2.3, 2.7, 0, 0.84); g.fillStyle = '#000'; for (const k of [-1, 1]) { box(1.62, 2.12, k * 0.81, 0.13); box(-1.78, -1.28, k * 0.7625, 0.17); }
   }));
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.9 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.018; return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.8 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.018; return m;
 }
 function createGlbCar(team, driver, compound) {
   const root = new THREE.Group(); root.rotation.order = 'YZX';
   const inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; inner.position.x = GLB_SHIFT; root.add(inner);   // model +Z forward -> our +X
   const L1 = CARGLB.lods.lod1, mid = carPaint(team, driver ? driver.num : 0, 'lod1', compound), near = CARGLB.lods.lod0 ? carPaint(team, 0, 'lod0', compound, mid.userData.u) : null;
-  const fl = new THREE.Vector3().setFromMatrixPosition(L1.pivots.wheel_FL), ls = Math.sign(fl.x) || 1;   // model: +z forward, x toward the car's left (ls)
-  const cls = (x, y, z) => z > fl.z + 0.45 && y < 0.42 && Math.abs(x) > 0.28 ? (x * ls > 0 ? 1 : 2) : 0, swap = [];
+  const swap = [];
   const mesh = (geoOf, cast) => { const m = new THREE.Mesh(geoOf('lod1'), mid); m.castShadow = cast; m.receiveShadow = true; swap.push([m, geoOf]); return m; };
-  const body = mesh(l => splitWing(glbGeo(l, 'body'), cls)[0], true); inner.add(body);
-  const fw = [1, 2].map(k => { const grp = new THREE.Group(); grp.add(mesh(l => splitWing(glbGeo(l, 'body'), cls)[k], true)); grp.userData.droop = { axis: 'z', ang: -0.13 * (k === 2 ? -ls : ls) }; inner.add(grp); return grp; });
+  const body = mesh(l => glbGeo(l, 'body'), true); inner.add(body);
+  const fw = ['wingL', 'wingR'].map((p, k) => { const grp = new THREE.Group(); grp.add(mesh(l => glbGeo(l, p), true)); grp.userData.droop = { axis: 'z', ang: k ? 0.13 : -0.13 }; inner.add(grp); return grp; });
   const bodyLow = new THREE.Mesh(glbGeo('lod2', 'all', true), mid); bodyLow.visible = false; inner.add(bodyLow);
   const rf = new THREE.Group(); L1.pivots.flap.decompose(rf.position, rf.quaternion, rf.scale); rf.add(mesh(l => glbGeo(l, 'flap'), true)); inner.add(rf);
   const wheels = [], pivots = [];
@@ -242,10 +212,10 @@ function carDetail(v, dist) {
 }
 // per-frame state of the car's surfaces: compound colour, wheel speed, brake heat, rain light
 function carSurfaces(v, c, dt, lightOn, steer) {
-  const u = v.u; if (v.markC !== c.compound) { v.markC = c.compound; u.uTyre.value.set((COMPOUNDS[c.compound] || COMPOUNDS.M).color); }
+  const u = v.u; if (v.markC !== c.compound) { v.markC = c.compound; u.uTread.value = c.compound === 'W' ? 2 : COMPOUNDS[c.compound] && COMPOUNDS[c.compound].wet ? 1 : 0; u.uTyre.value.set((COMPOUNDS[c.compound] || COMPOUNDS.M).color); }
   u.uSpin.value = clamp((c.v - 6) / 14, 0, 1); u.uRainL.value = lightOn ? 1 : 0.02;
   const brk = c.ctl ? c.ctl.brk || 0 : c.brk || 0, hot = brk > 0.3 && c.v > 25 ? 1 : 0; v.brakeT = (v.brakeT || 0) + ((hot ? 1 : 0) - (v.brakeT || 0)) * Math.min(1, dt * (hot ? 2.2 : 0.7)); u.uBrake.value = v.brakeT * v.brakeT;
-  if (v.steer) v.steer.rotation.z = -steer * 6;
+  if (v.steer) v.steer.rotation.z = -steer * 3.5;
   if (R3.views[0].car === c && R3.views[0].mode === 3) carDash(v, c, dt);
 }
 // steering-wheel display and shift lights, redrawn about 12 times a second in the cockpit view only
