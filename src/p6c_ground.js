@@ -31,9 +31,9 @@ void ground(inout vec3 c) {
   vec4 st = texture2D(uNz, vec2(d * 0.61, s * 0.0047)), st2 = texture2D(uNz, vec2(d * 0.23 + 0.4, s * 0.0021));       // noise pulled out along the track
   c = uTint * mix(vec3(1.0), tx, 0.9) * (0.84 + 0.3 * M.r);
   c *= 1.0 - 0.10 * (step(0.5, fract(floor(d / 4.3) * 0.37 + floor(s / 71.0) * 0.61))) ;                             // paving lanes laid at different times
-  float seam = abs(fract(d / 4.3) - 0.5) * 4.3; seam = abs(seam - 2.15); c *= 1.0 - 0.45 * smoothstep(0.045, 0.01, seam) * smoothstep(0.35, 0.6, st2.g) * (1.0 - far);
+  float seam = abs(fract(d / 4.3) - 0.5) * 4.3; seam = abs(seam - 2.15); c *= 1.0 - 0.32 * smoothstep(0.045, 0.01, seam) * smoothstep(0.35, 0.6, st2.g) * (1.0 - far);
   float g = exp(-off * off / 3.4), tr = exp(-pow((abs(off) - 0.8) / 0.36, 2.0));
-  float rub = clamp(g * 0.62 + tr * (0.22 + 0.55 * st.r), 0.0, 1.0) * uPt.x; c *= mix(vec3(1.0), vec3(0.3, 0.3, 0.315), rub); gRough = mix(0.93, 0.86, rub); gSpec = 1.0 - 0.75 * rub;
+  float rub = clamp(g * 0.62 + tr * (0.22 + 0.55 * st.r), 0.0, 1.0) * uPt.x; c *= mix(vec3(1.0), vec3(0.38, 0.38, 0.395), rub); gRough = mix(0.93, 0.86, rub); gSpec = 1.0 - 0.75 * rub;
   float sk = smoothstep(0.52, 0.72, texture2D(uNz, vec2(d * 1.37 + 0.2, s * 0.0083)).g) * exp(-off * off / 9.0) * brk; c *= 1.0 - 0.55 * sk;      // locked-wheel streaks where they brake
   float dust = (1.0 - smoothstep(0.1, 1.9, edge + (M2.r - 0.5) * 1.2)); c = mix(c, vec3(0.125, 0.11, 0.09) * lum, dust * 0.35);                     // dust and marbles off line
   wet *= 1.0 - uDryLine * exp(-off * off / 5.0);
@@ -112,4 +112,26 @@ function brakeMap(T, V) {
   for (let i = 0; i < N; i++) { const a = V[i], b = V[(i + 4) % N]; raw[i] = clamp(((a * a - b * b) / (8 * T.ds) - 12) / 22, 0, 1); }
   for (let i = 0; i < N; i++) { let s = 0; for (let k = -6; k <= 6; k++) s += raw[(i + k + N) % N]; out[i] = s / 13; }
   return out;
+}
+// ---------------- tyre marks laid live ----------------
+// one strip of short quads per sliding wheel; the oldest are overwritten, so a race keeps its last ~2,000 marks
+const MARKS = { n: 2200, k: 0, mesh: null };
+function initTyreMarks() {
+  if (MARKS.mesh) { R3.scene.remove(MARKS.mesh); MARKS.mesh.geometry.dispose(); MARKS.mesh.material.dispose(); }
+  const n = MARKS.n, g = new THREE.BufferGeometry(), idx = new Uint16Array(n * 6);
+  for (let i = 0; i < n; i++) idx.set([0, 1, 2, 2, 1, 3].map(v => v + i * 4), i * 6);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 16), 4)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  MARKS.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6 }));
+  MARKS.mesh.frustumCulled = false; MARKS.k = 0; R3.scene.add(MARKS.mesh);
+}
+// wheel w of car c touches the ground at (x, y) in the track plane; on = how hard it slides (0 lifts the pen)
+function tyreMark(c, w, x, y, h, on) {
+  const P = c._marks || (c._marks = []), L = P[w]; if (on < 0.05 || SURFACE.wet.value > 0.3) { P[w] = null; return; }
+  if (!L || Math.hypot(x - L.x, y - L.y) > 8) { P[w] = { x, y, h, a: 0, rx: 0, ry: 0 }; return; }
+  const dx = x - L.x, dy = y - L.y, len = Math.hypot(dx, dy); if (len < 0.3) return;
+  const hw = w < 2 ? 0.15 : 0.19, rx = -dy / len * hw, ry = dx / len * hw, a = Math.min(0.62, on * 0.6), g = MARKS.mesh.geometry, p = g.attributes.position, q = g.attributes.color, k = MARKS.k, sx = L.rx || rx, sy = L.ry || ry;
+  p.array.set([L.x + sx, L.h + 0.012, -(L.y + sy), L.x - sx, L.h + 0.012, -(L.y - sy), x + rx, h + 0.012, -(y + ry), x - rx, h + 0.012, -(y - ry)], k * 12);
+  for (let v = 0; v < 4; v++) q.array.set([0.012, 0.012, 0.013, v < 2 ? L.a : a], k * 16 + v * 4);
+  p.addUpdateRange(k * 12, 12); q.addUpdateRange(k * 16, 16); p.needsUpdate = q.needsUpdate = true;
+  P[w] = { x, y, h, a, rx, ry }; MARKS.k = (k + 1) % MARKS.n;
 }

@@ -1662,6 +1662,7 @@ function initParticles() {
   R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(500, 0xd9dde2, 1.6, false, 1.6, 1.1, -0.6, 0.35), dust: new Particles(400, 0xb89a6e, 1.8, false, 1.4, 1.6, -0.2, 0.45) };
   if (R3.wetness > 0 || R3.dynWx) R3.fx.spray = new Particles(1100, 0xdfe4ea, 1.3, false, 0.9, 1.6, -0.2, 0.07 + 0.07 * R3.wetness);
   for (const s of Object.values(R3.fx)) { s.floor = -1e9; R3.scene.add(s.pts); }
+  initTyreMarks();
   // falling rain: short streaks in a box that travels with the camera
   if (R3.rain) { R3.scene.remove(R3.rain); R3.rain.geometry.dispose(); R3.rain = null; }
   if (R3.wetness > 0 || R3.dynWx) {
@@ -1737,9 +1738,10 @@ function updateParticles(W, dt, focus) {
       for (let k = 0; k < n; k++) { const [x, y] = wpt(-REGS.wheelbase * 0.5 - 0.4, (Math.random() - 0.5) * 1.8); R3.fx.spray.emit(x, P.h + 0.3 + Math.random() * 0.4, -y, cy * v * 0.35 + (Math.random() - 0.5) * 3, 1.0 + Math.random() * 2.2, -sy * v * 0.35 + (Math.random() - 0.5) * 3); }
     }
     if (c.lockup > 0 && Math.random() < 0.7) { const [x, y] = wpt(REGS.wheelbase * 0.55, Math.random() < 0.5 ? 0.79 : -0.79); R3.fx.smoke.emit(x, P.h + 0.25, -y, (Math.random() - 0.5) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2); }
-    if (!c.ctl) continue;
+    if (!c.ctl) { for (let w = 0; w < 2; w++) { const [x, y] = wpt(REGS.wheelbase * 0.55, w ? 0.79 : -0.79); tyreMark(c, w, x, y, P.h, c.lockup > 0 ? 0.9 : 0); } continue; }
     for (let w = 0; w < 4; w++) {
       const lx = w < 2 ? REGS.wheelbase * 0.55 : -REGS.wheelbase * 0.45, lz = w % 2 ? 0.79 : -0.79, [x, y] = wpt(lx, lz);
+      tyreMark(c, w, x, y, P.h, v > 3 && c.surf[w] !== SURF.GRAVEL && c.surf[w] !== SURF.GRASS ? clamp((c.sl[w] - 1.15) * 2.2, 0, 1) : 0);
       if (c.sl[w] > 1.35 && v > 3 && Math.random() < 0.6) R3.fx.smoke.emit(x, P.h + 0.25, -y, (Math.random() - 0.5) * 2, 0.6 + Math.random(), (Math.random() - 0.5) * 2);
       if ((c.surf[w] === SURF.GRAVEL || c.surf[w] === SURF.GRASS) && v > 8 && Math.random() < 0.7) R3.fx.dust.emit(x, P.h + 0.2, -y, -cy * v * 0.2 + (Math.random() - 0.5) * 3, 1 + Math.random() * 1.5, sy * v * 0.2 + (Math.random() - 0.5) * 3);
     }
