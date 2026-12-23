@@ -231,14 +231,14 @@ function buildStands(T, G, spots, add, night) {
 function buildGrassEdge(T, G, okL, okR, bL, bR) {
   SIDE.near = []; if (R3.q.shadows < 2048) return;
   const tex = TEX.blades || (TEX.blades = canvasTex(256, 64, (g, w, h) => { const r = sideRnd(3); g.lineCap = 'round'; for (let k = 0; k < 150; k++) { const x = 6 + r() * 244, l = 0.55 + r() * 0.6, t = h * (0.1 + r() * 0.6); g.strokeStyle = `rgb(${112 * l | 0},${132 * l | 0},${54 * l | 0})`; g.lineWidth = 1.6 + r() * 1.6; g.beginPath(); g.moveTo(x, h); g.quadraticCurveTo(x, h * 0.5, x + (r() - 0.5) * 22, t); g.stroke(); } }));
-  const P = [], N = [], U = [], C = [], I = []; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3, c = Math.cos(a) * 0.42, s = Math.sin(a) * 0.42, v = P.length / 3; P.push(-c, 0, -s, c, 0, s, c, 0.17, s, -c, 0.17, -s); for (let j = 0; j < 4; j++) { N.push(0, 1, 0); C.push(...(j < 2 ? [0.75, 0.75, 0.75] : [1, 1, 1])); } U.push(0, 0.02, 1, 0.02, 1, 1, 0, 1); I.push(v, v + 1, v + 2, v, v + 2, v + 3); }
+  const P = [], N = [], U = [], C = [], I = []; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3, c = Math.cos(a) * 0.42, s = Math.sin(a) * 0.42, v = P.length / 3; P.push(-c, 0, -s, c, 0, s, c, 0.1, s, -c, 0.1, -s); for (let j = 0; j < 4; j++) { N.push(0, 1, 0); C.push(...(j < 2 ? [0.75, 0.75, 0.75] : [1, 1, 1])); } U.push(0, 0.02, 1, 0.02, 1, 1, 0, 1); I.push(v, v + 1, v + 2, v, v + 2, v + 3); }
   const geo = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); geo.setIndex(I);
-  const list = [], r = sideRnd(808), grass = (THEME[T.env.theme] || THEME.park).ground === 'grass', put = (i, d, s) => { const h = T.h[i] - 0.05 - (T.bank[i] ? clamp(d, -22, 22) * Math.tan(T.bank[i]) : 0), l = 0.8 + r() * 0.5; list.push({ m: new THREE.Matrix4().makeRotationY(r() * 6.28).scale(new THREE.Vector3(s, s * (0.7 + r() * 0.7), s)).setPosition(T.x[i] + T.nx[i] * d + T.tx[i] * r() * 2, h, -(T.y[i] + T.ny[i] * d + T.ty[i] * r() * 2)), c: new THREE.Color(l * (0.6 + r() * 0.2), l * 0.66, l * 0.55) }); };
+  const list = [], r = sideRnd(808), grass = (THEME[T.env.theme] || THEME.park).ground === 'grass', put = (i, d, s) => { const h = T.h[i] - 0.05 - (T.bank[i] ? clamp(d, -22, 22) * Math.tan(T.bank[i]) : 0), l = 0.8 + r() * 0.5; list.push({ m: new THREE.Matrix4().makeRotationY(r() * 6.28).scale(new THREE.Vector3(s, s * (0.7 + r() * 0.7), s)).setPosition(T.x[i] + T.nx[i] * d + T.tx[i] * r() * 2, h, -(T.y[i] + T.ny[i] * d + T.ty[i] * r() * 2)), c: new THREE.Color(l * (0.62 + r() * 0.2), l * 0.7, l * 0.58) }); };
   if (!grass) return;
   for (let i = 0; i < T.N; i++) for (const [ok, bar, sd, surf, w, kb] of [[okL, bL, 1, T.surfL, T.wl, T.kerbL], [okR, bR, -1, T.surfR, T.wr, T.kerbR]]) {
     if (T.bridge[i] || (T.pit && sd === T.pit.sign && fwdDist(T, T.pit.sEntry, i * T.ds) < T.pit.len)) continue; const e = w[i] + (kb[i] ? 1.6 : 0.35), b = Math.abs(bar(i));
-    if (surf[i] === SURF.GRASS && ok(i)) for (let k = 0; k < 7; k++) { const d = e + Math.pow(r(), 2.2) * 7; if (d < b - 0.2) put(i, sd * d, 0.45 + r() * 0.45); }
-    if (ok(i) && r() < 0.8) put(i, sd * (b + 0.35 + r() * 0.5), 1.1 + r() * 0.9);
+    if (surf[i] === SURF.GRASS && ok(i)) for (let k = 0; k < 14; k++) { const d = e + Math.pow(r(), 2.2) * 8; if (d < b - 0.2) put(i, sd * d, 0.4 + r() * 0.5); }
+    if (ok(i) && r() < 0.8) put(i, sd * (b + 0.35 + r() * 0.5), 1.4 + r() * 1.2);
   }
   SIDE.near = scatter(G, geo, cutoutMaterial(tex), list, { cell: 90 });
 }
