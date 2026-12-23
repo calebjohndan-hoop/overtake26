@@ -11,8 +11,9 @@ for (const def of JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'u
     if (!cur || tvSees(cur, s, T) < 0) { cur = cams.reduce((p, q) => tvSees(q, s, T) > tvSees(p, s, T) ? q : p); cuts++; if (tvSees(cur, s, T) < 0) cur = null; }
     if (!cur) unseen += 2;
   }
-  const gap = T.L / cuts, ok = unseen === 0 && gap > 90; if (!ok) bad++;
-  console.log((ok ? 'ok   ' : 'FAIL ') + def.id.padEnd(12), 'cameras', String(cams.length).padStart(3), ' cuts per lap', String(cuts).padStart(3), ' metres per shot', gap.toFixed(0).padStart(4), ' unseen', unseen, ' built in', ms, 'ms');
+  let low = 0; for (const c of cams) for (let i = 0; i < T.N; i += 3) if (Math.hypot(T.x[i] - c.p.x, T.y[i] + c.p.z) < 35 && c.p.y < T.h[i] + 5) { low++; break; }      // a 4 m fence nearby must not reach the lens
+  const gap = T.L / cuts, ok = unseen === 0 && low === 0 && gap > 90; if (!ok) bad++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + def.id.padEnd(12), 'cameras', String(cams.length).padStart(3), ' cuts per lap', String(cuts).padStart(3), ' metres per shot', gap.toFixed(0).padStart(4), ' unseen', unseen, ' below a fence', low, ' built in', ms, 'ms');
 }
 process.exit(bad ? 1 : 0);
 })();`);
