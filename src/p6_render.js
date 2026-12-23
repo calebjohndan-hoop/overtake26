@@ -1651,7 +1651,7 @@ function updateParticles(W, dt, focus) {
 }
 
 // ---------------- cameras (one per viewport) ----------------
-const CAM_NAMES = ['CHASE', 'FAR CHASE', 'T-CAM', 'COCKPIT', 'NOSE', 'TV', 'ORBIT', 'FRONT WING', 'REAR VIEW', 'HELICAM'];
+const CAM_NAMES = ['CHASE', 'FAR CHASE', 'T-CAM', 'COCKPIT', 'NOSE', 'TV', 'ORBIT', 'FRONT WING', 'REAR VIEW', 'HELICAM', 'ACTION'];
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX');
 function updateView(view, dt, T, alpha, session) {
   R3.fdt = dt; const car = view.car; if (!car) return;
@@ -1691,6 +1691,7 @@ function updateView(view, dt, T, alpha, session) {
       fov = tvShot(view, car, T, x, h, y, dt); lensD = 0.1;
       break;
     }
+    case 10: fov = actionShot(view, car, T, x, h, y, yaw, dt); lensD = 0.02; break;
     case 7: case 8: {                                          // front-wing endplate cam / rear-facing T-cam (mirror view)
       const fw = mode === 7, off = fw ? [2.3, 0.34, 0.42] : [-0.6, 1.12, 0];
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
@@ -1720,7 +1721,7 @@ function updateView(view, dt, T, alpha, session) {
   if (view === R3.views[0]) { LOOK.dof = lensD; LOOK.focus = cam.position.distanceTo(_v2.set(x, h, -y)); }
   // depth precision grows with the near plane: onboard cameras need it close, outside cameras keep distant surfaces
   // (run-off, pit lane, terrain edges) from flickering through each other
-  const near = mode === 3 ? 0.06 : mode === 2 || mode === 4 || mode === 7 || mode === 8 ? 0.12 : mode === 0 || mode === 1 ? 0.35 : 0.6;
+  const near = mode === 3 ? 0.06 : mode === 2 || mode === 4 || mode === 7 || mode === 8 ? 0.12 : mode === 0 || mode === 1 || mode === 10 ? 0.35 : 0.6;
   if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
   if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }
   const vis = R3.cars.find(v => v.car === car);

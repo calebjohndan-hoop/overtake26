@@ -95,7 +95,7 @@ function saveGhost(id, G) {
 }
 function confirmReset() { const now = Date.now(); if (MENU.resetAsk && now - MENU.resetAsk < 3000) { MENU.resetAsk = 0; return true; } MENU.resetAsk = now; const b = document.querySelector('[data-act="season-reset"]'); if (b) b.textContent = 'Click again to confirm'; return false; }
 // ---------------- Instant replay (last 90 s, from the pause menu) ----------------
-const RP_CAMS = [['TV', 5], ['CHASE', 0], ['T-CAM', 2], ['HELICAM', 9], ['ONBOARD', 3], ['REAR', 8]];
+const RP_CAMS = [['TV', 5], ['CHASE', 0], ['ACTION', 10], ['T-CAM', 2], ['HELICAM', 9], ['ONBOARD', 3], ['REAR', 8]];
 function startReplay() {
   const W = STATE.W, R = W && W.rp; if (!R || R.count < 60) { hudMsg(0, 'Nothing to replay yet', 1.2); return; }
   const oldest = R.t[(R.head - R.count + R.cap) % R.cap], newest = R.t[(R.head - 1 + R.cap) % R.cap];

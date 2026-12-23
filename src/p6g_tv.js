@@ -30,3 +30,16 @@ function tvShot(view, car, T, x, h, y, dt) {
   cam.position.copy(c.p); cam.up.set(0, 1, 0); cam.lookAt(look.x + Math.sin(t * 1.9) * d * 0.0009, look.y + Math.sin(t * 2.7 + 1) * d * 0.0007, look.z + Math.cos(t * 1.6) * d * 0.0009);
   const fov = clamp(2 * Math.atan((2.5 + 14 / Math.max(d, 8)) / d) * 57.3, 2.4, 50); if (cut) cam.fov = fov + 0.1; return fov;
 }
+
+// low shots from a camera car running with yours: [seconds, from, to, field of view, tilt] in metres ahead, to the open side, up
+const ACTION = [[6, [-4.3, 2.5, 0.75], [0.7, 0, 0.5], 44, -0.17], [6, [5.4, 2.3, 0.6], [0.4, 0, 0.55], 42, 0.06], [5, [-0.6, 3.7, 0.55], [0.5, 0, 0.5], 50, 0.05], [5, [7.2, 0.7, 0.8], [0, 0.2, 0.6], 38, 0], [5, [-6.4, 0.9, 0.65], [2, 0, 0.6], 46, 0.04], [5, [2.7, 1.9, 1.7], [-0.2, 0, 0.5], 52, -0.08]];
+const _acP = new THREE.Vector3(), _acL = new THREE.Vector3();
+function actionShot(view, car, T, x, h, y, yaw, dt) {
+  const cam = view.cam, A = view.act || (view.act = { k: -1, t: 0 }), i = trackIdx(T, car.s), d = (x - T.x[i]) * T.nx[i] + (y - T.y[i]) * T.ny[i], room = [T.barL[i] - d, T.barR[i] + d]; let cut = false;
+  if ((A.t -= dt) <= 0 || !view.init) { A.k = (A.k + 1) % ACTION.length; A.t = ACTION[A.k][0]; A.side = room[0] > room[1] ? 1 : -1; cut = view.init = true; }
+  const [len, p, q, fov, tilt] = ACTION[A.k], u = 1 - A.t / len, near = Math.max(1.3, Math.min(p[1], room[A.side > 0 ? 0 : 1] - 0.5)), k = car.v * 0.00016, t = performance.now() / 1000;      // never through the barrier
+  A.yaw = cut ? yaw : _lerpA(A.yaw, yaw, 1 - Math.exp(-dt * 7)); const c = Math.cos(A.yaw), s = Math.sin(A.yaw), at = (v, a, b, e) => v.set(x + c * a - s * b, h + e, -(y + s * a + c * b));
+  at(_acP, p[0] + (u - 0.5) * 0.9, A.side * near, p[2] + Math.sin(t * 23) * k); at(_acL, q[0] + (u - 0.5) * 0.3, A.side * q[1], q[2] + Math.sin(t * 17 + 1) * k);
+  cam.position.copy(_acP); const l = Math.hypot(_acL.x - _acP.x, _acL.z - _acP.z), r = tilt * A.side; cam.up.set((_acP.z - _acL.z) / l * Math.sin(r), Math.cos(r), (_acL.x - _acP.x) / l * Math.sin(r)); cam.lookAt(_acL);
+  if (cut) cam.fov = fov + 0.1; return fov;
+}
