@@ -94,7 +94,7 @@ float twill(vec2 q) { q *= 400.0; vec2 c = floor(q), w = fwidth(q); float s = st
 function carPaint(team, num, lod, compound, share) {
   const blank = TEX.white1 || (TEX.white1 = canvasTex(2, 2, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); }, true, false)), col = h => ({ value: new THREE.Color(h) }), c3 = team.c3 || '#ffffff', seed = team.id.length * 7 + team.id.charCodeAt(1);
   const U = share || { uLivery: { value: carLivery(team, num) }, uC1: col(team.c1), uC2: col(team.c2), uC3: col(c3), uRing: col(lumOf(team.c1) > lumOf(team.c2) ? team.c1 : team.c2), uPat: { value: Math.max(0, PATTERNS.indexOf(team.pattern || 'sweep')) }, uSeed: { value: seed % 5 - 2 }, uPod: col(num && team.drivers && team.drivers[1].num === num ? '#d8e600' : '#0a0a0b'),
-    uTyre: col((COMPOUNDS[compound] || COMPOUNDS.M).color), uTread: { value: 0 }, uHelm: col(num % 2 ? team.c2 : c3), uHelm2: col(num % 2 ? c3 : team.c1), uSuit: col(team.c1), uMarks: { value: tyreMarks() }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+    uTyre: col((COMPOUNDS[compound] || COMPOUNDS.M).color), uTread: { value: 0 }, uHelm: col(num % 2 ? team.c2 : c3), uHelm2: col(num % 2 ? c3 : team.c1), uSuit: col(team.c1), uMarks: { value: tyreMarks() }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uFace: { value: wheelFace() }, uMirror: { value: blank }, uMirK: { value: 0 }, uPillar: { value: 1 }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1 }), matte = team.finish === 'matte';
   m.userData.u = U; const S = STRIP, tv = (1 - 2 * LV.side) / 2;
   m.onBeforeCompile = sh => {
@@ -103,7 +103,7 @@ function carPaint(team, num, lod, compound, share) {
     const F = [
       ['#include <common>', `#include <common>
 varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP; varying vec3 vON;
-uniform sampler2D uLivery, uMarks, uDash; uniform vec3 uTyre, uHelm, uHelm2, uSuit, uC1, uC2, uC3, uRing, uPod; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte, uSeed, uTread; uniform int uPat;
+uniform sampler2D uLivery, uMarks, uDash, uFace, uMirror; uniform vec3 uTyre, uHelm, uHelm2, uSuit, uC1, uC2, uC3, uRing, uPod; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte, uSeed, uTread, uMirK, uPillar; uniform int uPat;
 ${SHAPES}`],
       ['#include <color_fragment>', `#include <color_fragment>
 int kind = int(vAux.x + 0.5), zone = int(vAux.z + 0.5); float rgh = vPbr.x, coatK = vPbr.z, metalK = vPbr.y, carAo = vAux.y, groove = 0.0; vec3 P = vOP, an = abs(vON);
@@ -119,18 +119,19 @@ if (kind == 1) {
   else {
     diffuseColor.rgb = zone == 1 ? uC1 : zone == 3 ? uC3 : uC2;
     if (zone == 4) { diffuseColor.rgb = mix(uC2, uC1, edge(P.z + 2.2 + (P.y - 0.62) * 0.8)); bare = edge(0.6 - 0.35 * (P.z + 2.2) - P.y); }
-    else if (zone == 5) bare = edge(0.5 - P.z - abs(P.x) * 1.6) * edge(P.z + 0.14);
+    else if (zone == 5) bare = edge(0.5 - P.z - abs(P.x) * 1.6) * edge(P.z + 0.14) * step(0.12, abs(P.x));
     if (vUvC.x > -0.5) { float s = floor(vUvC.x * 0.5 + 0.001), u = vUvC.x - 2.0 * s; vec2 q = vec2((mix(${S.z0}, ${S.z1}, u) + ${LV.z}) / ${2 * LV.z}, (1.0 + (s < 0.5 ? 1.0 : -1.0) * mix(s < 0.5 ? ${S.x0} : ${S.x1}, s < 0.5 ? ${S.x1} : ${S.x0}, vUvC.y) / ${LV.top}) * ${tv}); dec = texture2D(uLivery, q); if (u < 0.0 || u > 1.0 || vUvC.y < 0.0 || vUvC.y > 1.0) dec.a = 0.0; }
   }
   if (bare > 0.0) { float t = twill(an.y > 0.7 ? P.zx : P.zy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022 + 0.022 * t), bare); rgh = mix(rgh, 0.36 + 0.16 * t, bare); coatK = mix(coatK, 0.4, bare); }
   diffuseColor.rgb = mix(diffuseColor.rgb, dec.rgb, dec.a);
   if (uMatte > 0.5) { coatK *= 0.12; rgh = max(rgh, 0.5); }
-} else if (kind == 2) { float t = twill(an.y > 0.7 ? P.zx : an.x > 0.7 ? P.zy : P.xy); diffuseColor.rgb = vec3(0.02 + 0.022 * t); rgh = vPbr.x - 0.06 + 0.16 * t; if (zone == 5) coatK = 0.6; }
+} else if (kind == 2) { float t = twill(an.y > 0.7 ? P.zx : an.x > 0.7 ? P.zy : P.xy); diffuseColor.rgb = vec3(0.02 + 0.022 * t); rgh = vPbr.x - 0.06 + 0.16 * t; if (zone == 5) { if (uPillar < 0.5) discard; coatK = 0.6; } }
 else if (kind == 4) {
   vec3 h = (P - vec3(${HELM.map(v => v.toFixed(3)).join(', ')})) / vec3(0.122, 0.124, 0.148); float az = atan(h.x, h.z), v = 1.05 - abs(az) * 0.12, up = h.y;
   diffuseColor.rgb = mix(uHelm, uHelm2, edge(up - 0.62 + 0.25 * h.z)); diffuseColor.rgb = mix(diffuseColor.rgb, uC3, edge(0.06 - abs(up - 0.5 + 0.25 * h.z))); diffuseColor.rgb = mix(diffuseColor.rgb, uHelm2, edge(-0.42 - up));
   float vis = edge(0.36 - up - 0.05 * az * az) * edge(up + 0.24 - 0.03 * az * az) * edge(1.28 - abs(az)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.015), vis); diffuseColor.rgb = mix(diffuseColor.rgb, uC1, vis * edge(up - 0.23 + 0.05 * az * az)); rgh = mix(0.25, 0.06, vis);
-} else if (kind == 8) { diffuseColor.rgb = zone == 1 ? uC2 * 0.6 + 0.01 : zone == 2 ? vec3(0.03) : uSuit; }
+} else if (kind == 8) { diffuseColor.rgb = zone == 1 ? uC2 * 0.6 + 0.01 : zone == 2 ? vec3(0.05) : zone == 3 ? uC2 * 0.8 + 0.01 : uSuit; float wv = sin(P.x * 2400.0) * sin((P.y + P.z) * 2400.0); diffuseColor.rgb *= 1.0 + 0.18 * wv * (1.0 - smoothstep(0.3, 1.2, fwidth(P.x + P.y + P.z) * 2400.0)); }
+else if (kind == 10) diffuseColor.rgb = texture2D(uFace, vec2(0.5 - P.x / ${(2 * FACE.x).toFixed(4)}, (P.y - ${FACE.y0.toFixed(4)}) / ${(FACE.y1 - FACE.y0).toFixed(4)})).rgb;
 else if (kind == 9) {
   float r = length(P.yz), a = atan(P.y, P.z), slot = edge(0.3 - abs(fract(a * 1.5915) - 0.5)) * edge(r - 0.085) * edge(0.158 - r); slot = mix(slot, 0.6 * edge(r - 0.085) * edge(0.158 - r), uSpin);
   diffuseColor.rgb = mix(vec3(0.03), vec3(0.004), slot); rgh = 0.35 + slot * 0.4; coatK *= 1.0 - slot; float ringK = edge(0.0085 - abs(r - 0.188)); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, ringK); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, edge(0.004 - abs(r - 0.076)));
@@ -147,18 +148,21 @@ else if (kind == 9) {
     }
   }
 } else if (zone == 7) diffuseColor.rgb = uPod;`],
+      ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (kind == 8 && zone != 1) { float f = zone == 0 ? 1.0 : 0.35; vec3 b = vec3(sin(P.z * 95.0 + sin(P.x * 60.0) * 1.6 + P.y * 40.0), sin(P.y * 80.0 + sin(P.z * 70.0) * 1.8), sin(P.x * 90.0 + P.z * 55.0)); normal = normalize(normal + f * 0.2 * (viewMatrix * vec4(b, 0.0)).xyz); }`],      // creases in the cloth
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(rgh, rgh * (kind == 3 ? 0.5 : 0.6), uWetC);'],
       ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * metalK;'],
       ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (kind == 6) { vec2 q = fract(P.xy / 0.0145) - 0.5; float led = smoothstep(0.5, 0.2, length(q)), far = smoothstep(0.3, 0.9, fwidth(P.y) / 0.0145); diffuseColor.rgb = vec3(0.05, 0.004, 0.004); totalEmissiveRadiance += mix(vec3(2.6, 0.03, 0.02) + vec3(16.0, 1.2, 0.6) * led, vec3(9.0, 0.35, 0.2), far) * uRainL; }
 else if (kind == 7) { diffuseColor.rgb = vec3(0.004); totalEmissiveRadiance += texture2D(uDash, vec2(1.0 - (vOP.x - uDashBox.x) * uDashBox.z, (vOP.y - uDashBox.y) * uDashBox.w)).rgb * 0.7; }
+else if (kind == 11 && uMirK > 0.5) { diffuseColor.rgb = vec3(0.0); metalnessFactor = 0.0; totalEmissiveRadiance += texture2D(uMirror, vec2(0.5 + sign(P.x) * clamp((abs(P.x) - 0.471) / 0.148, 0.0, 1.0) * 0.5, 0.18 + (P.y - 0.716) / 0.038 * 0.64)).rgb * 0.85; }
 else if (kind == 5) { float r = length(vOP.yz); totalEmissiveRadiance += vec3(5.0, 0.9, 0.08) * uBrake * smoothstep(0.21, 0.12, r); }`],
       ['#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat * coatK;') + '\nif (kind == 2 || kind == 3) { material.specularColor *= 0.6; material.specularF90 = 0.5; }'],
       ['#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= carAo; reflectedLight.indirectSpecular *= mix(carAo, 1.0, 0.2); clearcoatSpecularIndirect *= mix(carAo, 1.0, 0.3);'],
     ];
     for (const [a, b] of F) sh.fragmentShader = sh.fragmentShader.replace(a, b);
   };
-  m.customProgramCacheKey = () => 'carpaint2';
+  m.customProgramCacheKey = () => 'carpaint3';
   return m;
 }
 
@@ -201,9 +205,10 @@ function createGlbCar(team, driver, compound) {
     const w = mesh(l => glbGeo(l, n), true); base.add(w); piv.add(base); inner.add(piv); wheels.push(w); pivots.push(piv);
   }
   let steer = null; if (L1.pivots.steer) { const sb = new THREE.Group(); L1.pivots.steer.decompose(sb.position, sb.quaternion, sb.scale); steer = mesh(l => glbGeo(l, 'steer'), false); sb.add(steer); rf.userData.steer = sb; inner.add(sb); }
+  const arms = steer ? [1, -1].map(s => { const A = { s, hint: new THREE.Vector3(s * 0.75, -1, -0.1), U: mesh(l => glbGeo(l, 'armU'), false), F: mesh(l => glbGeo(l, 'armF'), false) }; inner.add(A.U, A.F); return A; }) : [];
   const light = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.12), new THREE.MeshBasicMaterial({ color: 0x330000 })); light.position.set(-2.36, 0.5, 0); light.visible = false; root.add(light);
   const shadow = contactShadow(); root.add(shadow);
-  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, steer, wstat: new THREE.Object3D(), compound, lod: -1, glb: true, mats: near ? [mid, near] : [mid], u: mid.userData.u, swap, detail: 'lod1' };
+  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, steer, arms, wstat: new THREE.Object3D(), compound, lod: -1, glb: true, mats: near ? [mid, near] : [mid], u: mid.userData.u, swap, detail: 'lod1' };
 }
 // finest geometry only for the cars right in front of the camera
 function carDetail(v, dist) {
@@ -215,20 +220,8 @@ function carSurfaces(v, c, dt, lightOn, steer) {
   const u = v.u; if (v.markC !== c.compound) { v.markC = c.compound; u.uTread.value = c.compound === 'W' ? 2 : COMPOUNDS[c.compound] && COMPOUNDS[c.compound].wet ? 1 : 0; u.uTyre.value.set((COMPOUNDS[c.compound] || COMPOUNDS.M).color); }
   u.uSpin.value = clamp((c.v - 6) / 14, 0, 1); u.uRainL.value = lightOn ? 1 : 0.02;
   const brk = c.ctl ? c.ctl.brk || 0 : c.brk || 0, hot = brk > 0.3 && c.v > 25 ? 1 : 0; v.brakeT = (v.brakeT || 0) + ((hot ? 1 : 0) - (v.brakeT || 0)) * Math.min(1, dt * (hot ? 2.2 : 0.7)); u.uBrake.value = v.brakeT * v.brakeT;
-  if (v.steer) v.steer.rotation.z = -steer * 3.5;
-  if (R3.views[0].car === c && R3.views[0].mode === 3) carDash(v, c, dt);
-}
-// steering-wheel display and shift lights, redrawn about 12 times a second in the cockpit view only
-function carDash(v, c, dt) {
-  const D = CARGLB.dash || (CARGLB.dash = (() => { const t = canvasTex(256, 128, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0 }; })());
-  const u = v.u; if (u.uDash.value !== D.t) { u.uDash.value = D.t; D.n = 0; const b = CARGLB.lods[v.detail].dash; u.uDashBox.value.set(b.min.x, b.min.y, 1 / Math.max(1e-4, b.max.x - b.min.x), 1 / Math.max(1e-4, b.max.y - b.min.y)); }
-  if ((D.n -= dt) > 0) return; D.n = 0.08;
-  const g = D.g, rpm = clamp(((c.rpm || 0) - 7000) / 5000, 0, 1), font = (px, w = 800) => { g.font = `${w} ${px}px "Barlow Condensed", system-ui, sans-serif`; };
-  g.fillStyle = '#020405'; g.fillRect(0, 0, 256, 128); g.textBaseline = 'middle';
-  for (let i = 0; i < 12; i++) { g.fillStyle = i / 12 < rpm ? (i < 4 ? '#21e06a' : i < 8 ? '#ff3030' : '#4b6bff') : '#15191e'; g.beginPath(); g.arc(14 + i * 20.7, 11, 7, 0, 6.3); g.fill(); }
-  g.textAlign = 'center'; g.fillStyle = '#fff'; font(82, 900); g.fillText(c.gear < 0 ? 'R' : c.gear || (c.ai ? clamp(Math.ceil(c.v / 11), 1, 8) : 'N'), 128, 76);
-  font(36); g.textAlign = 'left'; g.fillText(Math.round(c.v * 3.6), 8, 50); g.textAlign = 'right'; g.fillStyle = '#21e0c0'; g.fillText(((c.soc || 0) / 1e6).toFixed(1) + 'MJ', 248, 50);
-  font(24, 700); g.textAlign = 'left'; g.fillStyle = '#ffd21f'; g.fillText('L' + ((c.lap || 0) + 1), 8, 100); g.textAlign = 'right'; g.fillStyle = '#c8d0d8'; g.fillText('P' + (c.pos || '-'), 248, 100);
-  D.t.needsUpdate = true;
+  if (v.steer && v.steer.visible) { const turn = -clamp(steer * 6, -2.3, 2.3); v.steer.rotation.z = turn; poseArms(v, turn); }
+  const own = R3.views[0].car === c && R3.views[0].mode === 3; if (own) carDash(v, c, dt);
+  u.uMirK.value = own && R3.mirror && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (own && R3.mirror) u.uMirror.value = R3.mirror.rt.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
 }
 function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats) m.dispose(); }

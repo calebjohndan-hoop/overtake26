@@ -4,7 +4,7 @@
 //      Model axes: +z forward, +y up, +x the car's left; origin on the ground midway between the axles.
 // =====================================================================================
 const CAR_AX = 1.7, CAR_R = 0.36, HELM = [0, 0.735, -0.03];
-const MAT_ID = { plain: 0, paint: 1, carbon: 2, tyre: 3, helmet: 4, brake: 5, light: 6, display: 7, suit: 8, cover: 9 };
+const MAT_ID = { plain: 0, paint: 1, carbon: 2, tyre: 3, helmet: 4, brake: 5, light: 6, display: 7, suit: 8, cover: 9, face: 10, mirror: 11 };
 // smooth curve through rows [z, a, b, ...] (z falling)
 function tableAt(T, z) {
   const n = T.length; if (z >= T[0][0]) return T[0].slice(1); if (z <= T[n - 1][0]) return T[n - 1].slice(1);
@@ -59,7 +59,7 @@ function carShape(level) {                                  // 0 close up, 1 nor
       vol += a[0] * n[0] + a[1] * n[1] + a[2] * n[2]; idx.push(t); if (o.flat) { t.n = n.map(v => v / A); continue; }
       for (const [u, v] of t) { const m = N[u][v]; m[0] += n[0]; m[1] += n[1]; m[2] += n[2]; }
     }
-    const sgn = o.sign || ((vol < 0) !== !!o.inside ? -1 : 1), kind = o.kind || 'carbon', col = o.col || (kind === 'carbon' ? CARBON : BLACK), pbr = o.pbr || { carbon: [0.42, 0, 0.35], paint: [0.34, 0, 1], tyre: [0.82, 0, 0], helmet: [0.3, 0, 1], cover: [0.35, 0.2, 0.6], suit: [0.9, 0, 0] }[kind] || [0.5, 0, 0];
+    const sgn = o.sign || ((vol < 0) !== !!o.inside ? -1 : 1), kind = o.kind || 'carbon', col = o.col || (kind === 'carbon' ? CARBON : BLACK), pbr = o.pbr || { carbon: [0.42, 0, 0.35], paint: [0.34, 0, 1], tyre: [0.82, 0, 0], helmet: [0.3, 0, 1], cover: [0.35, 0.2, 0.6], suit: [0.9, 0, 0], face: [0.5, 0, 0.15] }[kind] || [0.5, 0, 0];
     for (const mir of o.mirror ? [1, -1] : [1]) {
       const T = parts[(mir < 0 && o.partR) || o.part || 'body'] || (parts[(mir < 0 && o.partR) || o.part || 'body'] = { pos: [], nor: [], col: [], pbr: [], uv: [], aux: [] });
       for (const t of idx) {
@@ -112,10 +112,9 @@ function carShape(level) {                                  // 0 close up, 1 nor
   // ---- driver ----
   surf(span(q(20, 12, 6), v => ring(q(28, 16, 8), a => { const e = Math.PI * v, s = Math.sin(e), y = Math.cos(e), x = Math.sin(a) * s, z = Math.cos(a) * s, chin = y < 0 && z > 0 ? 1 + 0.16 * z * Math.min(1, -y * 2) : 1; return [HELM[0] + x * 0.122, HELM[1] + y * (y > 0 ? 0.128 : 0.118), HELM[2] + z * 0.148 * chin]; })), { kind: 'helmet' });
   surf([[0.05, 0.665, -0.1], [0.075, 0.63, -0.09], [0.19, 0.585, -0.07], [0.21, 0.5, -0.02], [0.2, 0.3, 0.05]].map(([w, y, z]) => ring(q(16, 10, 6), a => [Math.cos(a) * w, y, z + Math.sin(a) * Math.min(0.12, w * 0.8)])), { kind: 'suit' });
-  if (level < 2) for (const s of [1, -1]) tube([[s * 0.17, 0.56, -0.03], [s * 0.195, 0.5, 0.16], [s * 0.145, 0.555, 0.36]], 0.042, 0.042, { kind: 'suit', taper: u => 1 - u * 0.3 });
   tube([[0, 0.66, -0.17], [0, 0.6, -0.17]], 0.17, 0.05, { up: [0, 0, 1], col: BLACK, pbr: [0.7, 0, 0.1] });
   // halo: centre blade, then a ring round the driver to the roll hoop
-  tube([[0, 0.62, 0.7], [0, 0.745, 0.605], [0, 0.838, 0.515]], 0.014, 0.034, { zone: 5 }, q(12, 8, 4));
+  tube([[0, 0.62, 0.7], [0, 0.745, 0.605], [0, 0.832, 0.52]], 0.014, 0.03, { zone: 5, taper: u => 1 - 0.3 * u }, q(12, 8, 4));
   tube([[-0.235, 0.6, -0.36], [-0.25, 0.7, -0.24], [-0.262, 0.785, -0.12], [-0.25, 0.835, 0.1], [-0.175, 0.852, 0.36], [0, 0.852, 0.5], [0.175, 0.852, 0.36], [0.25, 0.835, 0.1], [0.262, 0.785, -0.12], [0.25, 0.7, -0.24], [0.235, 0.6, -0.36]], 0.027, 0.024, { kind: 'paint', zone: 5 }, q(12, 8, 4), q(5, 3, 1));
 
   // ---- front wing: four elements, endplates ----
@@ -150,7 +149,7 @@ function carShape(level) {                                  // 0 close up, 1 nor
   plate(span(q(12, 6, 3), u => span(3, v => { const z = lerp(-0.85, -2.08, u), y0 = tableAt(COVER, z)[2] - 0.02, y1 = lerp(0.91, 0.72, u); return [0, lerp(y0, Math.max(y0, y1), v), z - (1 - v) * 0.0]; })), 0.004, { kind: 'paint', zone: 6 });
   tube([[0, 0.94, -0.3], [0, 1.01, -0.31]], 0.012, 0.045, { up: [0, 0, 1] }); surf(span(8, v => { const u = v * 2 - 1, k = Math.sqrt(Math.max(0, 1 - u ** 4)); return ring(q(12, 8, 6), a => [u * 0.125, 1.028 + Math.sin(a) * 0.02 * k, -0.31 + Math.cos(a) * 0.06 * k]); }), { kind: 'plain', zone: 7, col: [0.02, 0.02, 0.022], pbr: [0.4, 0, 0.5] });
   const mz = 0.5, mx = 0.545; surf(span(6, v => { const u = v * 2 - 1, k = (1 - Math.abs(u) ** 5) ** 0.2; return ring(q(16, 10, 6), a => { const s = Math.sin(a), c = Math.cos(a); return [mx + u * 0.095, 0.735 + s * 0.031 * k, mz + (c > 0 ? c * 0.07 : c * 0.012) * k]; }); }), { kind: 'paint', zone: 1, mirror: true });
-  surf([[-1, 1], [1, 1]].map(([x]) => [[mx + x * 0.074, 0.735 - 0.019, mz - 0.0135], [mx + x * 0.074, 0.735 + 0.019, mz - 0.0135]]), { kind: 'plain', flat: true, col: [0.72, 0.76, 0.8], pbr: [0.03, 1, 0], sign: -1, mirror: true });
+  surf([[-1, 1], [1, 1]].map(([x]) => [[mx + x * 0.074, 0.735 - 0.019, mz - 0.0135], [mx + x * 0.074, 0.735 + 0.019, mz - 0.0135]]), { kind: 'mirror', flat: true, col: [0.72, 0.76, 0.8], pbr: [0.03, 1, 0], sign: -1, mirror: true });
   for (const [a, b] of [[[0.25, 0.63, 0.48], [0.47, 0.73, 0.5]], [[0.6, 0.6, 0.33], [0.585, 0.71, 0.5]]]) tube([a, b], 0.018, 0.005, { mirror: true, up: [0, 1, 0] });
   if (level < 2) { tube([[0, 0.5, 1.72], [0, 0.585, 1.71]], 0.006, 0.004, { up: [0, 0, 1], col: STEEL, kind: 'plain', pbr: [0.3, 1, 0] }, 5); for (const [x, z, h] of [[0.03, 1.18, 0.06], [-0.05, 1.0, 0.045], [0, -0.62, 0.05]]) { const y = z < 0 ? tableAt(COVER, z)[2] : top(z); tube([[x, y - 0.01, z], [x, y + h, z - 0.02]], 0.002, 0.009, { up: [0, 0, 1], col: BLACK }, 5); } }
 
@@ -172,15 +171,10 @@ function carShape(level) {                                  // 0 close up, 1 nor
   };
   wheel('wheel_FL', 0.14); wheel('wheel_RL', 0.1875); parts.wheel_FR = parts.wheel_FL; parts.wheel_RR = parts.wheel_RL;
 
-  // ---- steering wheel with display and gloves ----
-  const ST = { part: 'steer' }, bw = (w, h, z0, z1, o) => { const r = z => oval(q(20, 12, 8), w, h, (a, b) => [a, b, z]); surf([r(z0), r(z1)], { ...ST, sign: 0, ...o }); cap(r(z0), { ...ST, ...o, sign: 0 }); };
-  surf([oval(20, 0.001, 0.001, (a, b) => [a, b, -0.018]), oval(20, 0.115, 0.062, (a, b) => [a, b, -0.016]), oval(20, 0.125, 0.07, (a, b) => [a, b, 0]), oval(20, 0.11, 0.06, (a, b) => [a, b, 0.016]), oval(20, 0.001, 0.001, (a, b) => [a, b, 0.018])], ST);
-  surf([[0.046, 0.0], [-0.046, 0.0]].map(([x]) => [[x, -0.012, -0.0195], [x, 0.04, -0.0195]]), { ...ST, kind: 'display', flat: true, sign: 1 });
-  for (const s of [1, -1]) { tube([[s * 0.125, 0.055, -0.004], [s * 0.14, 0, -0.006], [s * 0.12, -0.06, -0.004]], 0.017, 0.017, { ...ST, col: BLACK, pbr: [0.9, 0, 0], up: [0, 0, 1] }); if (level < 2) { tube([[s * 0.135, 0.035, 0.006], [s * 0.15, 0.0, 0.012], [s * 0.135, -0.035, 0.004]], 0.03, 0.026, { ...ST, kind: 'suit', zone: 2, up: [0, 0, 1], taper: u => 0.75 + Math.sin(u * 3.14) * 0.3 }); for (let k = 0; k < 4; k++) surf([0.0001, 0.0065, 0.0065].map((r, i) => ring(8, a => [s * (0.066 + (k % 2) * 0.022) + Math.cos(a) * r, 0.03 - (k >> 1) * 0.045 + Math.sin(a) * r, i < 2 ? -0.026 : -0.015])), { ...ST, kind: 'plain', col: [[0.8, 0.03, 0.02], [0.02, 0.5, 0.1], [0.8, 0.5, 0.02], [0.03, 0.2, 0.8]][(k + (s > 0 ? 2 : 0)) % 4], sign: 0 }); } }
-  if (level < 2) tube([[0, 0, 0.01], [0, 0.0, 0.2]], 0.025, 0.025, ST);
+  cockpitShape({ surf, tube, ring, oval, span, cap, q, level, BLACK, STEEL });
 
   for (const k in parts) if (!(parts[k].pos instanceof Float32Array)) for (const a in parts[k]) parts[k][a] = new Float32Array(parts[k][a]);
   const M4 = (x, y, z, rx = 0, ry = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)).setPosition(x, y, z), B3 = (a, b) => new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b));
-  return { parts, helmet: B3([-0.122, 0.617, -0.178], [0.122, 0.863, 0.118]), dash: B3([-0.046, -0.012, -0.02], [0.046, 0.04, -0.019]),
-    pivots: { wheel_FL: M4(0.81, CAR_R, CAR_AX), wheel_FR: M4(-0.81, CAR_R, CAR_AX, 0, Math.PI), wheel_RL: M4(0.7625, CAR_R, -CAR_AX), wheel_RR: M4(-0.7625, CAR_R, -CAR_AX, 0, Math.PI), flap: M4(0, 0.905, -2.375), steer: M4(0, 0.6, 0.4, 0.3) } };
+  return { parts, helmet: B3([-0.122, 0.617, -0.178], [0.122, 0.863, 0.118]), dash: B3([-DASH.x, DASH.y0, DASH.z - 0.001], [DASH.x, DASH.y1, DASH.z]),
+    pivots: { wheel_FL: M4(0.81, CAR_R, CAR_AX), wheel_FR: M4(-0.81, CAR_R, CAR_AX, 0, Math.PI), wheel_RL: M4(0.7625, CAR_R, -CAR_AX), wheel_RR: M4(-0.7625, CAR_R, -CAR_AX, 0, Math.PI), flap: M4(0, 0.905, -2.375), steer: M4(WHEEL_AT[0], WHEEL_AT[1], WHEEL_AT[2], WHEEL_AT[3]), armU: M4(ARM.sh[0], ARM.sh[1], ARM.sh[2]), armF: M4(0.2, 0.5, 0.1) } };
 }

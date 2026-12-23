@@ -3955,7 +3955,7 @@ function createCarModel(team, driver, compound, opts = {}) {
 }
 function createCarVisual(car) {
   const m = createCarModel(car.team, car.driver, car.compound, { second: car.isHuman && car.driver === car.entry?.driver });
-  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hc.z + GLB_SHIFT + 0.02, hc.y + 0.03]; } else car.glbEye = null;
+  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hc.z + GLB_SHIFT - 0.02, hc.y + 0.03]; } else car.glbEye = null;
   if (!car.local) for (const w of m.wheels) w.castShadow = false;       // the body shadow covers the wheels of other cars (half the shadow-pass work)
   m.car = car; R3.scene.add(m.root); return m;
 }
@@ -4030,7 +4030,7 @@ function updateCarVisuals(alpha, now) {
     const lod = cur === 0 ? (dd < 60 ? 0 : dd < 300 ? 1 : 2) : cur === 1 ? (dd < 50 ? 0 : dd < 315 ? 1 : 2) : cur === 2 ? (dd < 50 ? 0 : dd < 285 ? 1 : 2) : dd < 55 ? 0 : dd < 300 ? 1 : 2;
     if (lod !== v.lod && v.wstat) {
       v.lod = lod;
-      v.rf.visible = v.ff.visible = lod === 0; v.light.visible = lod === 0 && !v.glb; if (v.steer) v.steer.visible = lod === 0;
+      v.rf.visible = v.ff.visible = lod === 0; v.light.visible = lod === 0 && !v.glb; if (v.steer) v.steer.visible = lod === 0; if (v.arms) for (const A of v.arms) A.U.visible = A.F.visible = lod === 0;
       if (v.fw) for (let k = 0; k < 2; k++) v.fw[k].visible = lod === 0 && v.fwSt[k] < 2;
       for (const p of v.pivots) p.visible = lod === 0;
       v.wstat.visible = lod === 1;
@@ -5362,7 +5362,7 @@ function renderShowroom(dt, mode) {
 //      Model axes: +z forward, +y up, +x the car's left; origin on the ground midway between the axles.
 // =====================================================================================
 const CAR_AX = 1.7, CAR_R = 0.36, HELM = [0, 0.735, -0.03];
-const MAT_ID = { plain: 0, paint: 1, carbon: 2, tyre: 3, helmet: 4, brake: 5, light: 6, display: 7, suit: 8, cover: 9 };
+const MAT_ID = { plain: 0, paint: 1, carbon: 2, tyre: 3, helmet: 4, brake: 5, light: 6, display: 7, suit: 8, cover: 9, face: 10, mirror: 11 };
 // smooth curve through rows [z, a, b, ...] (z falling)
 function tableAt(T, z) {
   const n = T.length; if (z >= T[0][0]) return T[0].slice(1); if (z <= T[n - 1][0]) return T[n - 1].slice(1);
@@ -5417,7 +5417,7 @@ function carShape(level) {                                  // 0 close up, 1 nor
       vol += a[0] * n[0] + a[1] * n[1] + a[2] * n[2]; idx.push(t); if (o.flat) { t.n = n.map(v => v / A); continue; }
       for (const [u, v] of t) { const m = N[u][v]; m[0] += n[0]; m[1] += n[1]; m[2] += n[2]; }
     }
-    const sgn = o.sign || ((vol < 0) !== !!o.inside ? -1 : 1), kind = o.kind || 'carbon', col = o.col || (kind === 'carbon' ? CARBON : BLACK), pbr = o.pbr || { carbon: [0.42, 0, 0.35], paint: [0.34, 0, 1], tyre: [0.82, 0, 0], helmet: [0.3, 0, 1], cover: [0.35, 0.2, 0.6], suit: [0.9, 0, 0] }[kind] || [0.5, 0, 0];
+    const sgn = o.sign || ((vol < 0) !== !!o.inside ? -1 : 1), kind = o.kind || 'carbon', col = o.col || (kind === 'carbon' ? CARBON : BLACK), pbr = o.pbr || { carbon: [0.42, 0, 0.35], paint: [0.34, 0, 1], tyre: [0.82, 0, 0], helmet: [0.3, 0, 1], cover: [0.35, 0.2, 0.6], suit: [0.9, 0, 0], face: [0.5, 0, 0.15] }[kind] || [0.5, 0, 0];
     for (const mir of o.mirror ? [1, -1] : [1]) {
       const T = parts[(mir < 0 && o.partR) || o.part || 'body'] || (parts[(mir < 0 && o.partR) || o.part || 'body'] = { pos: [], nor: [], col: [], pbr: [], uv: [], aux: [] });
       for (const t of idx) {
@@ -5470,10 +5470,9 @@ function carShape(level) {                                  // 0 close up, 1 nor
   // ---- driver ----
   surf(span(q(20, 12, 6), v => ring(q(28, 16, 8), a => { const e = Math.PI * v, s = Math.sin(e), y = Math.cos(e), x = Math.sin(a) * s, z = Math.cos(a) * s, chin = y < 0 && z > 0 ? 1 + 0.16 * z * Math.min(1, -y * 2) : 1; return [HELM[0] + x * 0.122, HELM[1] + y * (y > 0 ? 0.128 : 0.118), HELM[2] + z * 0.148 * chin]; })), { kind: 'helmet' });
   surf([[0.05, 0.665, -0.1], [0.075, 0.63, -0.09], [0.19, 0.585, -0.07], [0.21, 0.5, -0.02], [0.2, 0.3, 0.05]].map(([w, y, z]) => ring(q(16, 10, 6), a => [Math.cos(a) * w, y, z + Math.sin(a) * Math.min(0.12, w * 0.8)])), { kind: 'suit' });
-  if (level < 2) for (const s of [1, -1]) tube([[s * 0.17, 0.56, -0.03], [s * 0.195, 0.5, 0.16], [s * 0.145, 0.555, 0.36]], 0.042, 0.042, { kind: 'suit', taper: u => 1 - u * 0.3 });
   tube([[0, 0.66, -0.17], [0, 0.6, -0.17]], 0.17, 0.05, { up: [0, 0, 1], col: BLACK, pbr: [0.7, 0, 0.1] });
   // halo: centre blade, then a ring round the driver to the roll hoop
-  tube([[0, 0.62, 0.7], [0, 0.745, 0.605], [0, 0.838, 0.515]], 0.014, 0.034, { zone: 5 }, q(12, 8, 4));
+  tube([[0, 0.62, 0.7], [0, 0.745, 0.605], [0, 0.832, 0.52]], 0.014, 0.03, { zone: 5, taper: u => 1 - 0.3 * u }, q(12, 8, 4));
   tube([[-0.235, 0.6, -0.36], [-0.25, 0.7, -0.24], [-0.262, 0.785, -0.12], [-0.25, 0.835, 0.1], [-0.175, 0.852, 0.36], [0, 0.852, 0.5], [0.175, 0.852, 0.36], [0.25, 0.835, 0.1], [0.262, 0.785, -0.12], [0.25, 0.7, -0.24], [0.235, 0.6, -0.36]], 0.027, 0.024, { kind: 'paint', zone: 5 }, q(12, 8, 4), q(5, 3, 1));
 
   // ---- front wing: four elements, endplates ----
@@ -5508,7 +5507,7 @@ function carShape(level) {                                  // 0 close up, 1 nor
   plate(span(q(12, 6, 3), u => span(3, v => { const z = lerp(-0.85, -2.08, u), y0 = tableAt(COVER, z)[2] - 0.02, y1 = lerp(0.91, 0.72, u); return [0, lerp(y0, Math.max(y0, y1), v), z - (1 - v) * 0.0]; })), 0.004, { kind: 'paint', zone: 6 });
   tube([[0, 0.94, -0.3], [0, 1.01, -0.31]], 0.012, 0.045, { up: [0, 0, 1] }); surf(span(8, v => { const u = v * 2 - 1, k = Math.sqrt(Math.max(0, 1 - u ** 4)); return ring(q(12, 8, 6), a => [u * 0.125, 1.028 + Math.sin(a) * 0.02 * k, -0.31 + Math.cos(a) * 0.06 * k]); }), { kind: 'plain', zone: 7, col: [0.02, 0.02, 0.022], pbr: [0.4, 0, 0.5] });
   const mz = 0.5, mx = 0.545; surf(span(6, v => { const u = v * 2 - 1, k = (1 - Math.abs(u) ** 5) ** 0.2; return ring(q(16, 10, 6), a => { const s = Math.sin(a), c = Math.cos(a); return [mx + u * 0.095, 0.735 + s * 0.031 * k, mz + (c > 0 ? c * 0.07 : c * 0.012) * k]; }); }), { kind: 'paint', zone: 1, mirror: true });
-  surf([[-1, 1], [1, 1]].map(([x]) => [[mx + x * 0.074, 0.735 - 0.019, mz - 0.0135], [mx + x * 0.074, 0.735 + 0.019, mz - 0.0135]]), { kind: 'plain', flat: true, col: [0.72, 0.76, 0.8], pbr: [0.03, 1, 0], sign: -1, mirror: true });
+  surf([[-1, 1], [1, 1]].map(([x]) => [[mx + x * 0.074, 0.735 - 0.019, mz - 0.0135], [mx + x * 0.074, 0.735 + 0.019, mz - 0.0135]]), { kind: 'mirror', flat: true, col: [0.72, 0.76, 0.8], pbr: [0.03, 1, 0], sign: -1, mirror: true });
   for (const [a, b] of [[[0.25, 0.63, 0.48], [0.47, 0.73, 0.5]], [[0.6, 0.6, 0.33], [0.585, 0.71, 0.5]]]) tube([a, b], 0.018, 0.005, { mirror: true, up: [0, 1, 0] });
   if (level < 2) { tube([[0, 0.5, 1.72], [0, 0.585, 1.71]], 0.006, 0.004, { up: [0, 0, 1], col: STEEL, kind: 'plain', pbr: [0.3, 1, 0] }, 5); for (const [x, z, h] of [[0.03, 1.18, 0.06], [-0.05, 1.0, 0.045], [0, -0.62, 0.05]]) { const y = z < 0 ? tableAt(COVER, z)[2] : top(z); tube([[x, y - 0.01, z], [x, y + h, z - 0.02]], 0.002, 0.009, { up: [0, 0, 1], col: BLACK }, 5); } }
 
@@ -5530,17 +5529,106 @@ function carShape(level) {                                  // 0 close up, 1 nor
   };
   wheel('wheel_FL', 0.14); wheel('wheel_RL', 0.1875); parts.wheel_FR = parts.wheel_FL; parts.wheel_RR = parts.wheel_RL;
 
-  // ---- steering wheel with display and gloves ----
-  const ST = { part: 'steer' }, bw = (w, h, z0, z1, o) => { const r = z => oval(q(20, 12, 8), w, h, (a, b) => [a, b, z]); surf([r(z0), r(z1)], { ...ST, sign: 0, ...o }); cap(r(z0), { ...ST, ...o, sign: 0 }); };
-  surf([oval(20, 0.001, 0.001, (a, b) => [a, b, -0.018]), oval(20, 0.115, 0.062, (a, b) => [a, b, -0.016]), oval(20, 0.125, 0.07, (a, b) => [a, b, 0]), oval(20, 0.11, 0.06, (a, b) => [a, b, 0.016]), oval(20, 0.001, 0.001, (a, b) => [a, b, 0.018])], ST);
-  surf([[0.046, 0.0], [-0.046, 0.0]].map(([x]) => [[x, -0.012, -0.0195], [x, 0.04, -0.0195]]), { ...ST, kind: 'display', flat: true, sign: 1 });
-  for (const s of [1, -1]) { tube([[s * 0.125, 0.055, -0.004], [s * 0.14, 0, -0.006], [s * 0.12, -0.06, -0.004]], 0.017, 0.017, { ...ST, col: BLACK, pbr: [0.9, 0, 0], up: [0, 0, 1] }); if (level < 2) { tube([[s * 0.135, 0.035, 0.006], [s * 0.15, 0.0, 0.012], [s * 0.135, -0.035, 0.004]], 0.03, 0.026, { ...ST, kind: 'suit', zone: 2, up: [0, 0, 1], taper: u => 0.75 + Math.sin(u * 3.14) * 0.3 }); for (let k = 0; k < 4; k++) surf([0.0001, 0.0065, 0.0065].map((r, i) => ring(8, a => [s * (0.066 + (k % 2) * 0.022) + Math.cos(a) * r, 0.03 - (k >> 1) * 0.045 + Math.sin(a) * r, i < 2 ? -0.026 : -0.015])), { ...ST, kind: 'plain', col: [[0.8, 0.03, 0.02], [0.02, 0.5, 0.1], [0.8, 0.5, 0.02], [0.03, 0.2, 0.8]][(k + (s > 0 ? 2 : 0)) % 4], sign: 0 }); } }
-  if (level < 2) tube([[0, 0, 0.01], [0, 0.0, 0.2]], 0.025, 0.025, ST);
+  cockpitShape({ surf, tube, ring, oval, span, cap, q, level, BLACK, STEEL });
 
   for (const k in parts) if (!(parts[k].pos instanceof Float32Array)) for (const a in parts[k]) parts[k][a] = new Float32Array(parts[k][a]);
   const M4 = (x, y, z, rx = 0, ry = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)).setPosition(x, y, z), B3 = (a, b) => new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b));
-  return { parts, helmet: B3([-0.122, 0.617, -0.178], [0.122, 0.863, 0.118]), dash: B3([-0.046, -0.012, -0.02], [0.046, 0.04, -0.019]),
-    pivots: { wheel_FL: M4(0.81, CAR_R, CAR_AX), wheel_FR: M4(-0.81, CAR_R, CAR_AX, 0, Math.PI), wheel_RL: M4(0.7625, CAR_R, -CAR_AX), wheel_RR: M4(-0.7625, CAR_R, -CAR_AX, 0, Math.PI), flap: M4(0, 0.905, -2.375), steer: M4(0, 0.6, 0.4, 0.3) } };
+  return { parts, helmet: B3([-0.122, 0.617, -0.178], [0.122, 0.863, 0.118]), dash: B3([-DASH.x, DASH.y0, DASH.z - 0.001], [DASH.x, DASH.y1, DASH.z]),
+    pivots: { wheel_FL: M4(0.81, CAR_R, CAR_AX), wheel_FR: M4(-0.81, CAR_R, CAR_AX, 0, Math.PI), wheel_RL: M4(0.7625, CAR_R, -CAR_AX), wheel_RR: M4(-0.7625, CAR_R, -CAR_AX, 0, Math.PI), flap: M4(0, 0.905, -2.375), steer: M4(WHEEL_AT[0], WHEEL_AT[1], WHEEL_AT[2], WHEEL_AT[3]), armU: M4(ARM.sh[0], ARM.sh[1], ARM.sh[2]), armF: M4(0.2, 0.5, 0.1) } };
+}
+
+// =====================================================================================
+//  8i. THE COCKPIT — steering wheel, gloved hands, arms that follow the wheel, working mirrors, and the driver's head.
+//      Wheel axes: +x the car's left, +y up, +z forward (the driver looks at the -z side).
+// =====================================================================================
+const WHEEL_AT = [0, 0.605, 0.41, 0.34], ARM = { up: 0.255, fore: 0.235, sh: [0.178, 0.56, -0.05], wrist: [0.163, -0.052, -0.058] };
+const DASH = { x: 0.05, y0: -0.008, y1: 0.054, z: -0.0262 }, FACE = { x: 0.112, y0: -0.094, y1: 0.074 };
+function cockpitShape({ surf, tube, ring, oval, span, cap, q, level, BLACK, STEEL }) {
+  const ST = { part: 'steer' }, near = level < 2, RUB = { ...ST, kind: 'plain', col: [0.02, 0.02, 0.021], pbr: [0.86, 0, 0] }, disc = (x, y, r, z0, z1, o, n = q(14, 10, 6), knurl = 0) => { const R = (k, z) => ring(n, a => [x + Math.cos(a) * r * k * (1 + knurl * (Math.round(a / 6.283 * n) % 2)), y + Math.sin(a) * r * k, z]); surf([R(1, z0), R(1, z1), R(0.86, z1 - 0.0012), R(0.0001, z1 - 0.0012)], { ...ST, kind: 'plain', sign: 0, ...o }); };
+  const tip = u => u > 0.92 ? Math.sqrt(Math.max(0, 1 - ((u - 0.92) / 0.08) ** 2)) : 1;                                   // rounded end
+  // body: flat-topped plate with rounded corners
+  const H = [[0, 0.057], [0.035, 0.0575], [0.066, 0.06], [0.086, 0.066], [0.099, 0.067], [0.107, 0.061], [0.11, 0.046], [0.107, 0.02], [0.104, -0.01], [0.104, -0.036], [0.1, -0.056], [0.088, -0.073], [0.07, -0.083], [0.04, -0.089], [0, -0.09]], line = [...H, ...H.slice(1, -1).reverse().map(([x, y]) => [-x, y]), H[0]], layer = (k, z) => line.map(([x, y]) => [x * k, y * k, z]);
+  surf([layer(0.955, -0.0195), layer(1, -0.013), layer(1, 0.01), layer(0.92, 0.018), layer(0.0001, 0.018)], ST);
+  surf([layer(0.0001, -0.0195), layer(0.5, -0.0195), layer(0.955, -0.0195)], { ...ST, kind: 'face', flat: true, sign: 0 });
+  // screen in a raised bezel
+  const by = (DASH.y0 + DASH.y1) / 2, bh = (DASH.y1 - DASH.y0) / 2, bez = (k, z) => oval(q(28, 20, 8), DASH.x + 0.006 - k, bh + 0.006 - k, (a, b) => [a, by + b, z]);
+  surf([bez(0, -0.0195), bez(0, -0.024), bez(0.0025, -0.026), bez(DASH.x, -0.026)], { ...ST, kind: 'plain', col: BLACK, pbr: [0.35, 0, 0.5], sign: 0 });
+  surf([DASH.x, -DASH.x].map(x => [[x, DASH.y0, DASH.z], [x, DASH.y1, DASH.z]]), { ...ST, kind: 'display', flat: true, sign: 1 });
+  for (const s of [1, -1]) {
+    tube([[s * 0.1, 0.064, 0.0], [s * 0.126, 0.055, -0.003], [s * 0.139, 0.02, -0.005], [s * 0.138, -0.025, -0.005], [s * 0.124, -0.063, -0.003], [s * 0.094, -0.077, 0.0]], 0.0165, 0.0155, { ...RUB, up: [0, 0, 1], taper: u => tip(u) * tip(1 - u) }, q(12, 8, 5), q(6, 4, 1));
+    if (!near) continue;
+    const C = [[0.75, 0.03, 0.02], [0.03, 0.42, 0.12], [0.75, 0.5, 0.03], [0.03, 0.16, 0.7], [0.7, 0.7, 0.72], [0.75, 0.25, 0.02]];
+    [[0.071, 0.045], [0.071, 0.024], [0.071, 0.003], [0.071, -0.018], [0.091, 0.05], [0.091, 0.03]].forEach(([x, y], k) => { disc(s * x, y, 0.0085, -0.0195, -0.0222, { col: BLACK }); disc(s * x, y, 0.0062, -0.0222, -0.0272, { col: C[(k + (s > 0 ? 0 : 3)) % 6], pbr: [0.4, 0, 0.4] }); });
+    disc(s * 0.046, -0.05, 0.0135, -0.0195, -0.034, { col: [0.03, 0.03, 0.032], pbr: [0.5, 0.2, 0] }, q(28, 18, 6), 0.09); disc(s * 0.079, -0.047, 0.0095, -0.0195, -0.031, { col: s > 0 ? [0.5, 0.06, 0.02] : [0.02, 0.16, 0.5], pbr: [0.5, 0.2, 0] }, q(24, 16, 6), 0.09);
+    surf([[s * 0.0445, 0], [s * 0.0475, 0]].map(([x]) => [[x, -0.05, -0.0354], [x, -0.0385, -0.0354]]), { ...ST, kind: 'plain', flat: true, col: [0.8, 0.8, 0.8], sign: s > 0 ? -1 : 1 });
+    tube([[s * 0.05, 0.02, 0.032], [s * 0.1, 0.02, 0.033], [s * 0.132, 0.018, 0.028]], 0.024, 0.002, { ...ST, up: [0, 0, 1] });                     // shift paddle
+    tube([[s * 0.055, -0.045, 0.032], [s * 0.115, -0.05, 0.03]], 0.018, 0.002, { ...ST, up: [0, 0, 1] });                                         // clutch paddle
+    // the hand: palm outside the grip, fingers round the back, thumb along the front
+    const G = { ...ST, kind: 'suit', zone: 2, up: [0, 0, 1], ao: 1.6 };
+    tube([[s * 0.163, -0.062, -0.062], [s * 0.166, -0.04, -0.05], [s * 0.168, -0.012, -0.034], [s * 0.167, 0.012, -0.022]], 0.029, 0.017, { ...G, up: [1, 0, 0], taper: u => 0.95 + 0.14 * Math.sin(u * 2.8) - 0.12 * u }, q(18, 12, 6));
+    [0.05, 0.0275, 0.005, -0.0165].forEach((y, k) => { const r = [0.0104, 0.0112, 0.011, 0.0098][k]; tube([[s * 0.168, y - 0.022, -0.036], [s * 0.1765, y - 0.008, -0.027], [s * 0.177, y - 0.001, -0.006], [s * 0.164, y, 0.0165], [s * 0.138, y + 0.001, 0.0235], [s * 0.118, y + 0.001, 0.015]], r, r, { ...G, taper: u => (1.02 - u * 0.16) * (1 + 0.1 * Math.exp(-(((u - 0.2) / 0.06) ** 2)) + 0.07 * Math.exp(-(((u - 0.52) / 0.05) ** 2))) }, q(12, 8, 5)); });
+    tube([[s * 0.163, -0.042, -0.05], [s * 0.152, -0.018, -0.046], [s * 0.14, 0.002, -0.034], [s * 0.127, 0.022, -0.0295]], 0.0135, 0.0125, { ...G, taper: u => (1.25 - u * 0.36) * (1 + 0.08 * Math.exp(-(((u - 0.62) / 0.07) ** 2))) * tip(u) }, q(14, 9, 5), q(9, 5, 1));
+  }
+  if (!near) return;
+  disc(0, -0.056, 0.0145, -0.0195, -0.033, { col: [0.5, 0.36, 0.03], pbr: [0.5, 0.2, 0] }, q(28, 18, 6), 0.09); surf([0.0015, -0.0015].map(x => [[x, -0.056, -0.0344], [x, -0.0435, -0.0344]]), { ...ST, kind: 'plain', flat: true, col: [0.8, 0.8, 0.8], sign: 1 });
+  surf([[0.026, 0.018], [0.026, 0.05], [0.02, 0.06], [0.02, 0.2]].map(([r, z]) => ring(q(18, 12, 6), a => [Math.cos(a) * r, Math.sin(a) * r, z])), { ...ST, kind: 'plain', col: STEEL, pbr: [0.35, 1, 0], sign: 0 });
+  // sleeves, along +z from the shoulder and from the elbow
+  const sleeve = (part, L, r0, r1, bulge) => surf(span(q(22, 14, 6), v => ring(q(20, 14, 7), a => { const u = clamp((v - 0.06) / 0.88, 0, 1), e = v < 0.06 ? Math.sqrt(1 - (1 - v / 0.06) ** 2) : v > 0.94 ? Math.sqrt(Math.max(0, 1 - ((v - 0.94) / 0.06) ** 2)) : 1, r = (lerp(r0, r1, u) + bulge * Math.sin(u * Math.PI)) * e, z = v < 0.06 ? -r0 * (1 - v / 0.06) * 0.8 : v > 0.94 ? L + r1 * (v - 0.94) / 0.06 * 0.6 : u * L; return [Math.cos(a) * r, Math.sin(a) * r, z]; })), { part, kind: 'suit', ao: 1.6 });
+  sleeve('armU', ARM.up, 0.056, 0.047, 0.003); sleeve('armF', ARM.fore, 0.046, 0.031, 0.006);
+  surf([[0.031, -0.03], [0.036, -0.026], [0.0345, 0.008], [0.03, 0.012]].map(([r, z]) => ring(q(20, 14, 7), a => [Math.cos(a) * r, Math.sin(a) * r, ARM.fore + z])), { part: 'armF', kind: 'suit', zone: 3, ao: 1.6, sign: 0 });      // glove cuff
+}
+// print on the wheel's face (shared by every car): seen by the driver, left to right
+function wheelFace() {
+  return TEX.wheelFace || (TEX.wheelFace = canvasTex(1024, 768, (g, w, h) => {
+    const X = x => w / 2 - x / FACE.x * w / 2, Y = y => (FACE.y1 - y) / (FACE.y1 - FACE.y0) * h, k = w / (2 * FACE.x); g.fillStyle = '#08090a'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const text = (s, x, y, px = 21, c = '#d9dee3') => { g.fillStyle = c; g.font = `700 ${px}px "Barlow Condensed", system-ui`; g.fillText(s, X(x), Y(y)); };
+    ['PIT', 'OT', 'RADIO', 'DRINK', 'N', '+1'].forEach((s, i) => text(s, [0.071, 0.071, 0.071, 0.071, 0.091, 0.091][i], [0.0345, 0.0135, -0.0075, -0.0285, 0.0395, 0.0195][i])); ['LIM', 'AERO', 'ACK', 'MARK', 'R', '-1'].forEach((s, i) => text(s, -[0.071, 0.071, 0.071, 0.071, 0.091, 0.091][i], [0.0345, 0.0135, -0.0075, -0.0285, 0.0395, 0.0195][i]));
+    for (const [x, y, r, s, n, c] of [[0.046, -0.05, 0.0165, 'BRAKE', 12, '#e8ecef'], [-0.046, -0.05, 0.0165, 'DIFF', 12, '#e8ecef'], [0, -0.056, 0.0178, 'STRAT', 12, '#ffd21f'], [0.079, -0.047, 0.012, 'ENT', 6, '#ff8a5c'], [-0.079, -0.047, 0.012, 'MID', 6, '#7fb0ff']]) {
+      g.strokeStyle = c; g.lineWidth = 2; for (let i = 0; i < n; i++) { const a = -2.4 + i / (n - 1) * 4.8 - 1.5708; g.beginPath(); g.moveTo(X(x) + Math.cos(a) * r * k, Y(y) + Math.sin(a) * r * k); g.lineTo(X(x) + Math.cos(a) * (r + 0.0025) * k, Y(y) + Math.sin(a) * (r + 0.0025) * k); g.stroke(); } text(s, x, y - r - 0.0045, 19, c);
+    }
+  }, true, false));
+}
+// arms: two joints between shoulder and wrist, elbows down and out
+const _ak = { S: new THREE.Vector3(), W: new THREE.Vector3(), u: new THREE.Vector3(), b: new THREE.Vector3(), E: new THREE.Vector3(), z: new THREE.Vector3(0, 0, 1) };
+function elbow(S, W, l1, l2, hint, E) {                         // S, W: ends; writes the middle joint into E
+  const u = _ak.u.subVectors(W, S), d0 = u.length() || 1e-6, d = Math.min(d0, (l1 + l2) * 0.999); u.multiplyScalar(1 / d0);
+  const a = clamp((l1 * l1 - l2 * l2 + d * d) / (2 * d), -l1, l1), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), b = _ak.b.copy(hint).addScaledVector(u, -hint.dot(u)).normalize();
+  return E.copy(S).addScaledVector(u, a).addScaledVector(b, h);
+}
+function poseArms(v, turn) {
+  const K = _ak, base = v.steer.parent; base.updateMatrix();
+  for (const A of v.arms) {
+    const c = Math.cos(turn), s = Math.sin(turn), [x, y, z] = ARM.wrist, X = x * A.s;
+    K.W.set(X * c - y * s, X * s + y * c, z).applyMatrix4(base.matrix); K.S.set(ARM.sh[0] * A.s, ARM.sh[1], ARM.sh[2]);
+    elbow(K.S, K.W, ARM.up, ARM.fore, A.hint, K.E);
+    A.U.position.copy(K.S); A.U.quaternion.setFromUnitVectors(K.z, K.u.subVectors(K.E, K.S).normalize()); A.F.position.copy(K.E); A.F.quaternion.setFromUnitVectors(K.z, K.u.subVectors(K.W, K.E).normalize());
+  }
+}
+// ---------------- the wheel's screen, redrawn about 15 times a second in the cockpit view only ----------------
+function carDash(v, c, dt) {
+  const D = CARGLB.dash || (CARGLB.dash = (() => { const t = canvasTex(512, 320, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0, k: 0 }; })());
+  const u = v.u; if (u.uDash.value !== D.t) { u.uDash.value = D.t; D.n = 0; const b = CARGLB.lods[v.detail].dash; u.uDashBox.value.set(b.min.x, b.min.y, 1 / Math.max(1e-4, b.max.x - b.min.x), 1 / Math.max(1e-4, b.max.y - b.min.y)); }
+  if ((D.n -= dt) > 0) return; D.n = 0.066; D.k++;
+  const g = D.g, rl = CAR_SPEC_RPM, rpm = clamp(((c.rpm || 0) - rl[0]) / (rl[1] - rl[0]), 0, 1), font = (px, w = 800) => { g.font = `${w} ${px}px "Barlow Condensed", system-ui, sans-serif`; }, put = (s, x, y, px, col, al = 'center', w = 800) => { font(px, w); g.textAlign = al; g.fillStyle = col; g.fillText(s, x, y); };
+  g.fillStyle = '#020304'; g.fillRect(0, 0, 512, 320); g.textBaseline = 'middle';
+  const lim = !!c.pitState || c.pitLim, all = lim ? D.k % 6 < 3 : rpm > 0.97 && D.k & 1;                                                                                   // limiter: the whole row flashes
+  for (let i = 0; i < 15; i++) { const on = lim ? all : all || i / 15 < rpm; g.fillStyle = on ? (lim ? '#ffc21a' : all ? '#6a7bff' : i < 5 ? '#19ff6a' : i < 10 ? '#ff2a2a' : '#4b66ff') : '#101316'; g.beginPath(); g.arc(20 + i * 33.7, 19, 12, 0, 6.3); g.fill(); }
+  if (lim) { g.fillStyle = '#ffc21a'; g.fillRect(8, 40, 496, 56); put('PIT LIMITER', 256, 70, 50, '#111', 'center', 900); } else {
+    put(Math.round(c.v * 3.6), 22, 72, 62, '#fff', 'left'); put('KM/H', 122, 84, 22, '#8a939c', 'left', 600); const s = c.lastLap; put(s ? fmtTime(s, 2) : '-:--.--', 490, 72, 46, '#ffd21f', 'right'); }
+  put(c.gear < 0 ? 'R' : c.gear || (c.ai ? clamp(Math.ceil(c.v / 11), 1, 8) : 'N'), 256, 186, 176, '#fff', 'center', 900);
+  const cell = (x, y, a, b, col) => { g.strokeStyle = '#2a3138'; g.lineWidth = 2; g.strokeRect(x, y, 136, 58); put(a, x + 10, y + 30, 24, '#8a939c', 'left', 600); put(b, x + 126, y + 31, 50, col, 'right'); };
+  cell(16, 112, 'LAP', (c.lap || 0) + 1, '#fff'); cell(16, 180, 'POS', c.pos || '-', '#fff'); const T4 = c.tyreT && c.tyreT.length === 4 ? c.tyreT : null; cell(360, 112, 'TYF', T4 ? Math.round((T4[0] + T4[1]) / 2) : '-', '#21e0c0'); cell(360, 180, 'TYR', T4 ? Math.round((T4[2] + T4[3]) / 2) : '-', '#21e0c0');
+  const soc = clamp((c.soc || 0) / 4e6, 0, 1); g.fillStyle = '#12171b'; g.fillRect(16, 268, 480, 38); g.fillStyle = soc < 0.2 ? '#ff3b30' : c.ersMode ? '#ffb020' : '#1fd06a'; g.fillRect(16, 268, 480 * soc, 38); put('BATTERY ' + Math.round(soc * 100) + '%', 256, 289, 28, '#fff', 'center', 700);
+  D.t.needsUpdate = true;
+}
+const CAR_SPEC_RPM = [8200, 12500];
+// ---------------- the driver's head: leans with the g-forces, never jumps ----------------
+const vib = (t, a) => a * (Math.sin(t * 57) * 0.5 + Math.sin(t * 91 + 1.3) * 0.3 + Math.sin(t * 139 + 4.1) * 0.2);                    // engine and road buzz as a smooth wave, not random jumps
+function driverHead(view, car, yaw, dt) {
+  const H = view.head || (view.head = { x: 0, y: 0, roll: 0, yaw: 0, py: yaw, car: null }); if (H.car !== car) { Object.assign(H, { x: 0, y: 0, roll: 0, yaw: 0, py: yaw, car }); }
+  const rate = dt > 0 ? clamp(Math.atan2(Math.sin(yaw - H.py), Math.cos(yaw - H.py)) / dt, -1.5, 1.5) : 0; H.py = yaw;
+  const gx = clamp(car.axF != null ? car.axF / 9.81 : car.gLong || 0, -5, 3), gy = clamp(rate * car.v / 9.81, -5, 5), k = 1 - Math.exp(-dt * 7), t = (v, to) => v + (to - v) * k;
+  H.x = t(H.x, -gx * 0.006); H.y = t(H.y, -gy * 0.0055); H.roll = t(H.roll, gy * 0.005); H.yaw = t(H.yaw, clamp(rate * 0.16, -0.12, 0.12)); return H;
 }
 
 // =====================================================================================
@@ -5639,7 +5727,7 @@ float twill(vec2 q) { q *= 400.0; vec2 c = floor(q), w = fwidth(q); float s = st
 function carPaint(team, num, lod, compound, share) {
   const blank = TEX.white1 || (TEX.white1 = canvasTex(2, 2, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); }, true, false)), col = h => ({ value: new THREE.Color(h) }), c3 = team.c3 || '#ffffff', seed = team.id.length * 7 + team.id.charCodeAt(1);
   const U = share || { uLivery: { value: carLivery(team, num) }, uC1: col(team.c1), uC2: col(team.c2), uC3: col(c3), uRing: col(lumOf(team.c1) > lumOf(team.c2) ? team.c1 : team.c2), uPat: { value: Math.max(0, PATTERNS.indexOf(team.pattern || 'sweep')) }, uSeed: { value: seed % 5 - 2 }, uPod: col(num && team.drivers && team.drivers[1].num === num ? '#d8e600' : '#0a0a0b'),
-    uTyre: col((COMPOUNDS[compound] || COMPOUNDS.M).color), uTread: { value: 0 }, uHelm: col(num % 2 ? team.c2 : c3), uHelm2: col(num % 2 ? c3 : team.c1), uSuit: col(team.c1), uMarks: { value: tyreMarks() }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+    uTyre: col((COMPOUNDS[compound] || COMPOUNDS.M).color), uTread: { value: 0 }, uHelm: col(num % 2 ? team.c2 : c3), uHelm2: col(num % 2 ? c3 : team.c1), uSuit: col(team.c1), uMarks: { value: tyreMarks() }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uFace: { value: wheelFace() }, uMirror: { value: blank }, uMirK: { value: 0 }, uPillar: { value: 1 }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1 }), matte = team.finish === 'matte';
   m.userData.u = U; const S = STRIP, tv = (1 - 2 * LV.side) / 2;
   m.onBeforeCompile = sh => {
@@ -5648,7 +5736,7 @@ function carPaint(team, num, lod, compound, share) {
     const F = [
       ['#include <common>', `#include <common>
 varying vec3 vPbr; varying vec3 vAux; varying vec2 vUvC; varying vec3 vOP; varying vec3 vON;
-uniform sampler2D uLivery, uMarks, uDash; uniform vec3 uTyre, uHelm, uHelm2, uSuit, uC1, uC2, uC3, uRing, uPod; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte, uSeed, uTread; uniform int uPat;
+uniform sampler2D uLivery, uMarks, uDash, uFace, uMirror; uniform vec3 uTyre, uHelm, uHelm2, uSuit, uC1, uC2, uC3, uRing, uPod; uniform vec4 uDashBox; uniform float uRainL, uBrake, uSpin, uWetC, uMatte, uSeed, uTread, uMirK, uPillar; uniform int uPat;
 ${SHAPES}`],
       ['#include <color_fragment>', `#include <color_fragment>
 int kind = int(vAux.x + 0.5), zone = int(vAux.z + 0.5); float rgh = vPbr.x, coatK = vPbr.z, metalK = vPbr.y, carAo = vAux.y, groove = 0.0; vec3 P = vOP, an = abs(vON);
@@ -5664,18 +5752,19 @@ if (kind == 1) {
   else {
     diffuseColor.rgb = zone == 1 ? uC1 : zone == 3 ? uC3 : uC2;
     if (zone == 4) { diffuseColor.rgb = mix(uC2, uC1, edge(P.z + 2.2 + (P.y - 0.62) * 0.8)); bare = edge(0.6 - 0.35 * (P.z + 2.2) - P.y); }
-    else if (zone == 5) bare = edge(0.5 - P.z - abs(P.x) * 1.6) * edge(P.z + 0.14);
+    else if (zone == 5) bare = edge(0.5 - P.z - abs(P.x) * 1.6) * edge(P.z + 0.14) * step(0.12, abs(P.x));
     if (vUvC.x > -0.5) { float s = floor(vUvC.x * 0.5 + 0.001), u = vUvC.x - 2.0 * s; vec2 q = vec2((mix(${S.z0}, ${S.z1}, u) + ${LV.z}) / ${2 * LV.z}, (1.0 + (s < 0.5 ? 1.0 : -1.0) * mix(s < 0.5 ? ${S.x0} : ${S.x1}, s < 0.5 ? ${S.x1} : ${S.x0}, vUvC.y) / ${LV.top}) * ${tv}); dec = texture2D(uLivery, q); if (u < 0.0 || u > 1.0 || vUvC.y < 0.0 || vUvC.y > 1.0) dec.a = 0.0; }
   }
   if (bare > 0.0) { float t = twill(an.y > 0.7 ? P.zx : P.zy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022 + 0.022 * t), bare); rgh = mix(rgh, 0.36 + 0.16 * t, bare); coatK = mix(coatK, 0.4, bare); }
   diffuseColor.rgb = mix(diffuseColor.rgb, dec.rgb, dec.a);
   if (uMatte > 0.5) { coatK *= 0.12; rgh = max(rgh, 0.5); }
-} else if (kind == 2) { float t = twill(an.y > 0.7 ? P.zx : an.x > 0.7 ? P.zy : P.xy); diffuseColor.rgb = vec3(0.02 + 0.022 * t); rgh = vPbr.x - 0.06 + 0.16 * t; if (zone == 5) coatK = 0.6; }
+} else if (kind == 2) { float t = twill(an.y > 0.7 ? P.zx : an.x > 0.7 ? P.zy : P.xy); diffuseColor.rgb = vec3(0.02 + 0.022 * t); rgh = vPbr.x - 0.06 + 0.16 * t; if (zone == 5) { if (uPillar < 0.5) discard; coatK = 0.6; } }
 else if (kind == 4) {
   vec3 h = (P - vec3(${HELM.map(v => v.toFixed(3)).join(', ')})) / vec3(0.122, 0.124, 0.148); float az = atan(h.x, h.z), v = 1.05 - abs(az) * 0.12, up = h.y;
   diffuseColor.rgb = mix(uHelm, uHelm2, edge(up - 0.62 + 0.25 * h.z)); diffuseColor.rgb = mix(diffuseColor.rgb, uC3, edge(0.06 - abs(up - 0.5 + 0.25 * h.z))); diffuseColor.rgb = mix(diffuseColor.rgb, uHelm2, edge(-0.42 - up));
   float vis = edge(0.36 - up - 0.05 * az * az) * edge(up + 0.24 - 0.03 * az * az) * edge(1.28 - abs(az)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.015), vis); diffuseColor.rgb = mix(diffuseColor.rgb, uC1, vis * edge(up - 0.23 + 0.05 * az * az)); rgh = mix(0.25, 0.06, vis);
-} else if (kind == 8) { diffuseColor.rgb = zone == 1 ? uC2 * 0.6 + 0.01 : zone == 2 ? vec3(0.03) : uSuit; }
+} else if (kind == 8) { diffuseColor.rgb = zone == 1 ? uC2 * 0.6 + 0.01 : zone == 2 ? vec3(0.05) : zone == 3 ? uC2 * 0.8 + 0.01 : uSuit; float wv = sin(P.x * 2400.0) * sin((P.y + P.z) * 2400.0); diffuseColor.rgb *= 1.0 + 0.18 * wv * (1.0 - smoothstep(0.3, 1.2, fwidth(P.x + P.y + P.z) * 2400.0)); }
+else if (kind == 10) diffuseColor.rgb = texture2D(uFace, vec2(0.5 - P.x / ${(2 * FACE.x).toFixed(4)}, (P.y - ${FACE.y0.toFixed(4)}) / ${(FACE.y1 - FACE.y0).toFixed(4)})).rgb;
 else if (kind == 9) {
   float r = length(P.yz), a = atan(P.y, P.z), slot = edge(0.3 - abs(fract(a * 1.5915) - 0.5)) * edge(r - 0.085) * edge(0.158 - r); slot = mix(slot, 0.6 * edge(r - 0.085) * edge(0.158 - r), uSpin);
   diffuseColor.rgb = mix(vec3(0.03), vec3(0.004), slot); rgh = 0.35 + slot * 0.4; coatK *= 1.0 - slot; float ringK = edge(0.0085 - abs(r - 0.188)); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, ringK); diffuseColor.rgb = mix(diffuseColor.rgb, uRing, edge(0.004 - abs(r - 0.076)));
@@ -5692,18 +5781,21 @@ else if (kind == 9) {
     }
   }
 } else if (zone == 7) diffuseColor.rgb = uPod;`],
+      ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (kind == 8 && zone != 1) { float f = zone == 0 ? 1.0 : 0.35; vec3 b = vec3(sin(P.z * 95.0 + sin(P.x * 60.0) * 1.6 + P.y * 40.0), sin(P.y * 80.0 + sin(P.z * 70.0) * 1.8), sin(P.x * 90.0 + P.z * 55.0)); normal = normalize(normal + f * 0.2 * (viewMatrix * vec4(b, 0.0)).xyz); }`],      // creases in the cloth
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(rgh, rgh * (kind == 3 ? 0.5 : 0.6), uWetC);'],
       ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * metalK;'],
       ['#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (kind == 6) { vec2 q = fract(P.xy / 0.0145) - 0.5; float led = smoothstep(0.5, 0.2, length(q)), far = smoothstep(0.3, 0.9, fwidth(P.y) / 0.0145); diffuseColor.rgb = vec3(0.05, 0.004, 0.004); totalEmissiveRadiance += mix(vec3(2.6, 0.03, 0.02) + vec3(16.0, 1.2, 0.6) * led, vec3(9.0, 0.35, 0.2), far) * uRainL; }
 else if (kind == 7) { diffuseColor.rgb = vec3(0.004); totalEmissiveRadiance += texture2D(uDash, vec2(1.0 - (vOP.x - uDashBox.x) * uDashBox.z, (vOP.y - uDashBox.y) * uDashBox.w)).rgb * 0.7; }
+else if (kind == 11 && uMirK > 0.5) { diffuseColor.rgb = vec3(0.0); metalnessFactor = 0.0; totalEmissiveRadiance += texture2D(uMirror, vec2(0.5 + sign(P.x) * clamp((abs(P.x) - 0.471) / 0.148, 0.0, 1.0) * 0.5, 0.18 + (P.y - 0.716) / 0.038 * 0.64)).rgb * 0.85; }
 else if (kind == 5) { float r = length(vOP.yz); totalEmissiveRadiance += vec3(5.0, 0.9, 0.08) * uBrake * smoothstep(0.21, 0.12, r); }`],
       ['#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat * coatK;') + '\nif (kind == 2 || kind == 3) { material.specularColor *= 0.6; material.specularF90 = 0.5; }'],
       ['#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= carAo; reflectedLight.indirectSpecular *= mix(carAo, 1.0, 0.2); clearcoatSpecularIndirect *= mix(carAo, 1.0, 0.3);'],
     ];
     for (const [a, b] of F) sh.fragmentShader = sh.fragmentShader.replace(a, b);
   };
-  m.customProgramCacheKey = () => 'carpaint2';
+  m.customProgramCacheKey = () => 'carpaint3';
   return m;
 }
 
@@ -5746,9 +5838,10 @@ function createGlbCar(team, driver, compound) {
     const w = mesh(l => glbGeo(l, n), true); base.add(w); piv.add(base); inner.add(piv); wheels.push(w); pivots.push(piv);
   }
   let steer = null; if (L1.pivots.steer) { const sb = new THREE.Group(); L1.pivots.steer.decompose(sb.position, sb.quaternion, sb.scale); steer = mesh(l => glbGeo(l, 'steer'), false); sb.add(steer); rf.userData.steer = sb; inner.add(sb); }
+  const arms = steer ? [1, -1].map(s => { const A = { s, hint: new THREE.Vector3(s * 0.75, -1, -0.1), U: mesh(l => glbGeo(l, 'armU'), false), F: mesh(l => glbGeo(l, 'armF'), false) }; inner.add(A.U, A.F); return A; }) : [];
   const light = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.12), new THREE.MeshBasicMaterial({ color: 0x330000 })); light.position.set(-2.36, 0.5, 0); light.visible = false; root.add(light);
   const shadow = contactShadow(); root.add(shadow);
-  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, steer, wstat: new THREE.Object3D(), compound, lod: -1, glb: true, mats: near ? [mid, near] : [mid], u: mid.userData.u, swap, detail: 'lod1' };
+  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, steer, arms, wstat: new THREE.Object3D(), compound, lod: -1, glb: true, mats: near ? [mid, near] : [mid], u: mid.userData.u, swap, detail: 'lod1' };
 }
 // finest geometry only for the cars right in front of the camera
 function carDetail(v, dist) {
@@ -5760,21 +5853,9 @@ function carSurfaces(v, c, dt, lightOn, steer) {
   const u = v.u; if (v.markC !== c.compound) { v.markC = c.compound; u.uTread.value = c.compound === 'W' ? 2 : COMPOUNDS[c.compound] && COMPOUNDS[c.compound].wet ? 1 : 0; u.uTyre.value.set((COMPOUNDS[c.compound] || COMPOUNDS.M).color); }
   u.uSpin.value = clamp((c.v - 6) / 14, 0, 1); u.uRainL.value = lightOn ? 1 : 0.02;
   const brk = c.ctl ? c.ctl.brk || 0 : c.brk || 0, hot = brk > 0.3 && c.v > 25 ? 1 : 0; v.brakeT = (v.brakeT || 0) + ((hot ? 1 : 0) - (v.brakeT || 0)) * Math.min(1, dt * (hot ? 2.2 : 0.7)); u.uBrake.value = v.brakeT * v.brakeT;
-  if (v.steer) v.steer.rotation.z = -steer * 3.5;
-  if (R3.views[0].car === c && R3.views[0].mode === 3) carDash(v, c, dt);
-}
-// steering-wheel display and shift lights, redrawn about 12 times a second in the cockpit view only
-function carDash(v, c, dt) {
-  const D = CARGLB.dash || (CARGLB.dash = (() => { const t = canvasTex(256, 128, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0 }; })());
-  const u = v.u; if (u.uDash.value !== D.t) { u.uDash.value = D.t; D.n = 0; const b = CARGLB.lods[v.detail].dash; u.uDashBox.value.set(b.min.x, b.min.y, 1 / Math.max(1e-4, b.max.x - b.min.x), 1 / Math.max(1e-4, b.max.y - b.min.y)); }
-  if ((D.n -= dt) > 0) return; D.n = 0.08;
-  const g = D.g, rpm = clamp(((c.rpm || 0) - 7000) / 5000, 0, 1), font = (px, w = 800) => { g.font = `${w} ${px}px "Barlow Condensed", system-ui, sans-serif`; };
-  g.fillStyle = '#020405'; g.fillRect(0, 0, 256, 128); g.textBaseline = 'middle';
-  for (let i = 0; i < 12; i++) { g.fillStyle = i / 12 < rpm ? (i < 4 ? '#21e06a' : i < 8 ? '#ff3030' : '#4b6bff') : '#15191e'; g.beginPath(); g.arc(14 + i * 20.7, 11, 7, 0, 6.3); g.fill(); }
-  g.textAlign = 'center'; g.fillStyle = '#fff'; font(82, 900); g.fillText(c.gear < 0 ? 'R' : c.gear || (c.ai ? clamp(Math.ceil(c.v / 11), 1, 8) : 'N'), 128, 76);
-  font(36); g.textAlign = 'left'; g.fillText(Math.round(c.v * 3.6), 8, 50); g.textAlign = 'right'; g.fillStyle = '#21e0c0'; g.fillText(((c.soc || 0) / 1e6).toFixed(1) + 'MJ', 248, 50);
-  font(24, 700); g.textAlign = 'left'; g.fillStyle = '#ffd21f'; g.fillText('L' + ((c.lap || 0) + 1), 8, 100); g.textAlign = 'right'; g.fillStyle = '#c8d0d8'; g.fillText('P' + (c.pos || '-'), 248, 100);
-  D.t.needsUpdate = true;
+  if (v.steer && v.steer.visible) { const turn = -clamp(steer * 6, -2.3, 2.3); v.steer.rotation.z = turn; poseArms(v, turn); }
+  const own = R3.views[0].car === c && R3.views[0].mode === 3; if (own) carDash(v, c, dt);
+  u.uMirK.value = own && R3.mirror && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (own && R3.mirror) u.uMirror.value = R3.mirror.rt.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
 }
 function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats) m.dispose(); }
 

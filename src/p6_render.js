@@ -428,7 +428,7 @@ function createCarModel(team, driver, compound, opts = {}) {
 }
 function createCarVisual(car) {
   const m = createCarModel(car.team, car.driver, car.compound, { second: car.isHuman && car.driver === car.entry?.driver });
-  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hc.z + GLB_SHIFT + 0.02, hc.y + 0.03]; } else car.glbEye = null;
+  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hc.z + GLB_SHIFT - 0.02, hc.y + 0.03]; } else car.glbEye = null;
   if (!car.local) for (const w of m.wheels) w.castShadow = false;       // the body shadow covers the wheels of other cars (half the shadow-pass work)
   m.car = car; R3.scene.add(m.root); return m;
 }
@@ -503,7 +503,7 @@ function updateCarVisuals(alpha, now) {
     const lod = cur === 0 ? (dd < 60 ? 0 : dd < 300 ? 1 : 2) : cur === 1 ? (dd < 50 ? 0 : dd < 315 ? 1 : 2) : cur === 2 ? (dd < 50 ? 0 : dd < 285 ? 1 : 2) : dd < 55 ? 0 : dd < 300 ? 1 : 2;
     if (lod !== v.lod && v.wstat) {
       v.lod = lod;
-      v.rf.visible = v.ff.visible = lod === 0; v.light.visible = lod === 0 && !v.glb; if (v.steer) v.steer.visible = lod === 0;
+      v.rf.visible = v.ff.visible = lod === 0; v.light.visible = lod === 0 && !v.glb; if (v.steer) v.steer.visible = lod === 0; if (v.arms) for (const A of v.arms) A.U.visible = A.F.visible = lod === 0;
       if (v.fw) for (let k = 0; k < 2; k++) v.fw[k].visible = lod === 0 && v.fwSt[k] < 2;
       for (const p of v.pivots) p.visible = lod === 0;
       v.wstat.visible = lod === 1;
