@@ -75,10 +75,10 @@ function woodWall(T, G, land, free, woods, firs) {
   const P = [], N = [], U = [], C = [], I = [], r = sideRnd(515), step = 12, n = Math.floor(T.L / step), nz = noiseData(64, 3, 41);
   for (const sd of [1, -1]) [15, 30, 52].forEach((off, row) => {
     const pt = [], ok = []; for (let k = 0; k <= n; k++) { const i = trackIdx(T, (k % n) * step), d = sd * (Math.max(sd > 0 ? T.barL[i] : T.barR[i], 0) + off + 5 * Math.sin(k * 0.7 + row * 2)), x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d; pt.push([x, y]); ok.push(nz[(row * 7 + (sd > 0 ? 0 : 23)) % 64 * 64 + ((k / 5 | 0) & 63)] < 0.25 + woods * 0.75 && free(x, y, 7)); }
-    let run = -1;
+    let run = -1; const link = k => { const gap = k && k <= n && Math.hypot(pt[k][0] - pt[k - 1][0], pt[k][1] - pt[k - 1][1]); return ok[k] && gap > 4 && gap < 40; };
     for (let k = 0; k <= n; k++) {
-      const gap = k && Math.hypot(pt[k][0] - pt[k - 1][0], pt[k][1] - pt[k - 1][1]), on = ok[k] && (run < 0 || (gap > 4 && gap < 40)); if (!on) { run = -1; continue; }
-      const [x, y] = pt[k], end = run < 0 || k === n || !ok[k + 1], cut = end ? 0.3 : 1, h = (13 + row * 2.5 + 3 * Math.sin(k * 0.9 + row)) * cut, g = land(x, y) - 0.6, i = trackIdx(T, (k % n) * step), l = 0.72 + row * 0.08 + r() * 0.12, v = P.length / 3, u = k * step / 72 + row * 0.37;
+      if (!ok[k] || (run >= 0 && !link(k))) { run = -1; continue; }
+      const [x, y] = pt[k], end = run < 0 || !link(k + 1), cut = end ? 0.3 : 1, h = (13 + row * 2.5 + 3 * Math.sin(k * 0.9 + row)) * cut, g = land(x, y) - 0.6, i = trackIdx(T, (k % n) * step), l = 0.72 + row * 0.08 + r() * 0.12, v = P.length / 3, u = k * step / 72 + row * 0.37;
       for (const t of [0, 1]) { P.push(x, g + t * h, -y); N.push(-T.nx[i] * sd * 0.45, 0.85, T.ny[i] * sd * 0.45); U.push(u, t ? 0.995 * cut : 0.005); C.push(l, l, l); }
       if (run >= 0) I.push(v - 2, v, v - 1, v - 1, v, v + 1); run = k;
     }
