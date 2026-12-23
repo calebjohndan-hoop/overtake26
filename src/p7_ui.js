@@ -7,7 +7,7 @@ const SETTINGS = (() => {
     p2: { name: 'Player 2', code: 'P2', team: 'altair', cam: 0, assists: { tc: 2, abs: true, steer: true, autoGear: true, autoAero: true, line: true } },
     mp: { name: '', transport: 'peer', laps: '5', difficulty: 1, grid: 'mid', ai: true, peerHost: '' },
     wheel: { on: false, id: '', steer: { axis: 0, center: 0, left: -0.2 }, thr: { axis: -1, rest: 1, full: -1 }, brk: { axis: -1, rest: 1, full: -1 } } };
-  try { const s = JSON.parse(localStorage.getItem('ot26.settings') || '{}'); const o = Object.assign(d, s); o.assists = Object.assign(d.assists, s.assists || {}); o.wheel = Object.assign(d.wheel, s.wheel || {}); o.p2 = Object.assign(d.p2, s.p2 || {}); o.mp = Object.assign(d.mp, s.mp || {}); return o; } catch (e) { return d; }
+  try { const s = JSON.parse(localStorage.getItem('ot26.settings') || '{}'); return mergeSaved(d, s); } catch (e) { return d; }
 })();
 const saveSettings = () => { try { localStorage.setItem('ot26.settings', JSON.stringify(SETTINGS)); } catch (e) {} };
 const STATE = { mode: 'menu', paused: false, W: null, weekend: null, resultsShown: false, pads: 0, acc: 0, split: false };

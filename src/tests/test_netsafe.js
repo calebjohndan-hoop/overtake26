@@ -21,4 +21,7 @@ const sq = [[0, 0], [800, 0], [800, 800], [0, 800]], ok = safeDef(JSON.parse('{"
 assert(!/[<>]/.test(JSON.stringify(ok)) && ok.laps === 200 && ok.env.trees === 3000 && ok.x === undefined, ok);
 for (const c of [null, 'x', [[0, 0]], [[0, 0], [1, 'a'], [2, 2], [3, 3]], sq.map(p => p.map(v => v * 100)), { path: [['S', 1e9]] }]) assert.throws(() => safeDef({ id: 'a', centreline: c }));
 for (const t of JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf8'))) assert.deepStrictEqual(safeDef(t).centreline, t.centreline, t.id);      // every real circuit passes unchanged
+// saved settings: damaged values fall back, text stays plain
+const st = mergeSaved({ name: 'Player', cam: 0, p2: { name: 'P2' } }, { name: 5, cam: { a: 1 }, p2: 'x', extra: '<b>' });
+assert.deepStrictEqual(st, { name: '5', cam: 0, p2: { name: 'P2' }, extra: 'b' }); assert.deepStrictEqual(mergeSaved({ a: 1 }, null), { a: 1 });
 console.log('test_netsafe PASS');

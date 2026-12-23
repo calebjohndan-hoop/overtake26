@@ -6682,7 +6682,7 @@ const SETTINGS = (() => {
     p2: { name: 'Player 2', code: 'P2', team: 'altair', cam: 0, assists: { tc: 2, abs: true, steer: true, autoGear: true, autoAero: true, line: true } },
     mp: { name: '', transport: 'peer', laps: '5', difficulty: 1, grid: 'mid', ai: true, peerHost: '' },
     wheel: { on: false, id: '', steer: { axis: 0, center: 0, left: -0.2 }, thr: { axis: -1, rest: 1, full: -1 }, brk: { axis: -1, rest: 1, full: -1 } } };
-  try { const s = JSON.parse(localStorage.getItem('ot26.settings') || '{}'); const o = Object.assign(d, s); o.assists = Object.assign(d.assists, s.assists || {}); o.wheel = Object.assign(d.wheel, s.wheel || {}); o.p2 = Object.assign(d.p2, s.p2 || {}); o.mp = Object.assign(d.mp, s.mp || {}); return o; } catch (e) { return d; }
+  try { const s = JSON.parse(localStorage.getItem('ot26.settings') || '{}'); return mergeSaved(d, s); } catch (e) { return d; }
 })();
 const saveSettings = () => { try { localStorage.setItem('ot26.settings', JSON.stringify(SETTINGS)); } catch (e) {} };
 const STATE = { mode: 'menu', paused: false, W: null, weekend: null, resultsShown: false, pads: 0, acc: 0, split: false };
@@ -7939,7 +7939,7 @@ const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 const SEASON_KEY = 'ot26.season';
 const seasonRounds = () => CALENDAR.filter(t => t.round != null && !t.custom);   // championship rounds only: no imported circuits, no circuits off the 2026 calendar
 const raceDay = t => t.date ? new Date(t.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';   // the 2026 race date
-function seasonLoad() { try { const s = JSON.parse(localStorage.getItem(SEASON_KEY) || 'null'); if (!s || !s.pts) return null;
+function seasonLoad() { try { const s = cleanData(JSON.parse(localStorage.getItem(SEASON_KEY) || 'null')); if (!s || !s.pts) return null;
   if (!s.v) { s.v = 2; s.round = 1 + Math.max(-1, ...(s.races || []).map(r => seasonRounds().findIndex(t => t.id === r.id))); }   // saved before the calendar changed: carry on after the last race driven
   return s; } catch (e) {} return null; }
 function seasonSave(s) { try { localStorage.setItem(SEASON_KEY, JSON.stringify(s)); } catch (e) {} }
@@ -8010,7 +8010,7 @@ function seasonHTML() {
 
 // best-lap ghosts persist per circuit (compact: 10 samples a second, cm precision)
 function loadGhost(id) {
-  try { const g = JSON.parse(localStorage.getItem('ot26.ghost.' + id) || 'null'); if (!g || !g.s || !g.s.length) return null; return { t: g.t, s: g.s.map(r => [r[0], r[1], r[2], r[3], r[4] / 1000, r[5] / 1000, r[6] / 1000]) }; } catch (e) { return null; }
+  try { const g = cleanData(JSON.parse(localStorage.getItem('ot26.ghost.' + id) || 'null')); if (!g || !g.s || !g.s.length) return null; return { t: g.t, s: g.s.map(r => [r[0], r[1], r[2], r[3], r[4] / 1000, r[5] / 1000, r[6] / 1000]) }; } catch (e) { return null; }
 }
 function saveGhost(id, G) {
   const out = [], r2 = v => Math.round(v * 100) / 100;
@@ -8464,7 +8464,7 @@ function menuInput(e) {
   if (e.target.id === 'inCode') { SETTINGS.code = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3) || 'YOU'; saveSettings(); }
   if (e.target.id === 'inP2') { SETTINGS.p2.name = netTxt(e.target.value.trim(), 20) || 'Player 2'; SETTINGS.p2.code = SETTINGS.p2.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'P2'; saveSettings(); }
   if (e.target.id === 'inJoin') MENU.joinCode = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-  if (e.target.id === 'inPeerHost') { SETTINGS.mp.peerHost = e.target.value.trim(); saveSettings(); }
+  if (e.target.id === 'inPeerHost') { SETTINGS.mp.peerHost = netTxt(e.target.value.trim(), 80); saveSettings(); }
   if (e.target.id === 'selTrack' && NET.lobby) { NET.lobby.cfg.track = e.target.value; SETTINGS.track = e.target.value; lobbySync(); }
 }
 addEventListener('keydown', e => {
@@ -8553,7 +8553,7 @@ function wheelWizard() {
     const b = biggest(); if (!b || b.d < 0.15) { show('No clear movement detected — try again.'); return; }
     if (k === 1) W0.thr = { axis: b.axis, rest: b.rest, full: b.now };
     if (k === 2) W0.brk = { axis: b.axis, rest: b.rest, full: b.now };
-    if (k === 3) { W0.steer = { axis: b.axis, center: b.rest, left: b.now }; W0.id = b.id; W0.on = true; saveSettings(); o.innerHTML = `<div class="card"><h2>Wheel ready</h2><p class="note">Steering axis ${W0.steer.axis}, throttle axis ${W0.thr.axis}, brake axis ${W0.brk.axis}. Consider turning the steering assist off.</p><div class="btns"><button class="primary" data-w="cancel">Done</button></div></div>`; renderMenu(); return; }
+    if (k === 3) { W0.steer = { axis: b.axis, center: b.rest, left: b.now }; W0.id = netTxt(b.id, 80); W0.on = true; saveSettings(); o.innerHTML = `<div class="card"><h2>Wheel ready</h2><p class="note">Steering axis ${W0.steer.axis}, throttle axis ${W0.thr.axis}, brake axis ${W0.brk.axis}. Consider turning the steering assist off.</p><div class="btns"><button class="primary" data-w="cancel">Done</button></div></div>`; renderMenu(); return; }
     k++; show();
   };
 }
