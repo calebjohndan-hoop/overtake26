@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-HiPlad1V/86htlVo+26keMVGbw/MjwNS0iZjDtvbP14=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-CRm7zdstVluvCU/GGEaSxGqv3PzYg7pA4AoQYC/z3l8=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -4972,6 +4972,7 @@ function renderViews() {
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
   LOOK.drops = R3.rain && R3.rain.visible ? Math.min(1, R3.rainNow * 1.6) * (LENS_WET[R3.views[0].mode] ?? 0.5) : 0;
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
+  if (R3.views.length > 1) renderMirror(R3.views[R3.turn = (R3.turn || 0) ^ 1]);                 // two players: their mirrors take turns
   if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
@@ -4981,17 +4982,17 @@ function renderViews() {
 
 // Rear-view mirror for the onboard cameras: the view behind rendered small, then drawn mirrored into a panel
 function renderMirror(view) {
-  const car = view.car;
+  const car = view.car, k = R3.views.indexOf(view), split = R3.views.length > 1;
   if (!car || SETTINGS.mirror === false || ![2, 3, 4].includes(view.mode) || STATE.replay || !car.pose) return;
-  const own = R3.cars.find(v => v.car === car), onCar = view.mode === 3 && own && own.glb;                 // cockpit: the picture goes on the car's own mirrors
+  const own = R3.cars.find(v => v.car === car), onCar = view.mode === 3 && own && own.glb; if (split && !onCar) return;                 // cockpit: the picture goes on the car's own mirrors
   const r = R3.renderer, M = R3.mirror || (R3.mirror = (() => {
-    const rt = new THREE.WebGLRenderTarget(640, 160, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    const rts = [0, 1].map(() => { const rt = new THREE.WebGLRenderTarget(640, 160, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace; return rt; });
     const cam = new THREE.PerspectiveCamera(30, 4, 0.3, 450);
-    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: rt.texture }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: rts[0].texture }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = vec2(1.0 - uv.x, uv.y); gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: 'uniform sampler2D map; uniform float uExp, uSat, uCon; varying vec2 vUv;\n' + AGX_GLSL + 'void main(){ vec3 c = agx(texture2D(map, vUv).rgb * uExp); float e = smoothstep(0.0, 0.035, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y) * 4.0)); gl_FragColor = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)) * mix(0.15, 1.0, e), 1.0); }' });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), sc = new THREE.Scene(); sc.add(quad);
-    return { rt, cam, sc, U: mat.uniforms, oc: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    return { rts, cam, sc, U: mat.uniforms, oc: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
   })());
   const p = car.pose, cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
   M.cam.position.set(p.x - cy * 2.9, p.h + 1.05, -(p.y - sy * 2.9)); M.cam.up.set(0, 1, 0);          // just behind the rear wing: shows the cars behind, not our engine cover
@@ -5002,9 +5003,9 @@ function renderMirror(view) {
   if ((M.n = (M.n || 0) + 1) % 3 === 1) {                    // refresh the mirror image at a third of the frame rate (as the F1 games do)
     const su = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
     const vis = own && own.root.visible; if (own) own.root.visible = false;                              // its mirrors show this very picture
-    r.setRenderTarget(M.rt); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su; if (own) own.root.visible = vis;
+    r.setRenderTarget(M.rts[k]); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su; if (own) own.root.visible = vis;
   }
-  if (onCar && SETTINGS.mirror !== 'panel') { r.toneMapping = prevTone; return; }
+  if (split || (onCar && SETTINGS.mirror !== 'panel')) { r.toneMapping = prevTone; return; }
   r.autoClear = false; r.setScissorTest(true); r.setViewport(mx, my, mw, mh); r.setScissor(mx, my, mw, mh);
   r.render(M.sc, M.oc);
   r.setScissorTest(false); r.setViewport(0, 0, w, h); r.autoClear = true; r.toneMapping = prevTone;
@@ -5298,8 +5299,8 @@ function poseArms(v, turn) {
   }
 }
 // ---------------- the wheel's screen, redrawn about 15 times a second in the cockpit view only ----------------
-function carDash(v, c, dt) {
-  const D = CARGLB.dash || (CARGLB.dash = (() => { const t = canvasTex(512, 320, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0, k: 0 }; })());
+function carDash(v, c, dt, k) {                                            // k: whose view (split screen has two)
+  const D = CARGLB['dash' + k] || (CARGLB['dash' + k] = (() => { const t = canvasTex(512, 320, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0, k: 0 }; })());
   const u = v.u; if (u.uDash.value !== D.t) { u.uDash.value = D.t; D.n = 0; const b = CARGLB.lods[v.detail].dash; u.uDashBox.value.set(b.min.x, b.min.y, 1 / Math.max(1e-4, b.max.x - b.min.x), 1 / Math.max(1e-4, b.max.y - b.min.y)); }
   if ((D.n -= dt) > 0) return; D.n = 0.066; D.k++;
   const g = D.g, rl = CAR_SPEC_RPM, rpm = clamp(((c.rpm || 0) - rl[0]) / (rl[1] - rl[0]), 0, 1), font = (px, w = 800) => { g.font = `${w} ${px}px "Barlow Condensed", system-ui, sans-serif`; }, put = (s, x, y, px, col, al = 'center', w = 800) => { font(px, w); g.textAlign = al; g.fillStyle = col; g.fillText(s, x, y); };
@@ -5547,8 +5548,8 @@ function carSurfaces(v, c, dt, lightOn, steer) {
   u.uSpin.value = clamp((c.v - 6) / 14, 0, 1); u.uRainL.value = lightOn ? 1 : 0.02;
   const brk = c.ctl ? c.ctl.brk || 0 : c.brk || 0, hot = brk > 0.3 && c.v > 25 ? 1 : 0; v.brakeT = (v.brakeT || 0) + ((hot ? 1 : 0) - (v.brakeT || 0)) * Math.min(1, dt * (hot ? 2.2 : 0.7)); u.uBrake.value = v.brakeT * v.brakeT;
   if (v.steer && v.steer.visible) { const turn = -clamp(steer * 6, -2.3, 2.3); v.steer.rotation.z = turn; poseArms(v, turn); }
-  const own = R3.views[0].car === c && R3.views[0].mode === 3; if (own) carDash(v, c, dt);
-  u.uMirK.value = own && R3.mirror && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (own && R3.mirror) u.uMirror.value = R3.mirror.rt.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
+  const k = R3.views.findIndex(w => w.car === c && w.mode === 3), own = k >= 0, pic = own && R3.mirror && R3.mirror.rts[k]; if (own) carDash(v, c, dt, k);
+  u.uMirK.value = pic && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (pic) u.uMirror.value = pic.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
 }
 function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats) m.dispose(); }
 

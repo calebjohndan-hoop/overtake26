@@ -221,7 +221,7 @@ function carSurfaces(v, c, dt, lightOn, steer) {
   u.uSpin.value = clamp((c.v - 6) / 14, 0, 1); u.uRainL.value = lightOn ? 1 : 0.02;
   const brk = c.ctl ? c.ctl.brk || 0 : c.brk || 0, hot = brk > 0.3 && c.v > 25 ? 1 : 0; v.brakeT = (v.brakeT || 0) + ((hot ? 1 : 0) - (v.brakeT || 0)) * Math.min(1, dt * (hot ? 2.2 : 0.7)); u.uBrake.value = v.brakeT * v.brakeT;
   if (v.steer && v.steer.visible) { const turn = -clamp(steer * 6, -2.3, 2.3); v.steer.rotation.z = turn; poseArms(v, turn); }
-  const own = R3.views[0].car === c && R3.views[0].mode === 3; if (own) carDash(v, c, dt);
-  u.uMirK.value = own && R3.mirror && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (own && R3.mirror) u.uMirror.value = R3.mirror.rt.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
+  const k = R3.views.findIndex(w => w.car === c && w.mode === 3), own = k >= 0, pic = own && R3.mirror && R3.mirror.rts[k]; if (own) carDash(v, c, dt, k);
+  u.uMirK.value = pic && SETTINGS.mirror !== false && !STATE.replay ? 1 : 0; if (pic) u.uMirror.value = pic.texture; u.uPillar.value = own && SETTINGS.pillar === false ? 0 : 1;
 }
 function disposeGlbCar(v) { v.u.uLivery.value.dispose(); for (const m of v.mats) m.dispose(); }

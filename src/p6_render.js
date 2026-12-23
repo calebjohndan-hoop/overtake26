@@ -1394,6 +1394,7 @@ function renderViews() {
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
   LOOK.drops = R3.rain && R3.rain.visible ? Math.min(1, R3.rainNow * 1.6) * (LENS_WET[R3.views[0].mode] ?? 0.5) : 0;
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
+  if (R3.views.length > 1) renderMirror(R3.views[R3.turn = (R3.turn || 0) ^ 1]);                 // two players: their mirrors take turns
   if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
@@ -1403,17 +1404,17 @@ function renderViews() {
 
 // Rear-view mirror for the onboard cameras: the view behind rendered small, then drawn mirrored into a panel
 function renderMirror(view) {
-  const car = view.car;
+  const car = view.car, k = R3.views.indexOf(view), split = R3.views.length > 1;
   if (!car || SETTINGS.mirror === false || ![2, 3, 4].includes(view.mode) || STATE.replay || !car.pose) return;
-  const own = R3.cars.find(v => v.car === car), onCar = view.mode === 3 && own && own.glb;                 // cockpit: the picture goes on the car's own mirrors
+  const own = R3.cars.find(v => v.car === car), onCar = view.mode === 3 && own && own.glb; if (split && !onCar) return;                 // cockpit: the picture goes on the car's own mirrors
   const r = R3.renderer, M = R3.mirror || (R3.mirror = (() => {
-    const rt = new THREE.WebGLRenderTarget(640, 160, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    const rts = [0, 1].map(() => { const rt = new THREE.WebGLRenderTarget(640, 160, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace; return rt; });
     const cam = new THREE.PerspectiveCamera(30, 4, 0.3, 450);
-    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: rt.texture }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: rts[0].texture }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = vec2(1.0 - uv.x, uv.y); gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: 'uniform sampler2D map; uniform float uExp, uSat, uCon; varying vec2 vUv;\n' + AGX_GLSL + 'void main(){ vec3 c = agx(texture2D(map, vUv).rgb * uExp); float e = smoothstep(0.0, 0.035, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y) * 4.0)); gl_FragColor = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)) * mix(0.15, 1.0, e), 1.0); }' });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), sc = new THREE.Scene(); sc.add(quad);
-    return { rt, cam, sc, U: mat.uniforms, oc: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    return { rts, cam, sc, U: mat.uniforms, oc: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
   })());
   const p = car.pose, cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
   M.cam.position.set(p.x - cy * 2.9, p.h + 1.05, -(p.y - sy * 2.9)); M.cam.up.set(0, 1, 0);          // just behind the rear wing: shows the cars behind, not our engine cover
@@ -1424,9 +1425,9 @@ function renderMirror(view) {
   if ((M.n = (M.n || 0) + 1) % 3 === 1) {                    // refresh the mirror image at a third of the frame rate (as the F1 games do)
     const su = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
     const vis = own && own.root.visible; if (own) own.root.visible = false;                              // its mirrors show this very picture
-    r.setRenderTarget(M.rt); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su; if (own) own.root.visible = vis;
+    r.setRenderTarget(M.rts[k]); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su; if (own) own.root.visible = vis;
   }
-  if (onCar && SETTINGS.mirror !== 'panel') { r.toneMapping = prevTone; return; }
+  if (split || (onCar && SETTINGS.mirror !== 'panel')) { r.toneMapping = prevTone; return; }
   r.autoClear = false; r.setScissorTest(true); r.setViewport(mx, my, mw, mh); r.setScissor(mx, my, mw, mh);
   r.render(M.sc, M.oc);
   r.setScissorTest(false); r.setViewport(0, 0, w, h); r.autoClear = true; r.toneMapping = prevTone;

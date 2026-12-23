@@ -66,8 +66,8 @@ function poseArms(v, turn) {
   }
 }
 // ---------------- the wheel's screen, redrawn about 15 times a second in the cockpit view only ----------------
-function carDash(v, c, dt) {
-  const D = CARGLB.dash || (CARGLB.dash = (() => { const t = canvasTex(512, 320, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0, k: 0 }; })());
+function carDash(v, c, dt, k) {                                            // k: whose view (split screen has two)
+  const D = CARGLB['dash' + k] || (CARGLB['dash' + k] = (() => { const t = canvasTex(512, 320, () => {}, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, g: t.image.getContext('2d'), n: 0, k: 0 }; })());
   const u = v.u; if (u.uDash.value !== D.t) { u.uDash.value = D.t; D.n = 0; const b = CARGLB.lods[v.detail].dash; u.uDashBox.value.set(b.min.x, b.min.y, 1 / Math.max(1e-4, b.max.x - b.min.x), 1 / Math.max(1e-4, b.max.y - b.min.y)); }
   if ((D.n -= dt) > 0) return; D.n = 0.066; D.k++;
   const g = D.g, rl = CAR_SPEC_RPM, rpm = clamp(((c.rpm || 0) - rl[0]) / (rl[1] - rl[0]), 0, 1), font = (px, w = 800) => { g.font = `${w} ${px}px "Barlow Condensed", system-ui, sans-serif`; }, put = (s, x, y, px, col, al = 'center', w = 800) => { font(px, w); g.textAlign = al; g.fillStyle = col; g.fillText(s, x, y); };
