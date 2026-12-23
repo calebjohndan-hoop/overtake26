@@ -705,6 +705,7 @@ class PlayerHUD {
     const S = W.session, T = W.T, e = this.e, A = P.inputIdx === 1 ? SETTINGS.p2.assists : SETTINGS.assists;
     for (let i = this.msgs.length - 1; i >= 0; i--) { const m = this.msgs[i]; m.t -= dt; if (m.t < 0.5) m.el.style.opacity = Math.max(0, m.t / 0.5); if (m.t <= 0) { m.el.remove(); this.msgs.splice(i, 1); } }
     if (P.timing && !P.pitState && this.trace) { const b = Math.floor(P.s / 10); if (b < this.trace.length) this.trace[b] = W.time - P.lapStart; }
+    const V = R3.views[this.p]; this.root.classList.toggle('cock', !STATE.split && V && V.mode === 3 && V.car === P);
     e.gear.textContent = P.pitState === 2 ? 'N' : P.gear === -1 ? 'R' : P.gear === 0 ? 'N' : P.gear;
     e.spd.textContent = Math.round(P.v * 3.6);
     const rf = clamp((P.rpm - 4000) / (P.spec.revLimit - 4000), 0, 1);

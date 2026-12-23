@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-R4mVDdSS5CFlh02OscRQNMONblfIYsUTqhcb7dATxLs=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-azKV/k/K41CV8lNDHQ2ADQDaR5PQcrxoegHeCt7sulc=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -246,6 +246,7 @@ body:not(.split) .phud .status { left:auto; right:282px; bottom:16px; }
 .phud.compact .pos-card { left:16px; top:12px; } body.split .phud.compact:first-of-type .pos-card { }
 .phud.compact .time-card { top:12px; width:220px; padding:7px 10px; } .phud.compact .cur { font-size:28px; }
 .phud.compact .battle, .phud.compact .status .kv:nth-of-type(n+3) { display:none; }
+.phud.cock .dial, .phud.cock .dial-in, .phud.cock .leds { display:none; } .phud.cock .cluster { width:480px; height:88px; } .phud.cock .tags, .phud.cock .ers-info { top:10px; } .phud.cock .coach { bottom:28px; }   /* cockpit: the wheel has its own display */
 .phud.compact .cluster { transform:translateX(-50%) scale(.72); transform-origin:50% 100%; bottom:6px; }
 .phud.compact .status { transform:scale(.8); transform-origin:0 100%; bottom:6px; left:8px; }
 .phud.compact .msgs { top:90px; } .phud.compact .pitcall { bottom:184px; }
@@ -7391,6 +7392,7 @@ class PlayerHUD {
     const S = W.session, T = W.T, e = this.e, A = P.inputIdx === 1 ? SETTINGS.p2.assists : SETTINGS.assists;
     for (let i = this.msgs.length - 1; i >= 0; i--) { const m = this.msgs[i]; m.t -= dt; if (m.t < 0.5) m.el.style.opacity = Math.max(0, m.t / 0.5); if (m.t <= 0) { m.el.remove(); this.msgs.splice(i, 1); } }
     if (P.timing && !P.pitState && this.trace) { const b = Math.floor(P.s / 10); if (b < this.trace.length) this.trace[b] = W.time - P.lapStart; }
+    const V = R3.views[this.p]; this.root.classList.toggle('cock', !STATE.split && V && V.mode === 3 && V.car === P);
     e.gear.textContent = P.pitState === 2 ? 'N' : P.gear === -1 ? 'R' : P.gear === 0 ? 'N' : P.gear;
     e.spd.textContent = Math.round(P.v * 3.6);
     const rf = clamp((P.rpm - 4000) / (P.spec.revLimit - 4000), 0, 1);
