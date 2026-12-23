@@ -563,11 +563,11 @@ function buildEnvironment(env) {
     R3.sun.intensity = 4.6; R3.sun.color.set(0xffeed6); R3.hemi.intensity = 0.15;
   } else {
     horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1;
-    const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.01); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
+    const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.035); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
     R3.renderer.toneMappingExposure = 0.95; R3.sun.intensity = 3.2; R3.sun.color.set(0xeaf0ff); R3.hemi.intensity = 0.3;
     sunDir.set(0.2, 1, 0.1).normalize();
   }
-  if (!night) sc.environmentIntensity = 1.0;
+  if (!night) sc.environmentIntensity = R3.weather === 'wet' || R3.weather === 'overcast' ? 0.4 : 1.0;
   const wet = R3.weather === 'wet', grey = wet || R3.weather === 'overcast';
   if (grey && !night) {                       // overcast / rain: flat light, grey horizon, closer fog
     if (R3.sky) { const u = R3.sky.material.uniforms; u.turbidity.value = 18; u.rayleigh.value = 0.4; u.mieCoefficient.value = 0.03; }
