@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const dir = fs.existsSync(path.join(__dirname, 'p9_menu.js')) ? __dirname : path.join(__dirname, '..');
 const m = fs.readFileSync(path.join(dir, 'p9_menu.js'), 'utf8');
-const src = m.slice(m.indexOf('const SEASON_KEY'), m.indexOf('function seasonHTML'));
+const src = 'const clamp = (v, a, b) => Math.min(b, Math.max(a, v));' + fs.readFileSync(path.join(dir, 'p1a_guard.js'), 'utf8') + m.slice(m.indexOf('const SEASON_KEY'), m.indexOf('function seasonHTML'));
 const store = {}, localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 const TEAMS = JSON.parse(fs.readFileSync(path.join(dir, 'teams.json'), 'utf8')), CALENDAR = JSON.parse(fs.readFileSync(path.join(dir, 'calendar.json'), 'utf8'));
 const SETTINGS = { team: 'vireo', name: 'Me' };
