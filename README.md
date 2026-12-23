@@ -18,10 +18,10 @@
 
 <table><tr>
 <td><img src="docs/cockpit.jpg" alt="Cockpit camera: gloved hands on the steering wheel with its display, glowing brakes and cars in the mirrors"></td>
-<td><img src="docs/tv.jpg" alt="Television camera with a long lens at a street circuit"></td>
+<td><img src="docs/tv.jpg" alt="ACTION camera low beside two cars fighting for position"></td>
 </tr><tr>
 <td align="center"><sub>Cockpit · working wheel display and mirrors</sub></td>
-<td align="center"><sub>TV camera · long-lens blur</sub></td>
+<td align="center"><sub>ACTION camera</sub></td>
 </tr><tr>
 <td><img src="docs/rain-tv.jpg" alt="Cars nose to tail on a wet track, seen by a television camera"></td>
 <td><img src="docs/pitstop.jpg" alt="Pit stop: the crew changes four tyres while the car sits on the jacks"></td>
