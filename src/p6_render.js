@@ -177,6 +177,8 @@ async function precompileScene() {
   try { await r.compileAsync(R3.scene, R3.views[0].cam); } catch (e) {}
   renderViews();                                                  // first frame: post-processing passes compile here
 }
+// a sign has nothing printed on its back (without this the text shows through mirrored)
+const plainBack = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.32, 0.33, 0.35);'); }; m.customProgramCacheKey = () => 'plainBack'; return m; };
 function textTex(text, bg, fg, w = 512, h = 96, font = '900 64px "Barlow Condensed", system-ui, sans-serif') {
   return canvasTex(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2); });
 }
@@ -952,7 +954,7 @@ function buildPitComplex(T, G, std, add, night) {
     B(K, F, 0, wq, 0.006, 0.25, 0.012, wd, '#f2f2f2'); B(K, F, 0.6, wq, 0.006, 0.25, 0.012, wd, '#f2f2f2');
     for (const q of [P.wallOff + 0.4, P.laneOff + 6.2]) {
       B(K, F, 0.3, q, 1.0, 0.07, 2.0, 0.07, '#9aa0a8');
-      const sg = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: limTex, toneMapped: false, side: THREE.DoubleSide }));
+      const sg = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), plainBack(new THREE.MeshBasicMaterial({ map: limTex, toneMapped: false, side: THREE.DoubleSide })));
       sg.position.copy(F.at(0.25, q, 2.2)); sg.rotation.y = F.yaw - Math.PI / 2; G.add(sg);
     }
   }
@@ -1472,7 +1474,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // sponsor gantries and billboards (fictional brands)
   const bcols = [['#0d1b2a', '#4cc9f0'], ['#111111', '#f8f8f8'], ['#e6194b', '#ffffff'], ['#ffb703', '#023047'], ['#2b2d42', '#edf2f4'], ['#06d6a0', '#073b4c'], ['#e63946', '#f1faee'], ['#3a0ca3', '#ffd60a']];
-  const bmats = SPONSORS.slice(0, 8).map((b, k) => new THREE.MeshStandardMaterial({ map: textTex(b, bcols[k][0], bcols[k][1], 1024, 128, '900 92px "Barlow Condensed", system-ui'), roughness: 0.6, emissive: night ? 0xffffff : 0x000000, emissiveIntensity: night ? 0.35 : 0, side: THREE.DoubleSide }));
+  const bmats = SPONSORS.slice(0, 8).map((b, k) => plainBack(new THREE.MeshStandardMaterial({ map: textTex(b, bcols[k][0], bcols[k][1], 1024, 128, '900 92px "Barlow Condensed", system-ui'), roughness: 0.6, emissive: night ? 0xffffff : 0x000000, emissiveIntensity: night ? 0.35 : 0, side: THREE.DoubleSide })));
   if (night) bmats.forEach(m => { m.emissiveMap = m.map; });
   let bn = 0;
   for (let s = 60; s < T.L; s += 220) {
@@ -1496,7 +1498,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // braking boards
   if (profileV) {
-    const bt = [3, 2, 1].map(n => new THREE.MeshStandardMaterial({ map: textTex(String(n * 100), '#f4f4f4', '#111', 128, 128, '900 60px "Barlow Condensed", system-ui'), side: THREE.DoubleSide, roughness: 0.5 }));
+    const bt = [3, 2, 1].map(n => plainBack(new THREE.MeshStandardMaterial({ map: textTex(String(n * 100), '#f4f4f4', '#111', 128, 128, '900 60px "Barlow Condensed", system-ui'), side: THREE.DoubleSide, roughness: 0.5 })));
     const done = new Set();
     for (const a of T.apex) {
       let k = 0; while (k < 400 && profileV[(a - k - 1 + N) % N] > profileV[(a - k + N) % N] + 0.02) k++;
