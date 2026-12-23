@@ -5969,13 +5969,45 @@ function treeGeo(kind, seed) {
   const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
   return g;
 }
+// how wooded the ground beside each circuit is: 0 open, 1 deep forest on both sides
+const WOODS = { spa: 1, monza: 1, spielberg: 0.75, suzuka: 0.75, imola: 0.65, montreal: 0.65, melbourne: 0.55, budapest: 0.5, barcelona: 0.4, saopaulo: 0.35, austin: 0.35, silverstone: 0.3, zandvoort: 0.2 };
+function woodTex(firs) {                                          // 72 m of forest seen from outside, 18 m tall: single trees with dark gaps and trunks low down
+  const key = 'wood' + firs; return TEX[key] || (TEX[key] = canvasTex(2048, 512, (g, w, h) => {
+    const r = sideRnd(19), lx = [-w, 0, w], blob = (x, y, a, b, rot) => { for (const o of lx) if (x + o > -40 && x + o < w + 40) { g.beginPath(); g.ellipse(x + o, y, a, b, rot, 0, 6.283); g.fill(); } };
+    for (let row = 0; row < 3; row++) for (let t = 0, n = 26; t < n; t++) {
+      const cx = (t + r() * 0.8 + row * 0.4) / n * w, top = 14 + r() * 150 + (2 - row) * 8 + row * 34, dim = 0.42 + row * 0.24, tone = 0.85 + r() * 0.3, warm = r() * 0.16;
+      g.fillStyle = `rgb(${52 * dim | 0},${44 * dim | 0},${34 * dim | 0})`; for (const o of lx) g.fillRect(cx + o - 4, top + 60, 8, h);
+      if (r() < firs) for (let y = top; y < h - 40; y += 6) { const half = 5 + (y - top) * 0.235 * (0.72 + 0.28 * ((y / 26) % 1)); for (let k = 0; k < 3 + half / 7; k++) { const q = r() * 2 - 1, l = dim * tone * (0.62 + 0.5 * r() - 0.22 * Math.abs(q)); g.fillStyle = `rgb(${62 * l | 0},${92 * l | 0},${58 * l | 0})`; blob(cx + q * half, y + Math.abs(q) * 10, 8, 3.4, q * 0.7); } }
+      else for (let c = 0; c < 6; c++) { const cr = 34 + r() * 26, ox = cx + (r() - 0.5) * 84, oy = top + cr + c * 26 + r() * 20; for (let k = 0; k < 170; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * cr, dy = Math.sin(a) * d, l = dim * tone * (0.72 - 0.42 * dy / cr + r() * 0.34); g.fillStyle = `rgb(${(96 + 150 * warm) * l | 0},${122 * l | 0},${54 * l | 0})`; blob(ox + Math.cos(a) * d, oy + dy, 5.4, 3.6, r() * 3); } }
+    }
+    for (let k = 0; k < 2600; k++) { const y = h - Math.pow(r(), 1.6) * 90, l = 0.3 + r() * 0.42; g.fillStyle = `rgb(${84 * l | 0},${106 * l | 0},${48 * l | 0})`; blob(r() * w, y, 7, 4, r() * 3); }      // undergrowth
+  }, true));
+}
+// the forest itself: rows of tree cards that follow the track behind the barriers, so the woods stay closed without thousands of trees
+function woodWall(T, G, land, free, woods, firs) {
+  const P = [], N = [], U = [], C = [], I = [], r = sideRnd(515), step = 12, n = Math.floor(T.L / step), nz = noiseData(64, 3, 41);
+  for (const sd of [1, -1]) [15, 30, 52].forEach((off, row) => {
+    const pt = [], ok = []; for (let k = 0; k <= n; k++) { const i = trackIdx(T, (k % n) * step), d = sd * (Math.max(sd > 0 ? T.barL[i] : T.barR[i], 0) + off + 5 * Math.sin(k * 0.7 + row * 2)), x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d; pt.push([x, y]); ok.push(nz[(row * 7 + (sd > 0 ? 0 : 23)) % 64 * 64 + ((k / 5 | 0) & 63)] < 0.25 + woods * 0.75 && free(x, y, 7)); }
+    let run = -1;
+    for (let k = 0; k <= n; k++) {
+      const gap = k && Math.hypot(pt[k][0] - pt[k - 1][0], pt[k][1] - pt[k - 1][1]), on = ok[k] && (run < 0 || (gap > 4 && gap < 40)); if (!on) { run = -1; continue; }
+      const [x, y] = pt[k], end = run < 0 || k === n || !ok[k + 1], h = (13 + row * 2.5 + 3 * Math.sin(k * 0.9 + row)) * (end ? 0.35 : 1), g = land(x, y) - 0.6, i = trackIdx(T, (k % n) * step), l = 0.72 + row * 0.08 + r() * 0.12, v = P.length / 3, u = k * step / 72 + row * 0.37;
+      for (const t of [0, 1]) { P.push(x, g + t * h, -y); N.push(-T.nx[i] * sd * 0.45, 0.85, T.ny[i] * sd * 0.45); U.push(u, t ? 0.995 : 0.005); C.push(l, l, l); }
+      if (run >= 0) I.push(v - 2, v, v - 1, v - 1, v, v + 1); run = k;
+    }
+  });
+  if (!I.length) return;
+  const g = new THREE.BufferGeometry(); for (const [k, a, q] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, q)); g.setIndex(I);
+  G.add(new THREE.Mesh(g, cutoutMaterial(woodTex(firs))));
+}
 // free(x, y, r): is this spot clear of the track, pits and landmarks
 function plantTrees(T, G, env, land, free) {
   const b = R3.bounds, coast = env.theme === 'coast', desert = env.theme === 'desert', street = env.theme === 'street', tm = R3.q.trees, r = sideRnd(4242), up = new THREE.Vector3(0, 1, 0), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
   const kinds = [treeGeo('broad', 11), treeGeo('broad', 29), treeGeo('tall', 47), treeGeo('fir', 61), treeGeo('bush', 83)], lists = kinds.map(() => []), hash = [...T.def.id].reduce((a, c) => a + c.charCodeAt(0), 0), firs = { spa: 0.6, spielberg: 0.65, suzuka: 0.3, zandvoort: 0.35 }[T.def.id] ?? 0.12;
   const plant = (x, y, h, k, s) => { pv.set(x, h - 0.1, -y); qq.setFromAxisAngle(up, r() * 6.283); sv.set(s * (0.85 + r() * 0.3), s * (0.85 + r() * 0.4), s * (0.85 + r() * 0.3)); const l = 0.55 + r() * 0.45; lists[k].push({ m: new THREE.Matrix4().compose(pv, qq, sv), c: new THREE.Color(l * (0.82 + r() * 0.36), l, l * (0.75 + r() * 0.3)) }); };
   const pickKind = () => r() < firs ? 3 : r() < 0.2 ? 2 : r() < 0.5 ? 0 : 1, noise = noiseData(64, 3, hash + 5), dens = (x, y) => noise[((y / 46 | 0) & 63) * 64 + ((x / 46 | 0) & 63)];
-  const base = (env.trees || 500) * tm * (coast ? 0.5 : desert ? 0.05 : street ? 0.12 : 1.7);
+  const woods = coast || desert || street ? 0 : WOODS[T.def.id] ?? 0.35; if (woods) woodWall(T, G, land, free, woods, firs);
+  const base = (env.trees || 500) * tm * (coast ? 0.5 : desert ? 0.05 : street ? 0.12 : 1.7 + woods * 0.9);
   // a belt behind the barriers, in clumps with gaps, then loose trees over the whole ground
   for (let n = 0, tries = 0; n < base * 1.5 && tries < base * 9; tries++) {
     const i = Math.floor(r() * T.N), sd = r() < 0.5 ? 1 : -1, w = sd > 0 ? Math.max(T.barL[i], 0) : Math.max(T.barR[i], 0), far = Math.pow(r(), 1.6), d = sd * (w + 9 + far * 85), x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d;
