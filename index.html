@@ -6323,7 +6323,7 @@ function buildGrassEdge(T, G, okL, okR, bL, bR) {
   const list = [], r = sideRnd(808), grass = (THEME[T.env.theme] || THEME.park).ground === 'grass', put = (i, d, s) => { const h = T.h[i] - 0.05 - (T.bank[i] ? clamp(d, -22, 22) * Math.tan(T.bank[i]) : 0), l = 0.8 + r() * 0.5; list.push({ m: new THREE.Matrix4().makeRotationY(r() * 6.28).scale(new THREE.Vector3(s, s * (0.7 + r() * 0.7), s)).setPosition(T.x[i] + T.nx[i] * d + T.tx[i] * r() * 2, h, -(T.y[i] + T.ny[i] * d + T.ty[i] * r() * 2)), c: new THREE.Color(l * (0.6 + r() * 0.2), l * 0.66, l * 0.55) }); };
   if (!grass) return;
   for (let i = 0; i < T.N; i++) for (const [ok, bar, sd, surf, w, kb] of [[okL, bL, 1, T.surfL, T.wl, T.kerbL], [okR, bR, -1, T.surfR, T.wr, T.kerbR]]) {
-    if (T.bridge[i]) continue; const e = w[i] + (kb[i] ? 1.6 : 0.35), b = Math.abs(bar(i));
+    if (T.bridge[i] || (T.pit && sd === T.pit.sign && fwdDist(T, T.pit.sEntry, i * T.ds) < T.pit.len)) continue; const e = w[i] + (kb[i] ? 1.6 : 0.35), b = Math.abs(bar(i));
     if (surf[i] === SURF.GRASS && ok(i)) for (let k = 0; k < 7; k++) { const d = e + Math.pow(r(), 2.2) * 7; if (d < b - 0.2) put(i, sd * d, 0.45 + r() * 0.45); }
     if (ok(i) && r() < 0.8) put(i, sd * (b + 0.35 + r() * 0.5), 1.1 + r() * 0.9);
   }
