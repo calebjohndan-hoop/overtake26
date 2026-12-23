@@ -1765,8 +1765,9 @@ function renderViews() {
 function renderMirror(view) {
   const car = view.car;
   if (!car || SETTINGS.mirror === false || ![2, 3, 4].includes(view.mode) || STATE.replay || !car.pose) return;
+  const own = R3.cars.find(v => v.car === car), onCar = view.mode === 3 && own && own.glb;                 // cockpit: the picture goes on the car's own mirrors
   const r = R3.renderer, M = R3.mirror || (R3.mirror = (() => {
-    const rt = new THREE.WebGLRenderTarget(480, 120, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    const rt = new THREE.WebGLRenderTarget(640, 160, { type: THREE.HalfFloatType }); rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
     const cam = new THREE.PerspectiveCamera(30, 4, 0.3, 450);
     const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: rt.texture }, uExp: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = vec2(1.0 - uv.x, uv.y); gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -1782,8 +1783,10 @@ function renderMirror(view) {
   const prevTone = r.toneMapping; r.toneMapping = THREE.NoToneMapping;
   if ((M.n = (M.n || 0) + 1) % 3 === 1) {                    // refresh the mirror image at a third of the frame rate (as the F1 games do)
     const su = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
-    r.setRenderTarget(M.rt); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su;
+    const vis = own && own.root.visible; if (own) own.root.visible = false;                              // its mirrors show this very picture
+    r.setRenderTarget(M.rt); r.render(R3.scene, M.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = su; if (own) own.root.visible = vis;
   }
+  if (onCar && SETTINGS.mirror !== 'panel') { r.toneMapping = prevTone; return; }
   r.autoClear = false; r.setScissorTest(true); r.setViewport(mx, my, mw, mh); r.setScissor(mx, my, mw, mh);
   r.render(M.sc, M.oc);
   r.setScissorTest(false); r.setViewport(0, 0, w, h); r.autoClear = true; r.toneMapping = prevTone;
