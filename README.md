@@ -2,28 +2,32 @@
 
 # OVERTAKE 26 — Grand Prix Simulator
 
-**A full 2026-regulation race weekend — 22 cars, 25 circuits, live race control and a 19-person pit crew — engineered to hold 60+ FPS on integrated graphics, shipped as one self-contained HTML file.**
+**A full 2026-regulation race weekend — 22 cars, 25 circuits, live race control and a 19-person pit crew — with a broadcast-style picture that adjusts itself to run at about 60 FPS on integrated graphics, shipped as one self-contained HTML file.**
 
 [**▶ Play it in your browser**](https://calebjohndan-hoop.github.io/overtake26/) &nbsp;·&nbsp; [Architecture](#system-architecture) &nbsp;·&nbsp; [Engineering under constraints](#engineering-under-hardware-constraints) &nbsp;·&nbsp; [Verification](#verification--test-results) &nbsp;·&nbsp; [Controls](#controls)
 
 ![three.js](https://img.shields.io/badge/three.js-r170-000000?logo=three.js&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-f7df1e?logo=javascript&logoColor=000)
 ![Physics](https://img.shields.io/badge/physics-240%20Hz%20fixed%20step-22e3bd)
-![Frame rate](https://img.shields.io/badge/frame%20rate-72--103%20FPS-2ea44f)
+![Frame rate](https://img.shields.io/badge/frame%20rate-auto%20~60%20FPS-2ea44f)
 ![Circuits](https://img.shields.io/badge/circuits-24%2F24%20pass-2ea44f)
 ![Multiplayer](https://img.shields.io/badge/multiplayer-WebRTC-2a7fff)
 ![Install](https://img.shields.io/badge/install-none-lightgrey)
 
-<img src="docs/pitstop.jpg" width="100%" alt="Pit stop: the crew changes four tyres and the front wing while the car sits on the jacks">
+<img src="docs/wet-night.jpg" width="100%" alt="A car on a wet street circuit at night, with neon signs and lit walls mirrored in the road">
 
 <table><tr>
-<td><img src="docs/cockpit.jpg" alt="Cockpit camera with halo and live rear-view mirror at a night street race"></td>
-<td><img src="docs/night.jpg" alt="Night street circuit with floodlights and grandstands"></td>
-<td><img src="docs/pitlane.jpg" alt="Pit lane with open garages, release-light booms and team pit-wall stands"></td>
+<td><img src="docs/cockpit.jpg" alt="Cockpit camera in the rain with glowing brakes, drops on the lens and a live mirror"></td>
+<td><img src="docs/tv.jpg" alt="Television camera with a long lens at a street circuit"></td>
 </tr><tr>
-<td align="center"><sub>Cockpit camera · live mirror</sub></td>
-<td align="center"><sub>Night street circuit</sub></td>
-<td align="center"><sub>Open garages · pit-wall stands</sub></td>
+<td align="center"><sub>Cockpit camera · glowing brakes · live mirror</sub></td>
+<td align="center"><sub>TV camera · long-lens blur</sub></td>
+</tr><tr>
+<td><img src="docs/rain-tv.jpg" alt="Cars nose to tail on a wet track, seen by a television camera"></td>
+<td><img src="docs/pitstop.jpg" alt="Pit stop: the crew changes four tyres while the car sits on the jacks"></td>
+</tr><tr>
+<td align="center"><sub>Racing in heavy rain</sub></td>
+<td align="center"><sub>19-person pit crew</sub></td>
 </tr></table>
 
 <img src="docs/landmarks.jpg" width="100%" alt="Circuit landmarks: the Las Vegas sphere, Singapore's skypark hotel, Jeddah's sea fountain, Montreal's biosphere, Spielberg's steel bull and Austin's observation tower">
@@ -45,6 +49,7 @@ The project is an exercise in **solving a complex real-time engineering problem 
 
 | Area | What it does |
 |---|---|
+| **Picture** | High and Ultra draw in HDR and finish the image like a TV feed: contact shading, reflections in wet tarmac, distance haze, glow, motion blur, lens blur on the long TV lenses and a film tone curve. Scanned tarmac with a rubbered line and tyre marks laid live by lock-ups, floodlit night races, city blocks, rain on the lens and spray behind the cars. TV cameras are placed so that no metre of any circuit is unseen. Low and Medium skip the finishing steps |
 | **Car physics** | Two-track vehicle model with combined-slip tyre forces, load transfer, aero map with active-aero (Straight / Corner mode), banking, kerbs, grass and wet-surface friction. 400 kW ICE + 350 kW MGU-K with speed taper, 4 MJ energy store, three ERS modes and Overtake mode. |
 | **Tyres & fuel** | Five compounds (Soft, Medium, Hard, Intermediate, Wet) with per-corner temperature and wear, compound crossover in changing conditions, and a fuel-burn target. In a dry race every car must use two different dry compounds, as in the real rules: the AI teams plan their stop in a window that depends on the starting tyre, a lapped car counts the laps the leader has left, the radio reminds you 10 laps from the end, and taking the flag on one compound is a disqualification. |
 | **Car setup** | Wing level in the pause menu: low downforce, standard or high downforce. Each step trades 10% of the downforce for 13% of the drag, in both aero modes. Auto picks the level with the fastest ideal lap at the circuit, which is what every AI team runs: low at Monza, Spa, Baku, Las Vegas, Jeddah, Bahrain and Silverstone, high at Monaco, Hungary, Singapore, Zandvoort, Mexico City and Madrid. Your choice is saved per circuit and locked for the race (parc fermé). Changing it in practice or qualifying deletes the lap in progress. Brake bias is set with `[` and `]`. |
@@ -90,6 +95,7 @@ flowchart LR
 | `p4_ai` | Opponent agents, overtaking and defending, collisions, damage, pit-lane state machine and strategy |
 | `p5_session` | World step, timing and scoring, flags, VSC/SC, penalties, weather, Flashback and replay recording |
 | `p6_render` | Scene building, materials, photo assets, car models and LOD, pit crew, cameras, particles, dynamic resolution |
+| `p6a_look` … `p6g_tv` | The picture: HDR finishing passes, detailed car, ground, trackside, weather, city and night lighting, TV cameras |
 | `p7_ui` | HUD, pit board, keyboard/gamepad/wheel/touch input, V8 engine synthesis and audio mix |
 | `p8_net` | Host-authoritative multiplayer over WebRTC data channels (BroadcastChannel for same-device play) |
 | `p9_menu` | Menus, race weekend, season, replay, results, main loop |
@@ -125,9 +131,9 @@ The target is a mid-range laptop with integrated graphics, which means:
   - Crowds, trees and every pit crew are instanced, so all crews on screen cost one draw call per pose.
 - **No shader-compile hitches.** Every material is compiled asynchronously behind the loading screen (`compileAsync`) before the lights go out. That removed a 6-second freeze that used to hit mid-race when photo textures arrived.
 - **Expensive effects are rationed.**
-  - Bloom runs only on Ultra, at half resolution.
+  - The picture finishing runs on High and Ultra only. Contact shading and wet reflections are computed at half resolution in small texture formats.
   - The rear-view mirror renders at ⅓ of the frame rate and reuses the frame's shadow map.
-  - Rain particles are size-capped to limit overdraw.
+  - Rain is thousands of streaks moved entirely by the graphics card.
 - **Self-checking dynamic resolution.** When frame time rises, the controller lowers render scale, then *measures whether that helped.* If it didn't, the bottleneck is the CPU, so it restores full resolution instead of blurring the image for nothing. It ignores background-tab timing and never drops below 0.75×.
 - **No GPU memory creep between sessions.** Changing circuits now frees everything the old one uploaded. That covers geometry, instance buffers, materials and every per-circuit texture: the clones of the shared asphalt, grass and photo textures, signs, windows and foliage. The sky dome, star field and lighting-capture scenes are freed too. Shared originals stay cached.
   - Before the fix, every track change left about 26 textures behind on the GPU. On an 8 GB laptop that slowed track loads from about 6 s to over 50 s within one sitting.
@@ -166,15 +172,17 @@ The target is a mid-range laptop with integrated graphics, which means:
 | **Chrome DevTools Performance** — main-thread flame charts and GPU tasks | Shader recompiles behind the mid-race freeze |
 | **Headless Node.js harness** — the real simulation code, no browser | Full-race, feature and geometry tests in CI-style runs |
 
-**Measured result** (Chrome, integrated GPU, 22 cars, render scale 1.25; measured before the pit-lane rebuild added open garages and pit-wall stands):
+**Measured result** (High preset, AMD integrated GPU, viewed from the back of the full 22-car grid; time to draw one frame, where 16.7 ms is 60 FPS):
 
-| Scenario | Before (start / mid-race) | After (start / mid-race) |
+| Scenario | 2000 × 1125 | 1600 × 900 |
 |---|---|---|
-| Monza, day | 59 / 70 FPS | **72 / 101 FPS** |
-| Silverstone, heavy rain | 64 / 58 FPS | **84 / 93 FPS** |
-| Las Vegas, night | 62 / 63 FPS | **90 / 87 FPS** |
-| Singapore, night + rain | 56 / 55 FPS | **98 / 99 FPS** |
-| Spielberg, cockpit camera | 51 / 39 FPS | **96 / 103 FPS** |
+| Monza, day | 18.2 ms | **15.4 ms** |
+| Silverstone, heavy rain | 19.6 ms | **15.3 ms** |
+| Las Vegas, night | 18.4 ms | **13.4 ms** |
+| Singapore, night + rain | 23.1 ms | **15.6 ms** |
+| Spielberg, cockpit camera | 19.2 ms | **14.0 ms** |
+
+Dynamic resolution moves between these sizes by itself. The simulation adds about 1–2 ms a frame. Medium and Low draw a frame in about 7 ms.
 
 ## Verification & test results
 
@@ -202,6 +210,7 @@ The target is a mid-range laptop with integrated graphics, which means:
 | Yas Marina pit entry | Entry moved off the final right-hander, 150 m entry ramp, lane 597 m (was 502 m); car traced frame by frame through entry, box and exit | Smooth entry with no position jumps; slip 0.4° (was 1.6°); stops exactly in its box; full race 22/22 finishers |
 | Yas Marina pit exit tunnel | The real cars' path from three stops mapped onto the game's track; one AI stop traced through it; time from Pit OUT to 300 m after the rejoin compared with the real cars' speed trace; the tunnel and both open cuts rendered in the browser | The pit lane is now on the right, as at the real circuit (it was on the left). Past Pit OUT the exit road dives, crosses under Turn 1 and comes up on the left, then merges where the real one does (0.145 of the lap, was 0.069). The car holds about 63 km/h in the tunnel as the real cars do; Pit OUT to 300 m past the rejoin takes 16.4 s (real 16.2 s); pit loss 22.6 s (real 21.7 s). No NaN, no cars in the ground |
 | Driving styles | Every driver laps Monza and Suzuka alone with the same skill, so only the style differs (`tests/test_styles.js`) | **8 / 8** pass. Tight-line drivers sit further inside at the apexes (correlation with the style 0.91 Monza, 0.95 Suzuka), late brakers start braking 3–4 m later (0.87, 0.82), every driver's line and braking points move from lap to lap (0.16 m, 0.6–1.1 m), and lap times from style alone spread 0.44% at Monza and 0.58% at Suzuka. |
+| TV cameras | Headless: every 2 m of all 25 circuits must be in clear view of a camera, shots must average over 90 m, and no camera may stand lower than a nearby fence. Run it with `node src/tests/test_tvcams.js` | **25 / 25** circuits, 0 m unseen |
 | Wing level | AI-drive laps Monza and Monaco in the full physics on each wing level, then a race checks the AI field runs Auto. Run it with `node src/tests/test_wing.js` | **8 / 8** pass. Monza: low 88.64 s, standard 89.17 s, high 89.99 s. Monaco: low 80.13 s, standard 79.96 s, high 79.39 s. Auto picks low at Monza and high at Monaco |
 | Telemetry and driver code | A 20-line line-following controller drives practice laps at Monza through `window.ot26Driver`; the 20 Hz recording, lap table, lap trace and CSV are checked, then a flashback, a driver that throws and out-of-range output. Run it with `node src/tests/test_telemetry.js` | **13 / 13** pass: two laps of 90.2 s (AI-drive 88.6 s, both on Monza's low-downforce wing), 3.3% of the time off the track, 20.00 Hz, every CSV row complete |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
