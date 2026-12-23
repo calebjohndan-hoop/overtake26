@@ -744,11 +744,7 @@ function buildWorld(T, profileV) {
   buildLandmarks(T, G, add, night);
   if (R3.probe) R3.probe(T, G.children.slice(nScen));                         // test hook: scenery meshes before batching
   sunFlare(night);
-  R3.tvCams = [];
-  for (let s = 0; s < T.L; s += 300) {
-    const i = trackIdx(T, s), side = T.kappa[i] > 0 ? -1 : 1, off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3);   // just behind the barrier, in front of the stands
-    R3.tvCams.push({ s, p: new THREE.Vector3(T.x[i] + T.nx[i] * off, T.h[i] + 5 + (i % 3) * 3 + Math.max(0, -clamp(off, -22, 22) * Math.tan(T.bank[i])), -(T.y[i] + T.ny[i] * off)) });
-  }
+  R3.tvCams = buildTvCams(T);
   applyGroundScans();
   batchStatic(G);
   initParticles();
@@ -1685,9 +1681,7 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 5: {
-      let best = null, bd = 1e9;
-      for (const c of R3.tvCams) { const d = fwdDist(T, car.s, c.s), dd = Math.min(d, T.L - d) + (d < T.L - d ? 40 : 0); if (dd < bd) { bd = dd; best = c; } }
-      if (best) { cam.position.copy(best.p); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.6, -y); fov = clamp(2 * Math.atan(6 / cam.position.distanceTo(_v2.set(x, h, -y))) * 57.3, 5, 55); }
+      fov = tvShot(view, car, T, x, h, y, dt);
       break;
     }
     case 7: case 8: {                                          // front-wing endplate cam / rear-facing T-cam (mirror view)
