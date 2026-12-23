@@ -1693,19 +1693,18 @@ function updateView(view, dt, T, alpha, session) {
     }
     case 10: fov = actionShot(view, car, T, x, h, y, yaw, dt); lensD = 0.02; break;
     case 7: case 8: {                                          // front-wing endplate cam / rear-facing T-cam (mirror view)
-      const fw = mode === 7, off = fw ? [2.3, 0.34, 0.42] : [-0.6, 1.12, 0];
+      const fw = mode === 7, off = fw ? [2.12, 0.5, 0.62] : [-0.6, 1.14, 0];
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
       _v1.set(off[0], off[1], off[2]).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x + jx * (fw ? 1 : 0.3), _v1.y + jy * (fw ? 1 : 0.3), _v1.z);
-      _v1.set(fw ? 40 : -40, fw ? 0.1 : 0.4, fw ? 0.62 : 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);
-      fov = fw ? 74 : 62;
+      _v1.set(fw ? 40 : -40, fw ? -6 : -1.5, fw ? 0.62 : 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);
+      fov = fw ? 66 : 62;
       break;
     }
     case 9: {                                                  // helicopter: high, behind and to the outside
       view.yaw = _lerpA(view.yaw, yaw, 1 - Math.exp(-dt * 2));
       const cx = Math.cos(view.yaw), cy = Math.sin(view.yaw);
-      _v1.set(x - cx * 38 - cy * 12, h + 32, -(y - cy * 38 + cx * 12));
-      if (!view.init) { view.pos.copy(_v1); view.init = true; } else view.pos.lerp(_v1, 1 - Math.exp(-dt * 3));
-      cam.position.copy(view.pos); cam.up.set(0, 1, 0); cam.lookAt(x + cx * 12, h, -(y + cy * 12)); fov = 40;
+      _v1.set(x - cx * 24 - cy * 9, h + 17, -(y - cy * 24 + cx * 9));
+      view.init = true; cam.position.set(_v1.x + Math.sin(tv * 0.7) * 0.5, _v1.y + Math.sin(tv * 0.53) * 0.4, _v1.z); cam.up.set(0, 1, 0); cam.lookAt(x + cx * 5, h, -(y + cy * 5)); fov = 34;      // hovers a little, keeps its distance at any speed
       break;
     }
     case 'pit': {                                              // broadcast-style camera on the pit box during the stop
@@ -1716,7 +1715,7 @@ function updateView(view, dt, T, alpha, session) {
       cam.lookAt((x + pc.cx - ca * 0.3) / 2, h + 0.1, -(y + pc.cy - sa * 0.3) / 2); fov = 56;
       break;
     }
-    case 6: { view.orbit += dt * 0.3; cam.position.set(x + Math.cos(view.orbit) * 9, h + 2.4, -(y + Math.sin(view.orbit) * 9)); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.6, -y); fov = 52; lensD = 0.022; break; }
+    case 6: { view.orbit += dt * 0.3; cam.position.set(x + Math.cos(view.orbit) * 7, h + 1.5, -(y + Math.sin(view.orbit) * 7)); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.5, -y); fov = 42; lensD = 0.022; break; }
   }
   if (view === R3.views[0]) { LOOK.dof = lensD; LOOK.focus = cam.position.distanceTo(_v2.set(x, h, -y)); }
   // depth precision grows with the near plane: onboard cameras need it close, outside cameras keep distant surfaces
