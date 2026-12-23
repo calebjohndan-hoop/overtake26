@@ -16,7 +16,7 @@ function buildTvCams(T) {
       }
     });
     let top = T.h[i]; for (let j = 0; j < N; j += stepK) if (Math.hypot(T.x[j] - x, T.y[j] - y) < 40) top = Math.max(top, T.h[j]);      // stand above the fence of any other piece of track close by
-    out.push({ s, a: see[0], b: see[1], p: new THREE.Vector3(x, top + 6 + (i % 3) * 2.5 + Math.max(0, -clamp(off, -22, 22) * Math.tan(T.bank[i])), -y) });
+    out.push({ s, a: see[0], b: see[1], p: new THREE.Vector3(x, top + 5.2 + (i % 3) * 1.2 + Math.max(0, -clamp(off, -22, 22) * Math.tan(T.bank[i])), -y) });
   }
   return out;
 }
@@ -26,7 +26,7 @@ function tvShot(view, car, T, x, h, y, dt) {
   const cam = view.cam; let c = view.tv, cut = false;
   if (!R3.tvCams.includes(c) || tvSees(c, car.s, T) < 0) { c = R3.tvCams.reduce((p, q) => tvSees(q, car.s, T) > tvSees(p, car.s, T) ? q : p); view.tv = c; cut = true; }
   const t = performance.now() / 1000, d = c.p.distanceTo(_v2.set(x, h + 0.6, -y)), look = view.look || (view.look = new THREE.Vector3());
-  if (cut || !view.init || look.distanceTo(_v2) > 30) { look.copy(_v2); view.init = true; } else look.lerp(_v2, 1 - Math.exp(-dt * 16));      // the operator pans a touch late and never quite holds still
+  if (cut || !view.init || look.distanceTo(_v2) > 30) { look.copy(_v2); view.init = true; } else look.lerp(_v2, 1 - Math.exp(-dt * (16 + 700 / Math.max(d, 12))));      // the operator pans a touch late and never quite holds still
   cam.position.copy(c.p); cam.up.set(0, 1, 0); cam.lookAt(look.x + Math.sin(t * 1.9) * d * 0.0009, look.y + Math.sin(t * 2.7 + 1) * d * 0.0007, look.z + Math.cos(t * 1.6) * d * 0.0009);
-  const fov = clamp(2 * Math.atan((3.4 + 14 / Math.max(d, 8)) / d) * 57.3, 3, 50); if (cut) cam.fov = fov + 0.1; return fov;
+  const fov = clamp(2 * Math.atan((2.5 + 14 / Math.max(d, 8)) / d) * 57.3, 2.4, 50); if (cut) cam.fov = fov + 0.1; return fov;
 }
