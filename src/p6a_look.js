@@ -43,7 +43,7 @@ void main() {
   // light x occlusion + haze: the picture that every later step works on
   res: LK_DEPTH + `uniform sampler2D tScene, tAO; uniform mat4 uCamW; uniform vec3 uSun, uHaze, uHazeSun; uniform vec4 uHz; uniform float uAO;
 void main() {
-  vec4 s = texture(tScene, vUv); vec3 c = min(s.rgb, vec3(60.0)); float dz = textureLod(tDepth, vUv, 0.0).r;
+  vec4 s = texture(tScene, vUv); vec3 c = clamp(s.rgb, 0.0, 60.0); if (!(c.r + c.g + c.b < 1e4)) c = vec3(0.05); float dz = textureLod(tDepth, vUv, 0.0).r;
   vec3 P = vpos(vUv), D = normalize(mat3(uCamW) * P); float dist = length(P), f, sunK = pow(max(dot(D, uSun), 0.0), 6.0);
   if (dz < 0.999999) {
     float ao = texture(tAO, vUv).r, lum = dot(c, vec3(0.2126, 0.7152, 0.0722));

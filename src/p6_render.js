@@ -1454,7 +1454,7 @@ function sunFlare(night) {
     fl.addElement(new LensflareElement(ring, 50, 1.0, new THREE.Color(0.8, 1, 0.85)));
     R3.sun.add(fl); R3.flare = fl;
   }
-  R3.flare.visible = !night && SETTINGS.glare !== false && R3.quality !== 'low';
+  R3.flare.visible = !night && SETTINGS.glare !== false && R3.quality !== 'low' && !LOOK.on;      // it samples the plain screen; the full picture has its own sun glow
 }
 function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   const N = T.N, q = R3.q;
