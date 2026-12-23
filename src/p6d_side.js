@@ -14,6 +14,18 @@ function scatter(G, geo, mat, list, o = {}) {
   }
   return out;
 }
+// leaves and people are cut out of a texture: lit from the outside of the crown on both faces, no dark fringe, no thinning far away
+function cutoutMaterial(map, o = {}) {
+  const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4, vertexColors: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = SURFACE.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.move || ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+      .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * ' + (map.image.width || 512).toFixed(1) + '; tx.rgb /= max(tx.a, 0.08); tx.a *= 1.0 + 0.3 * max(0.0, log2(max(px.x, px.y))); diffuseColor *= tx;');
+  };
+  m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;
+  return m;
+}
 // ---------------- barriers ----------------
 // a profile [distance behind the barrier line, height] swept along the lap; every face has its own normal unless smooth
 function sweep(T, mask, off, side, prof, vLen, smooth) {
@@ -61,4 +73,46 @@ function buildBarriers(T, G, q, add, std, okL, okR, bL, bR, street) {
   const fm = std({ map: tex, transparent: true, depthWrite: false, roughness: 0.5, metalness: 0.4 }); for (const g of fg) { const u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setX(k, u.getX(k) * 3); add(g, fm, false, false); }
   const pk = new Kit(); pk.box(-0.05, 0.05, 0, 3.6, -0.06, 0.06, '#7b828a', [0.45, 0.6, 0]).add(new THREE.BoxGeometry(0.08, 0.78, 0.08), '#7b828a', [0.45, 0.6, 0], new THREE.Matrix4().makeRotationX(0.64).setPosition(0, 3.86, 0.23));
   scatter(G, pk.build(), pbrMaterial({ clearcoat: 0 }), post, { cell: 320 });
+}
+// ---------------- grandstands ----------------
+function crowdTex() {                                             // 32 seated and standing people, in team colours and everyday clothes
+  return TEX.people || (TEX.people = canvasTex(1024, 256, (g) => {
+    const r = sideRnd(31), sh = ['#a3182b', '#d9711c', '#24406f', '#d9d9d6', '#2a6f66', '#cfae3a', '#23262c', '#5a5f69', '#e2e2df', '#93a5b5', '#bfb6a6', '#8f2430', '#47687f', '#3c5a45', '#c9a0a6', '#1d1f24'], sk = ['#e9bf9c', '#d2a078', '#a86f4c', '#6e4a33', '#f0cdb0'], hr = ['#2a1d14', '#5b3a20', '#14110f', '#b48a50', '#77716a'];
+    for (let k = 0; k < 32; k++) { const x = (k % 16) * 64 + 32, y = (k / 16 | 0) * 128, c = sh[k % 16], s = sk[r() * 5 | 0], up = r() < 0.22, cap = r() < 0.45, leg = r() < 0.5 ? '#27324a' : '#4b4a48';
+      g.fillStyle = leg; g.fillRect(x - 15, y + 92, 13, 36); g.fillRect(x + 2, y + 92, 13, 36); g.fillStyle = s; g.fillRect(x - 5, y + 32, 10, 12);
+      g.fillStyle = c; g.beginPath(); g.roundRect(x - 19, y + 40, 38, 58, 11); g.fill(); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 6, y + 48, 13, 50); g.strokeStyle = c; g.lineWidth = 10; g.lineCap = 'round';
+      for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x + d * 17, y + 48); if (up) g.lineTo(x + d * 23, y + 22); else { g.lineTo(x + d * 23, y + 72); g.lineTo(x + d * 9, y + 88); } g.stroke(); g.fillStyle = s; g.beginPath(); g.arc(up ? x + d * 23 : x + d * 7, y + (up ? 14 : 90), 5.5, 0, 6.3); g.fill(); }
+      g.fillStyle = s; g.beginPath(); g.ellipse(x, y + 23, 10.5, 13, 0, 0, 6.3); g.fill(); g.fillStyle = cap ? sh[(k * 7 + 3) % 16] : hr[r() * 5 | 0]; g.beginPath(); g.ellipse(x, y + 17, 11.5, 9.5, 0, Math.PI, 6.3); g.fill(); if (cap) g.fillRect(x - 13, y + 15, 26, 4); }
+  }));
+}
+// spots: [{ i, s, side, bar, yaw }], one 18 m bay each (already tested clear of the track)
+function buildStands(T, G, spots, add, night) {
+  if (!spots.length) return;
+  const K = new Kit(), r = sideRnd(64), P = [], N = [], U = [], C = [], I = [], seat = [['#1f4fa3', '#e6e8ea'], ['#b3202c', '#e6e8ea'], ['#e6e8ea', '#3a4048']][[...T.def.id].length % 3], conc = [0.9, 0, 0], full = R3.q.crowd * 0.93;
+  for (const { s, side, bar, yaw, main } of spots) {
+    const i = trackIdx(T, s), base = new THREE.Matrix4().makeRotationY(yaw + (side > 0 ? 0 : Math.PI)).setPosition(T.x[i] + T.nx[i] * side * (bar + 6), T.h[i], -(T.y[i] + T.ny[i] * side * (bar + 6)));   // local: x along, z towards the track, y up
+    const box = (x0, x1, y0, y1, z0, z1, c, p) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); K.add(g, c, p || conc, base); };
+    box(-8.95, 8.95, -0.5, 1.5, 0.45, 0.65, '#c9ccce'); box(-8.95, 8.95, 1.5, 2.45, 0.5, 0.56, '#7d858d', [0.4, 0.5, 0]);
+    for (let n = 0; n < 13; n++) {
+      const z = -n * 0.88, y = 1.3 + n * 0.5; box(-8.95, 8.95, n ? y - 0.55 : -0.5, y, z - 0.44, z + 0.44, '#8f9294');
+      for (const [a, b] of [[-8.3, -0.6], [0.6, 8.3]]) { box(a, b, y + 0.02, y + 0.42, z - 0.4, z - 0.34, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); box(a, b, y + 0.38, y + 0.44, z - 0.36, z + 0.02, seat[n % 6 === 5 ? 1 : 0], [0.5, 0, 0]); }
+      for (let x = -8.05; x < 8.2; x += 0.52) {
+        if (Math.abs(x) < 0.75 || r() > full) continue;
+        const stand = r() < 0.16, k = r() * 32 | 0, u0 = (k % 16) / 16, v1 = 1 - (k / 16 | 0) * 0.5, yy = y + (stand ? 0 : 0.02), w = 0.27, h = stand ? 1.72 : 1.28, l = (0.62 - 0.36 * smooth01((n - 2) / 8)) * (0.75 + r() * 0.35), v = P.length / 3, jx = x + (r() - 0.5) * 0.12;
+        for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { _v1.set(jx + a * w * (stand ? 1.15 : 1), yy + b * h, z + 0.05).applyMatrix4(base); P.push(_v1.x, _v1.y, _v1.z); _v1.set(0, 0.45, 0.9).transformDirection(base); N.push(_v1.x, _v1.y, _v1.z); C.push(l, l, l); U.push(u0 + (a > 0) / 16, v1 - (b ? 0.002 : 0.496)); }
+        I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+    }
+    box(-8.95, 8.95, -0.5, 9.4, -11.3, -11.1, '#a7abae'); for (const x of [-8.9, 0, 8.9]) box(x - 0.14, x + 0.14, 0, 12.4, -11.6, -11.3, '#5f666e', [0.4, 0.6, 0]);
+    {                                                              // roof on cantilevered trusses, open at the front
+      const rf = new THREE.BoxGeometry(18, 0.16, 14.4); K.add(rf, '#8d9399', [0.55, 0.3, 0], new THREE.Matrix4().makeRotationX(-0.075).setPosition(0, 12.7, -4.9).premultiply(base)); box(-9, 9, 12.75, 13.35, 2.2, 2.3, '#d8dbde', [0.5, 0.2, 0]);
+      for (const x of [-8.9, 0, 8.9]) for (const [a, b] of [[[-11.4, 11.6], [2, 12.9]], [[-11.4, 9], [-3, 12.2]]]) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]), g = new THREE.BoxGeometry(0.14, 0.2, len); K.add(g, '#5f666e', [0.4, 0.6, 0], new THREE.Matrix4().makeRotationX(-Math.atan2(b[1] - a[1], b[0] - a[0])).setPosition(x, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2).premultiply(base)); }
+      if (night) box(-8.5, 8.5, 12.3, 12.38, -5, -4.7, '#fff3da', [0.4, 0, 0]);
+    }
+  }
+  add(K.build(), pbrMaterial({ clearcoat: 0 }), true, R3.q.shadows > 0);
+  const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
+  const pm = cutoutMaterial(crowdTex(), { move: 'float ph = floor(float(gl_VertexID) / 4.0) * 2.399; transformed.y += max(0.0, sin(uTime * 5.0 + ph)) * step(0.86, fract(ph * 0.37)) * 0.12; transformed.xz += sin(uTime * 1.3 + ph) * 0.012;' });
+  if (night) { pm.emissive.set(0xffffff); pm.emissiveMap = pm.map; pm.emissiveIntensity = 0.12; }
+  add(g, pm, false, false);
 }

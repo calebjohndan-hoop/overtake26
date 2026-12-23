@@ -111,14 +111,6 @@ function makeTextures() {
   TEX.concrete = texFromField(256, gv, v => [150 + v * 30, 150 + v * 30, 154 + v * 30]);
   TEX.fence = canvasTex(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(200,205,210,0.9)'; g.lineWidth = 2; for (let i = -64; i < 128; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } g.fillStyle = '#555b62'; g.fillRect(0, 0, 4, h); g.fillRect(0, 0, w, 3); }, true);
   TEX.checker = canvasTex(64, 16, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#eee'; g.fillRect(x * 4, y * 4, 4, 4); } }, true);
-  TEX.crowd = canvasTex(256, 128, (g, w, h) => {                 // rows of spectators: shirts (team colours + muted) and heads
-    g.fillStyle = '#2a2d33'; g.fillRect(0, 0, w, h);
-    const shirts = ['#c8102e', '#1e3f8a', '#e8e8e8', '#f2c200', '#2b7a3e', '#ff7a00', '#5a5f69', '#7a1f2b', '#9fb4c8', '#1d1f24', '#d9d0c1', '#3c6e9e'], skin = ['#f1c9a5', '#d9a77c', '#a86f4c', '#6e4a33'];
-    for (let row = 0; row < 8; row++) { const y0 = row * 16; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y0 + 14, w, 2);
-      for (let x = 1; x < w; x += 4 + (Math.random() * 1.5 | 0)) { if (Math.random() < 0.08) continue; const yj = y0 + 4 + Math.random() * 2;
-        g.fillStyle = shirts[(Math.random() * shirts.length) | 0]; g.fillRect(x, yj + 3, 3, 6);
-        g.fillStyle = skin[(Math.random() * skin.length) | 0]; g.beginPath(); g.arc(x + 1.5, yj + 1.6, 1.4, 0, 6.283); g.fill(); } }
-  }, true);
   TEX.blob = canvasTex(64, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,0.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.setTransform(1, 0, 0, 2, 0, 0); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   TEX.dot = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   TEX.glass = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#1b2733'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(120,170,210,.35)'; g.fillRect(0, 0, w, 6); g.fillStyle = '#0d1218'; g.fillRect(0, 0, 3, h); }, true);
@@ -1463,7 +1455,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     zones.sort((p, r) => r.dv - p.dv);
     for (const z of zones.slice(0, 4)) { const s = z.a * T.ds; stands.push([s - 140, s + 70, T.lk[z.a] > 0 ? -1 : 1]); }
   }
-  const gs = new Kit(), roof = new Kit(), crowdUV = [];
+  const bays = [];
   for (const [s0, s1, side] of stands) for (let s = s0; s < s1; s += 18) {
     const i = trackIdx(T, s), bar = side > 0 ? Math.min(T.barL[i], T.inL[i]) : Math.min(T.barR[i], T.inR[i]), yaw = Math.atan2(T.ty[i], T.tx[i]);
     let blocked = false; for (let r = 0; r <= 8 && !blocked; r += 2) { const p = at(s, side * (bar + 6 + r * 1.5)); if (!pitFree(p.x, p.y, 9.2)) blocked = true; }
@@ -1474,13 +1466,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       for (let a = -9; a <= 9 && !blocked; a += 2.25) for (let q = -7.5; q <= 7.5 && !blocked; q += 2.5) if (!rko.free(pr.x + cy * a + nX * q, pr.y + sy * a + nY * q, 0.6, i, 12)) blocked = true;
     }
     if (blocked) continue;
-    for (let r = 0; r < 8; r++) {
-      const p = at(s, side * (bar + 6 + r * 1.5)), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, p.h + 0.5 + r * 0.8, -p.y);
-      gs.add(new THREE.BoxGeometry(17.8, 1.0 + r * 1.6, 1.5), r % 2 ? '#ffffff' : '#f0f0f0', [0.9, 0, 0], m);
-    }
-    const pr = at(s, side * (bar + 12)), m2 = new THREE.Matrix4().makeRotationY(yaw).setPosition(pr.x, pr.h + 15.5, -pr.y);
-    roof.add(new THREE.BoxGeometry(18, 0.35, 15), '#e7eaee', [0.4, 0.6, 0], m2);
-    for (const zz of [-6, 6]) { const pc = at(s, side * (bar + 12 + zz)); roof.add(new THREE.CylinderGeometry(0.25, 0.25, 15, 6), '#8f959d', METAL, new THREE.Matrix4().makeTranslation(pc.x, pc.h + 7.8, -pc.y)); }
+    const mid = at(s, side * (bar + 11)); bays.push({ s, side, bar, yaw, main: s0 === stands[0][0], x: mid.x, y: mid.y });
   }
   if (gs.P.length) {
     const g = gs.build(), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, g.attributes.position.getX(k) * 0.04 + g.attributes.position.getZ(k) * 0.04, g.attributes.position.getY(k) * 0.09);
