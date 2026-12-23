@@ -24,7 +24,7 @@
 <td align="center"><sub>ACTION camera</sub></td>
 </tr><tr>
 <td><img src="docs/rain-tv.jpg" alt="A car in heavy rain: spray, its rain light mirrored in the wet road"></td>
-<td><img src="docs/pitstop.jpg" alt="Pit stop: the crew changes four tyres while the car sits on the jacks"></td>
+<td><img src="docs/pitstop.jpg" alt="Pit stop at night: the crew in helmets and team overalls changes four tyres in front of the garage"></td>
 </tr><tr>
 <td align="center"><sub>Racing in heavy rain</sub></td>
 <td align="center"><sub>19-person pit crew</sub></td>
