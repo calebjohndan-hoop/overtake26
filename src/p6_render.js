@@ -124,7 +124,7 @@ const PHOTO_TEX = {                       // key: [asset, map, colour?]
   gravel: ['gravel_floor_02', 'diff', true], gravelN: ['gravel_floor_02', 'nor_gl', false], sand: ['aerial_beach_01', 'diff', true], sandN: ['aerial_beach_01', 'nor_gl', false], concrete: ['concrete_floor_worn_001', 'diff', true], concreteN: ['concrete_floor_worn_001', 'nor_gl', false],
 };
 const PHOTO_CORE = ['asphalt', 'asphaltN', 'grass', 'grassN', 'gravel', 'gravelN'];         // on every circuit; sand and concrete load when a circuit needs them
-const PHOTO_SKY = { clear: 'kloofendal_48d_partly_cloudy_puresky', overcast: 'kloofendal_overcast_puresky', night: 'qwantani_night_puresky' };
+const PHOTO_SKY = { clear: 'kloofendal_48d_partly_cloudy_puresky', overcast: 'kloofendal_overcast_puresky' };       // none at night: floodlights drown the stars
 function photoEnabled() { return R3.quality !== 'low' && typeof SETTINGS !== 'undefined' && SETTINGS.photo !== false; }
 function loadPhotoTex(key) {
   if (PHOTO.tex[key] || PHOTO.loading[key] || !photoEnabled()) return;
@@ -142,7 +142,7 @@ function skyEnv(tex, kind) {
   const rt = R3.pmrem.fromScene(sc, 0, 0.1, 1000); g.geometry.dispose(); g.material.dispose(); return rt;
 }
 function loadSky(kind, onReady) {
-  if (!photoEnabled()) return;
+  if (!photoEnabled() || !PHOTO_SKY[kind]) return;
   if (PHOTO.sky[kind]) { onReady(PHOTO.sky[kind]); return; }
   if (PHOTO.loading['sky' + kind]) { (PHOTO.loading['sky' + kind].cbs).push(onReady); return; }
   const job = PHOTO.loading['sky' + kind] = { cbs: [onReady] };
@@ -163,12 +163,12 @@ function loadSky(kind, onReady) {
   }, undefined, () => { PHOTO.loading['sky' + kind] = null; });
 }
 // Preload at boot and wait for it before building a session, so photos never pop in (and recompile shaders) mid-race
-function skyKindFor(def, weather) { return def.env && def.env.night ? 'night' : ['overcast', 'light', 'heavy', 'changing'].includes(weather) ? 'overcast' : 'clear'; }
+function skyKindFor(def, weather) { return def.env && def.env.night ? '' : ['overcast', 'light', 'heavy', 'changing'].includes(weather) ? 'overcast' : 'clear'; }
 function preloadPhoto(kinds) { if (!photoEnabled()) return; for (const k of PHOTO_CORE) loadPhotoTex(k); for (const k of kinds) loadSky(k, () => {}); }
 function photoWait(kind, timeout) {
   if (!photoEnabled()) return Promise.resolve();
   preloadPhoto([kind]);
-  const done = () => Object.keys(PHOTO.loading).filter(k => PHOTO_TEX[k]).every(k => PHOTO.tex[k] || PHOTO.loading[k] === 'failed') && (PHOTO.sky[kind] || PHOTO.loading['sky' + kind] === null);
+  const done = () => Object.keys(PHOTO.loading).filter(k => PHOTO_TEX[k]).every(k => PHOTO.tex[k] || PHOTO.loading[k] === 'failed') && (!PHOTO_SKY[kind] || PHOTO.sky[kind] || PHOTO.loading['sky' + kind] === null);
   return new Promise(res => { const t0 = performance.now(); (function poll() { if (done() || performance.now() - t0 > timeout) res(); else setTimeout(poll, 100); })(); });
 }
 async function precompileScene() {
@@ -549,7 +549,6 @@ const THEME = {
 function buildEnvironment(env) {
   const th = THEME[env.theme] || THEME.park, night = !!env.night, sc = R3.scene;
   if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
-  if (R3.stars) { sc.remove(R3.stars); disposeTree(R3.stars); R3.stars = null; }
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - (night ? -12 : th.sun[0])), THREE.MathUtils.degToRad(th.sun[1]));
   let horizon;
   if (!night) {
@@ -563,12 +562,9 @@ function buildEnvironment(env) {
     sc.background = null; R3.renderer.toneMappingExposure = 0.55;
     R3.sun.intensity = 3.0; R3.sun.color.set(0xfff0da); R3.hemi.intensity = 0.45;
   } else {
-    horizon = new THREE.Color(0x0b1424); sc.background = new THREE.Color(0x03060c);
-    const room = new RoomEnvironment(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.04); room.dispose(); sc.environment = R3.envRT.texture; sc.environmentIntensity = 0.35;
-    const sp = []; for (let i = 0; i < 1500; i++) { const v = new THREE.Vector3().randomDirection(); if (v.y < 0.05) v.y = -v.y + 0.05; sp.push(v.x * 9000, v.y * 9000, v.z * 9000); }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    R3.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })); sc.add(R3.stars);
-    R3.renderer.toneMappingExposure = 0.95; R3.sun.intensity = 1.6; R3.sun.color.set(0xd7e4ff); R3.hemi.intensity = 0.7;
+    horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1;
+    const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.01); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
+    R3.renderer.toneMappingExposure = 0.95; R3.sun.intensity = 3.2; R3.sun.color.set(0xeaf0ff); R3.hemi.intensity = 0.3;
     sunDir.set(0.2, 1, 0.1).normalize();
   }
   if (!night) sc.environmentIntensity = 1.0;
@@ -584,20 +580,16 @@ function buildEnvironment(env) {
   R3.renderer.setClearColor(horizon);
   // photographic sky (HDRI): replaces the analytic sky once downloaded
   const token = R3.envToken = (R3.envToken || 0) + 1;
-  loadSky(night ? 'night' : grey ? 'overcast' : 'clear', S => {
+  if (night) return;
+  loadSky(grey ? 'overcast' : 'clear', S => {
     if (R3.envToken !== token) return;
     if (R3.sky) { sc.remove(R3.sky); disposeTree(R3.sky); R3.sky = null; }
     sc.background = S.tex; sc.environment = S.env.texture;
-    if (night) {
-      if (R3.stars) { sc.remove(R3.stars); disposeTree(R3.stars); R3.stars = null; }
-      sc.backgroundIntensity = 0.1; sc.environmentIntensity = 0.25;
-    } else {
-      sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.8;
-      R3.renderer.toneMappingExposure = grey ? (wet ? 0.95 : 1.05) : 0.85;
-      if (!grey && S.sunDir.y > 0.2) R3.sunDir.copy(S.sunDir);
-      const hc = S.horizon.clone().multiplyScalar(grey ? 1 : 0.9); hc.r = Math.min(hc.r, 1.2); hc.g = Math.min(hc.g, 1.2); hc.b = Math.min(hc.b, 1.2);
-      R3.fog.color.copy(wet ? hc.multiplyScalar(0.85) : hc); LOOK.haze.col.copy(R3.fog.color);
-    }
+    sc.backgroundIntensity = 1; sc.environmentIntensity = grey ? 0.9 : 0.8;
+    R3.renderer.toneMappingExposure = grey ? (wet ? 0.95 : 1.05) : 0.85;
+    if (!grey && S.sunDir.y > 0.2) R3.sunDir.copy(S.sunDir);
+    const hc = S.horizon.clone().multiplyScalar(grey ? 1 : 0.9); hc.r = Math.min(hc.r, 1.2); hc.g = Math.min(hc.g, 1.2); hc.b = Math.min(hc.b, 1.2);
+    R3.fog.color.copy(wet ? hc.multiplyScalar(0.85) : hc); LOOK.haze.col.copy(R3.fog.color);
   });
 }
 
@@ -1519,7 +1511,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // marshal posts + night lighting towers
   {
-    const K = new Kit(), heads = new Kit(), panels = [];
+    const K = new Kit(), heads = [], pools = [], panels = [];
     const inPitZone = s => fwdDist(T, (T.pit.sEntry - 150 + T.L) % T.L, s) < T.pit.len + 300;
     for (let s = 0; s < T.L; s += 260) { const i = trackIdx(T, s), side = ((Math.floor(s / 260) % 2) ? 1 : -1) * (inPitZone(s) && ((Math.floor(s / 260) % 2) ? 1 : -1) === T.pit.sign ? -1 : 1), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue; K.add(new THREE.BoxGeometry(2, 2.4, 2), '#ff7a1a', [0.6, 0, 0.2], new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 1.2, -p.y)); panels.push([s, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.h + 3.3, -p.y)]); }
     if (panels.length) {                                         // light panel on every post: updateFlagPanels sets the colours
@@ -1531,10 +1523,11 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       const i = trackIdx(T, s), off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 4 : -(Math.min(T.barR[i], T.inR[i]) + 4), p = at(s, off);
       if (!pitFree(p.x, p.y, 1.5) || !rko.free(p.x, p.y, 1.0, i, 30)) continue;
       K.add(new THREE.CylinderGeometry(0.18, 0.25, 22, 6), '#4c525a', METAL, new THREE.Matrix4().makeTranslation(p.x, p.h + 11, -p.y));
-      heads.add(new THREE.BoxGeometry(2.6, 1.2, 0.6), '#ffffff', [0.5, 0, 0], new THREE.Matrix4().makeRotationY(p.yaw + Math.PI / 2).setPosition(p.x - T.nx[i] * side * 0.6, p.h + 22, -(p.y - T.ny[i] * side * 0.6)));
+      pools.push([p.x - T.nx[i] * off * 0.6, -(p.y - T.ny[i] * off * 0.6)]);
+      heads.push(new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x - T.nx[i] * side * 0.6, p.h + 22, -(p.y - T.ny[i] * side * 0.6)));
     }
     if (K.P.length) add(K.build(), pbrMaterial({ clearcoat: 0 }), true, true);
-    if (heads.P.length) G.add(new THREE.Mesh(heads.build(), new THREE.MeshBasicMaterial({ color: 0xfff6e0, toneMapped: false })));
+    floodLamps(G, heads); lampMap(T, night, pools);
   }
   // vegetation / buildings
   const b = R3.bounds, margin = 650, rnd = (a, c) => a + Math.random() * (c - a);

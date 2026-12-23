@@ -17,7 +17,7 @@ function groundNoise() {
   const n = 256, a = noiseData(n, 5, 71), b = noiseData(n, 7, 19);
   return (TEX.groundNoise = canvasTex(n, n, g => { const im = g.createImageData(n, n); for (let i = 0; i < n * n; i++) { im.data[i * 4] = a[i] * 255; im.data[i * 4 + 1] = b[i] * 255; im.data[i * 4 + 2] = Math.random() * 255; im.data[i * 4 + 3] = 255; } g.putImageData(im, 0, 0); }, true, false));
 }
-const GROUND_FS = `
+const GROUND_FS = () => LAMP_GLSL + `
 varying vec3 vW; varying vec3 vRd; varying vec2 vSt; vec3 gN; float gRough, gRefl, gBump, gSpec;
 uniform sampler2D uD, uNm, uNz; uniform vec3 uAvg, uTint, uA, uB; uniform vec4 uPt; uniform float uS, uWet, uDryLine, uTime;
 void ground(inout vec3 c) {
@@ -74,7 +74,7 @@ void ground(inout vec3 c) {
     c *= mix(1.0, 0.62, smoothstep(0.0, 0.5, wet)); gRough *= 0.85;
 #endif
   }
-  gN.xy *= nk * (1.0 - 0.7 * far);
+  gN.xy *= nk * (1.0 - 0.7 * far); c *= lampK(w);
 }
 vec3 bumpN(vec3 n, vec3 p, float h) { vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - gr); }
 `;
@@ -85,9 +85,9 @@ function groundMaterial(kind, o) {
   const U = { uD: { value: white }, uNm: { value: flat }, uNz: { value: groundNoise() }, uAvg: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: col(o.tint) }, uA: { value: col(o.a) }, uB: { value: col(o.b) }, uPt: { value: new THREE.Vector4(...(o.pt || [0, 0, 0]), 0) }, uS: { value: scale }, uWet: SURFACE.wet, uDryLine: SURFACE.dryLine, uTime: SURFACE.time };
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1, metalness: 0, ...(o.mat || {}) }); m.defines.KIND = GROUND_KIND[kind];
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U); lampUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rd; varying vec3 vW; varying vec3 vRd; varying vec2 vSt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz; vRd = rd; vSt = uv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GROUND_FS).replace('#include <color_fragment>', 'ground(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GROUND_FS()).replace('#include <color_fragment>', 'ground(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * vec3(gN.x, 0.0, -gN.y) * faceDirection);\n#if KIND == 4\nif (gBump > 0.0 || dFdx(gBump) != 0.0) normal = bumpN(normal, -vViewPosition, gBump);\n#endif')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= gSpec; material.specularF90 = gSpec;')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - gRefl;');
