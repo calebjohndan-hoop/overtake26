@@ -704,8 +704,9 @@ function boot() {
     CALENDAR.push(...JSON.parse(document.getElementById('data-calendar').textContent));
     try { for (const t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) { safeDef(t); const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } } catch (e) {}
     CALENDAR.sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
-    initRenderer(SETTINGS.quality); makeTextures(); menuShowCar(); renderMenu('home'); initTouch();
-    setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); loadCarModels(); }, 600);
+    initRenderer(SETTINGS.quality); makeTextures(); showroomCars([]); STATE.view = 'menu'; renderMenu('home'); initTouch();
+    setTimeout(() => { loadCarModels(); if (STATE.view === 'menu' && STATE.mode !== 'session') menuShowCar(); }, 50);      // the menu is up at once, the car follows when it is built
+    setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); }, 600);
     requestAnimationFrame(frame);
     window.__OT26 = { STATE, SETTINGS, R3, NET, COMM, AUD, initAudio, updateAudio, startSession, CALENDAR, INPUT, INPUTS, dbg: { buildWorld, getTrack, speedProfile, makeCarSpec, updateSunShadow, frame, deploySC, deployVSC, worldStep, updateHud, updateCarVisuals, updateView, renderViews, updateParticles, renderShowroom, showRaceResults, endSolo, raceClassification, readInput, netHost, netJoin, netStartRace, toMenu, renderMenu, SIM_DT } };
   } catch (e) { showError(e); }
