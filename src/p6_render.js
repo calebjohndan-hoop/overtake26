@@ -1457,19 +1457,18 @@ function showroomCars(list) {                       // list: [{team, driver, com
 }
 function showroomPodium(rows) {                    // rows: top three {team, driver, name}
   const S = R3.show;
-  showroomCars(rows.slice(0, 3).map((r, k) => ({ team: r.team, driver: r.driver, pos: [[0, 0.9, 0], [0, 0.6, -2.7], [0, 0.4, 2.7]][k].map((v, j) => j === 1 ? v + 0.08 : v), yaw: Math.PI / 2 * 0.0 + 0.5 })));
-  const g = new THREE.Group(), mat = new THREE.MeshPhysicalMaterial({ color: 0x1d232c, roughness: 0.3, metalness: 0.5, clearcoat: 1 });
-  [[0, 0.9, 0], [0, 0.6, -2.7], [0, 0.4, 2.7]].forEach(([x, hgt, z], k) => { const b = new THREE.Mesh(new THREE.BoxGeometry(5.6, hgt, 2.5), mat); b.position.set(x, hgt / 2, z); b.receiveShadow = true; g.add(b); });
-  S.scene.add(g); S.podium = g;
+  rows = rows.slice(0, 3);
+  showroomCars(rows.map((r, k) => ({ team: r.team, driver: r.driver, pos: [[-3.2, 0, 0], [-3.7, 0, 3.6], [-3.7, 0, -3.6]][k], yaw: [0, -0.35, 0.35][k] })));
+  S.scene.add(S.podium = podiumScene(rows));
 }
 function renderShowroom(dt, mode) {
   const S = R3.show, r = R3.renderer; S.t += dt;
-  const a = S.t * (mode === 'podium' ? 0.12 : 0.22), rad = mode === 'podium' ? 13 : 9.2;
-  S.cam.position.set(Math.cos(a) * rad, mode === 'podium' ? 3.6 : 2.3, Math.sin(a) * rad); S.cam.lookAt(0, mode === 'podium' ? 0.9 : 0.45, 0);
+  const pod = mode === 'podium', a = pod ? Math.sin(S.t * 0.16) * 0.5 : S.t * 0.22, rad = pod ? 7.4 + Math.sin(S.t * 0.11) * 0.9 : 9.2; if (pod && S.podium) S.podium.userData.tick(S.t);
+  S.cam.position.set(Math.cos(a) * rad + (pod ? 1.8 : 0), pod ? 1.9 : 2.3, Math.sin(a) * rad); S.cam.lookAt(pod ? 1.2 : 0, pod ? 1.65 : 0.45, 0);
   const W0 = window.innerWidth, H0 = window.innerHeight, shift = mode === 'podium' ? 0.2 : (R3.menuShift ?? -0.2);
   S.cam.aspect = W0 / H0; S.cam.setViewOffset(W0, H0, shift * W0, 0, W0, H0);
   for (const c of S.cars) for (const w of c.wheels) w.rotation.z += 0;
   r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  LOOK.dof = 0.012; LOOK.focus = S.cam.position.length();
+  LOOK.dof = 0.012; LOOK.focus = S.cam.position.length() - (pod ? 2 : 0);
   const exp = r.toneMappingExposure; r.toneMappingExposure = 1.0; if (LOOK.on) lookRender(S.scene, S.cam, 0, true); else r.render(S.scene, S.cam); r.toneMappingExposure = exp;
 }
