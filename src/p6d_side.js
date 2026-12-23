@@ -26,6 +26,61 @@ function cutoutMaterial(map, o = {}) {
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;
   return m;
 }
+function foliageTex() {                                           // left: a spray of leaves; right: a fir bough; far right: bark
+  return TEX.foliage || (TEX.foliage = canvasTex(1024, 512, (g, w, h) => {
+    const r = sideRnd(77);
+    for (let k = 0; k < 1500; k++) { const a = r() * 6.283, d = Math.pow(r(), 0.72) * (170 + 66 * Math.sin(a * 5 + 1) * Math.sin(a * 3)), x = 256 + Math.cos(a) * d, y = 256 + Math.sin(a) * d, s = 5 + r() * 6.5, l = 0.42 + r() * 0.6 + 0.25 * (1 - y / 512);
+      g.fillStyle = `rgb(${118 * l | 0},${142 * l | 0},${62 * l | 0})`; g.beginPath(); g.ellipse(x, y, s, s * 0.5, r() * 6.283, 0, 6.283); g.fill(); }
+    g.lineCap = 'round';
+    for (let k = 0; k < 900; k++) { const t = r(), x0 = 740, y = 20 + t * 470, half = 30 + Math.sin(t * 2.6 + 0.35) * 160, sd = r() < 0.5 ? -1 : 1, x = x0 + sd * r() * half, l = 0.45 + r() * 0.75; g.strokeStyle = `rgb(${66 * l | 0},${98 * l | 0},${62 * l | 0})`; g.lineWidth = 4 + r() * 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + sd * (14 + r() * 22), y + 10 + r() * 20); g.stroke(); }
+    for (let x = 970; x < w; x += 2) { const l = 0.55 + r() * 0.6; g.fillStyle = `rgb(${96 * l | 0},${78 * l | 0},${60 * l | 0})`; g.fillRect(x, 0, 2, h); }
+  }));
+}
+// crowns are many small sprays of leaves on a few round lobes; normals point out of the crown so it shades like a solid tree
+function treeGeo(kind, seed) {
+  const r = sideRnd(seed), P = [], N = [], U = [], C = [], I = [], v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const quad = (c, w, h, rot, n, ao, u0, u1) => { const b = P.length / 3; for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(a * w / 2, d * h / 2, 0).applyQuaternion(rot).add(c); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(a < 0 ? u0 : u1, d < 0 ? 0.01 : 0.99); C.push(ao, ao, ao); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  const H = kind === 'fir' ? 13 : kind === 'tall' ? 12.5 : kind === 'bush' ? 2 : 9.5;
+  if (kind !== 'bush') for (let k = 0; k < 3; k++) quad(new THREE.Vector3(0, H * 0.27, 0), 0.55, H * 0.55, q.setFromEuler(e.set(0, k * Math.PI / 3, 0)).clone(), new THREE.Vector3(0, 0.5, 0.8), 0.7, 0.952, 0.998);
+  if (kind === 'fir') for (let k = 0; k < 54; k++) {
+    const t = k / 54, y = 1.4 + t * (H - 1.8), rad = 2.9 * (1 - t) + 0.35, a = k * 2.4, len = rad * 1.25, c = new THREE.Vector3(Math.cos(a) * rad * 0.5, y - rad * 0.16, Math.sin(a) * rad * 0.5);
+    q.setFromEuler(e.set(-Math.PI / 2 + 0.5, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - a)); quad(c, len * 1.1, len, q.clone(), new THREE.Vector3(Math.cos(a), 0.75, Math.sin(a)).normalize(), 0.55 + 0.45 * t + 0.15 * r(), 0.53, 0.92);
+  } else {
+    const lobes = kind === 'bush' ? [[0, 0.8, 0, 1.1]] : kind === 'tall' ? [[0, 4.6, 0, 2.0], [0.5, 7, 0.3, 2.2], [-0.4, 9.4, -0.2, 1.9], [0, 11.2, 0, 1.2]] : [[0, 5.2, 0, 2.9], [1.9, 4.8, 0.7, 2.0], [-1.6, 5.1, 1.1, 2.1], [-0.5, 4.6, -1.9, 2.0], [0.3, 7.3, 0.2, 2.1]];
+    for (const [lx, ly, lz, lr] of lobes) for (let k = 0, m = kind === 'bush' ? 12 : Math.round(lr * 11); k < m; k++) {
+      const u = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - u * u), n = new THREE.Vector3(Math.cos(a) * s, u, Math.sin(a) * s), d = lr * (0.62 + 0.38 * r()), c = n.clone().multiplyScalar(d).add(v.set(lx, ly, lz)), w = Math.min(2.7, lr) * (0.62 + r() * 0.42);
+      const out = c.clone().sub(new THREE.Vector3(0, H * 0.52, 0)).normalize(); n.lerp(out, 0.5); n.y += 0.25; n.normalize();
+      quad(c, w, w, q.setFromEuler(e.set(r() * 6.283, r() * 6.283, r() * 6.283)).clone(), n, clamp(0.5 + 0.42 * (c.y / H) + 0.22 * u + 0.1 * r(), 0.32, 1.05), 0.0, 0.499);
+    }
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
+  return g;
+}
+// free(x, y, r): is this spot clear of the track, pits and landmarks
+function plantTrees(T, G, env, land, free) {
+  const b = R3.bounds, coast = env.theme === 'coast', desert = env.theme === 'desert', street = env.theme === 'street', tm = R3.q.trees, r = sideRnd(4242), up = new THREE.Vector3(0, 1, 0), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+  const kinds = [treeGeo('broad', 11), treeGeo('broad', 29), treeGeo('tall', 47), treeGeo('fir', 61), treeGeo('bush', 83)], lists = kinds.map(() => []), hash = [...T.def.id].reduce((a, c) => a + c.charCodeAt(0), 0), firs = { spa: 0.6, spielberg: 0.65, suzuka: 0.3, zandvoort: 0.35 }[T.def.id] ?? 0.12;
+  const plant = (x, y, h, k, s) => { pv.set(x, h - 0.1, -y); qq.setFromAxisAngle(up, r() * 6.283); sv.set(s * (0.85 + r() * 0.3), s * (0.85 + r() * 0.4), s * (0.85 + r() * 0.3)); const l = 0.55 + r() * 0.45; lists[k].push({ m: new THREE.Matrix4().compose(pv, qq, sv), c: new THREE.Color(l * (0.82 + r() * 0.36), l, l * (0.75 + r() * 0.3)) }); };
+  const pickKind = () => r() < firs ? 3 : r() < 0.2 ? 2 : r() < 0.5 ? 0 : 1, noise = noiseData(64, 3, hash + 5), dens = (x, y) => noise[((y / 46 | 0) & 63) * 64 + ((x / 46 | 0) & 63)];
+  const base = (env.trees || 500) * tm * (coast ? 0.5 : desert ? 0.05 : street ? 0.12 : 1.7);
+  // a belt behind the barriers, in clumps with gaps, then loose trees over the whole ground
+  for (let n = 0, tries = 0; n < base * 1.5 && tries < base * 9; tries++) {
+    const i = Math.floor(r() * T.N), sd = r() < 0.5 ? 1 : -1, w = sd > 0 ? Math.max(T.barL[i], 0) : Math.max(T.barR[i], 0), far = Math.pow(r(), 1.6), d = sd * (w + 9 + far * 85), x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d;
+    if (dens(x, y) < 0.47 || !free(x, y, 6)) continue; plant(x, y, land(x, y) - 0.2, coast && r() < 0.6 ? 4 : pickKind(), 0.8 + r() * 0.55); n++;
+  }
+  for (let n = 0, tries = 0; n < base * 0.7 && tries < base * 5; tries++) { const x = b.minX - 500 + r() * (b.maxX - b.minX + 1000), y = b.minY - 500 + r() * (b.maxY - b.minY + 1000); if (dens(x + 777, y) < 0.4 || !free(x, y, 8)) continue; plant(x, y, land(x, y) - 0.2, coast && r() < 0.7 ? 4 : pickKind(), 0.8 + r() * 0.7); n++; }
+  const mat = cutoutMaterial(foliageTex()); mat.shadowSide = THREE.DoubleSide;
+  kinds.forEach((g, k) => { if (lists[k].length) scatter(G, g, mat, lists[k], { cast: R3.q.shadows >= 2048 }); });
+  if (desert || street) return;
+  // the edge of the woods in the distance: long painted cards in rings outside the circuit
+  const line = TEX.treeline || (TEX.treeline = canvasTex(1024, 128, (g, w, h) => { const q = sideRnd(5); for (let t = 0; t < 46; t++) { const cx = q() * w, cr = 26 + q() * 26, top = 6 + q() * 34; for (const ox of [-w, 0, w]) for (let k = 0; k < 150; k++) { const a = q() * 6.283, d = Math.sqrt(q()), x = cx + ox + Math.cos(a) * d * cr, y = top + cr + Math.sin(a) * d * cr, l = 0.38 + 0.6 * (1 - y / h) + q() * 0.3; g.fillStyle = `rgb(${92 * l | 0},${112 * l | 0},${56 * l | 0})`; g.beginPath(); g.ellipse(x, y, 5, 4, 0, 0, 6.283); g.fill(); } } g.fillStyle = 'rgb(34,42,22)'; g.fillRect(0, h * 0.72, w, h * 0.28); }, true));
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 + 140, P = [], N = [], U = [], C = [], I = [];
+  for (let ring = 0; ring < (coast ? 1 : 4); ring++) { const rr = R + ring * 330, seg = Math.round(rr * 6.283 / 110); for (let s = 0; s < seg; s++) {
+    if (dens(s * 60 + ring * 999, ring * 300) < 0.36 + ring * 0.02) continue; const rad = rr + (r() - 0.5) * 120, a0 = s / seg * 6.283, a1 = (s + 1.12) / seg * 6.283, h = 13 + r() * 9, l = 0.6 + r() * 0.35, u = r(), v = P.length / 3;
+    for (const [a, y] of [[a0, 0], [a1, 0], [a1, h], [a0, h]]) { P.push(cx + Math.cos(a) * rad, land(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad) - 1 + y, -(cy + Math.sin(a) * rad)); N.push(-Math.cos(a) * 0.35, 0.9, Math.sin(a) * 0.35); C.push(l, l, l); } U.push(u, 0, u + 0.9, 0, u + 0.9, 1, u, 1); I.push(v, v + 1, v + 2, v, v + 2, v + 3); } }
+  const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
+  G.add(new THREE.Mesh(g, cutoutMaterial(line)));
+}
 // the land the circuit lies on: follows the height of the nearest parts of the lap, stays below the tarmac, eases to the
 // circuit's mean height far away. Returns its height at any point.
 function buildLand(T, G, mat, pads) {

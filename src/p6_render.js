@@ -1542,40 +1542,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   }
   // vegetation / buildings
   const b = R3.bounds, margin = 650, rnd = (a, c) => a + Math.random() * (c - a);
-  if (env.theme === 'park' || env.theme === 'coast') {
-    const count = Math.round((env.trees || 500) * q.trees * (env.theme === 'coast' ? 0.5 : 1));
-    // trees: trunk + crossed foliage cards (alpha-tested canvas texture) — reads as real foliage at speed
-    const leafTex = (conifer, seed) => canvasTex(256, 256, (g, w, h) => {
-      let sd = seed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-      g.clearRect(0, 0, w, h);
-      const blobs = conifer ? 900 : 1300;
-      for (let k = 0; k < blobs; k++) {
-        let x, y, rr;
-        if (conifer) { y = r() * h * 0.94; const half = (y / h) * w * 0.36 + 4; x = w / 2 + (r() * 2 - 1) * half; rr = 3 + r() * 6; }
-        else { const a = r() * 6.283, d = Math.sqrt(r()); x = w / 2 + Math.cos(a) * d * w * 0.44; y = h * 0.46 + Math.sin(a) * d * h * 0.40; rr = 4 + r() * 9; }
-        const shade = 0.55 + 0.45 * (1 - y / h) * 0.6 + r() * 0.35, base = conifer ? [38, 72, 42] : [58, 96, 44];
-        g.fillStyle = `rgb(${base[0] * shade | 0},${base[1] * shade | 0},${base[2] * shade | 0})`;
-        g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, r() * 3, 0, 6.283); g.fill();
-      }
-      g.fillStyle = '#4a3a2a'; if (!conifer) g.fillRect(w / 2 - 4, h * 0.8, 8, h * 0.2);
-    }, false);
-    const cards = (wd, ht, y0) => { const gs = []; for (let k = 0; k < 3; k++) { const pg = new THREE.PlaneGeometry(wd, ht); pg.rotateY(k * Math.PI / 3); pg.translate(0, y0 + ht / 2, 0); gs.push(pg); } const pos = [], nor = [], uv = [], idx = []; let o = 0; for (const pg of gs) { pos.push(...pg.attributes.position.array); uv.push(...pg.attributes.uv.array); for (let k = 0; k < pg.attributes.position.count; k++) nor.push(0, 1, 0); idx.push(...Array.from(pg.index.array, v => v + o)); o += pg.attributes.position.count; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
-    const kinds = [{ geo: cards(7.5, 7.0, 2.2), tex: leafTex(false, 11) }, { geo: cards(6.5, 6.5, 1.8), tex: leafTex(false, 23) }, { geo: cards(5.0, 11, 0.6), tex: leafTex(true, 37) }];
-    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.34, 4, 6).translate(0, 2, 0);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4532, roughness: 0.95 }), count + 1); trunks.count = 0; trunks.castShadow = R3.quality === 'ultra'; G.add(trunks);
-    const ims = kinds.map(k => { const im = new THREE.InstancedMesh(k.geo, new THREE.MeshStandardMaterial({ map: k.tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }), Math.ceil(count / 3) + 1); im.castShadow = R3.quality === 'ultra'; im.receiveShadow = true; im.count = 0; G.add(im); return im; });
-    const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    let n = 0;
-    for (let tries = 0; tries < count * 6 && n < count; tries++) {
-      const x = rnd(b.minX - margin, b.maxX + margin), y = rnd(b.minY - margin, b.maxY + margin);
-      if (!clearOf(x, y, 10) || !lmFree(x, y) || !pitFree(x, y, 5)) continue;
-      const im = ims[n % 3]; if (im.count >= im.instanceMatrix.count) continue;
-      const s = rnd(0.8, 1.6); pv.set(x, groundY, -y); qq.setFromAxisAngle(up, Math.random() * 6.28); sv.set(s, s * rnd(0.85, 1.3), s);
-      m.compose(pv, qq, sv); im.setMatrixAt(im.count, m); col.setHSL(0.25 + rnd(-0.04, 0.05), rnd(0.35, 0.6), rnd(0.75, 1.0)); im.setColorAt(im.count, col); im.count++;
-      if (n % 3 !== 2) { trunks.setMatrixAt(trunks.count++, m); }
-      n++;
-    }
-  }
+  plantTrees(T, G, env, R3.land, (x, y, r) => clearOf(x, y, r) && lmFree(x, y) && pitFree(x, y, r) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 17));
   if (env.theme === 'street' || env.theme === 'desert') {
     const count = Math.round((env.theme === 'street' ? 460 : 100) * q.trees + 40);
     const winTex = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#2a3038'; g.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 10) for (let x = 4; x < w; x += 10) { g.fillStyle = Math.random() < (night ? 0.55 : 0.25) ? (night ? '#ffd890' : '#9cc3e6') : '#151a20'; g.fillRect(x, y, 6, 6); } }, true);
