@@ -5185,9 +5185,9 @@ function updateView(view, dt, T, alpha, session) {
   const cam = view.cam, a = car.prev, b = car.pose;
   const x = lerp(a.x, b.x, alpha), y = lerp(a.y, b.y, alpha), h = lerp(a.h, b.h, alpha), yaw = _lerpA(a.yaw, b.yaw, alpha);
   const pitch = lerp(a.pitch, b.pitch, alpha), roll = lerp(a.roll, b.roll, alpha), spd = car.v;
-  const shakeAmt = (car.impact || 0) * 0.08 + (car.kerb ? 0.01 * car.kerb : 0) + Math.max(0, spd - 70) * 0.00018;
+  const shakeAmt = (car.impact || 0) * 0.05 + (car.kerb ? 0.006 * car.kerb : 0) + Math.max(0, spd - 40) * 0.00004;
   if (car.impact) car.impact = Math.max(0, car.impact - dt * 2.5);
-  const jx = (Math.random() - 0.5) * shakeAmt, jy = (Math.random() - 0.5) * shakeAmt;
+  const tv = performance.now() / 1000, jx = vib(tv + 7, shakeAmt), jy = vib(tv, shakeAmt);
   let fov = 60, mode = view.mode, lensD = 0;                      // lensD: lens opening in metres (0: everything sharp)
   if (session && session.type === 'race' && session.state === 'grid' && view.intro > 0) mode = 'intro';
   const pc = mode !== 'intro' ? pitCamFor(car, T) : null;
@@ -5207,11 +5207,11 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 2: case 3: case 4: {
-      const g = car.glbEye, off = mode === 2 ? (g ? [-0.08, 1.12] : [-0.52, 1.17]) : mode === 3 ? g || [0.22, 0.695] : g ? [1.5, 0.71] : [1.9, 0.48];   // cockpit eye sits inside the helmet (its shell is only drawn from outside)
+      const hd = mode === 3 ? driverHead(view, car, yaw, dt) : null, g = car.glbEye, off = mode === 2 ? (g ? [-0.08, 1.12] : [-0.52, 1.17]) : mode === 3 ? g || [0.22, 0.695] : g ? [2.0, 0.66] : [1.9, 0.48];   // cockpit eye sits inside the helmet (its shell is only drawn from outside)
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
-      _v1.set(off[0], off[1], 0).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x + jx * 0.4, _v1.y + jy * 0.4, _v1.z);
-      _v1.set(40, off[1] - (mode === 3 ? 1.1 : 0.9), 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);
-      fov = mode === 2 ? 66 : mode === 3 ? 76 : 70;
+      _v1.set(off[0] + (hd ? hd.x : 0), off[1] + jy * 0.4, hd ? hd.y : 0).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x, _v1.y, _v1.z);
+      _v1.set(40, off[1] - (hd ? 3.4 - hd.x * 40 : 0.9), hd ? -hd.yaw * 40 : 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, hd ? -hd.roll : 0).applyQuaternion(_q); cam.lookAt(_v1);
+      fov = mode === 2 ? 66 : mode === 3 ? SETTINGS.cockpitFov || 66 : 70;
       break;
     }
     case 5: {
