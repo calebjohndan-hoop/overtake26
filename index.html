@@ -6873,7 +6873,7 @@ function readInput(dt) {
   pads.forEach((gp, k) => {
     const p = STATE.split ? (pads.length === 1 ? 1 : Math.min(1, k)) : 0;
     const I = INPUTS[p], Wh = SETTINGS.wheel;
-    if (Wh.on && gp.id === Wh.id) {                       // calibrated steering wheel + pedals (non-standard axes)
+    if (Wh.on && netTxt(gp.id, 80) === Wh.id) {                       // calibrated steering wheel + pedals (non-standard axes)
       const ax = gp.axes, span = (Wh.steer.left - Wh.steer.center) || 0.2;
       const st = clamp(((ax[Wh.steer.axis] || 0) - Wh.steer.center) / span * 0.5, -1, 1);   // 90 deg = half of an F1-style +-180 deg lock
       if (Math.abs(st) > Math.abs(I.steer)) I.steer = st;
