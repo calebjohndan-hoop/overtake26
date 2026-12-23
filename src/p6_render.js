@@ -1585,7 +1585,7 @@ function updateWeatherFx(W) {
   if (R3.sun) R3.sun.intensity = R3.sunBase * (1 - 0.55 * Math.min(1, rain / 0.5));
 }
 function updateRain(dt) {
-  const R = R3.rain, k = R3.wetness > 0 ? 1 : 0, col = LOOK.on ? _wx.copy(LOOK.haze.col) : _wx.set(0xc3ccd4); if (R3.fx.spray) { R3.fx.spray.mat.uniforms.color.value.copy(col).multiplyScalar(k * 1.02); R3.fx.mist.mat.uniforms.color.value.copy(col).multiplyScalar(k); }
+  const R = R3.rain, k = R3.wetness > 0 ? 1 : 0, col = STATE.W && STATE.W.T.env.night ? _wx.setRGB(0.2, 0.215, 0.24) : LOOK.on ? _wx.copy(LOOK.haze.col) : _wx.set(0xc3ccd4); if (R3.fx.spray) { R3.fx.spray.mat.uniforms.color.value.copy(col).multiplyScalar(k * 1.02); R3.fx.mist.mat.uniforms.color.value.copy(col).multiplyScalar(k); }
   if (!R || !R.visible) return;
   R.userData.move(R3.views[0].cam, dt); R.material.uniforms.uCol.value.copy(col).multiplyScalar(1.15); R.material.uniforms.uOp.value = 0.5 * Math.min(1, R3.rainNow / 0.5);
 }
