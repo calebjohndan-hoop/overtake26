@@ -50,7 +50,7 @@ class PlayerCar extends CarBase {
     const tp = this.tp.x !== undefined ? this.tp : sampleTrack(T, this.s, _tp2);
     const dpsi = _wrapA(this.psi - Math.atan2(tp.ty, tp.tx));
     const P = this.pose; P.x = this.x; P.y = this.y; P.h = tp.h - this.d * Math.tan(tp.bank || 0) + (this.kerb ? Math.sin(performance.now() * 0.09) * 0.012 * this.kerb : 0);
-    P.yaw = this.psi; P.pitch = Math.atan(tp.slope) * Math.cos(dpsi) - this.axF * 0.0016; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0012 - (tp.bank || 0) * Math.cos(dpsi);
+    P.yaw = this.psi; P.pitch = Math.atan(tp.slope) * Math.cos(dpsi) + this.axF * 0.0002; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0005 - (tp.bank || 0) * Math.cos(dpsi);
     P.steer = this.delta;
     for (let i = 0; i < 3; i++) this.wAng[i] = (this.wAng[i] || 0);
     P.spin = this.wAng[2];

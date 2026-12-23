@@ -34,7 +34,7 @@ function trackPose(car, T, dt) {
     yo = Math.atan2(Math.sin(hy - tanYaw), Math.cos(hy - tanYaw));
   } else yo = Math.atan2(car.latV || 0, Math.max(car.v, 3));
   P.yaw = tanYaw + yo + (car.spinYaw || 0);                        // a spun car points where the spin left it
-  P.pitch = Math.atan(_pp.slope - (car.tunH ? car.tunSlope || 0 : 0)) - (car.gLong || 0) * 0.006;
+  P.pitch = Math.atan(_pp.slope - (car.tunH ? car.tunSlope || 0 : 0)) + (car.gLong || 0) * 0.002;      // nose down on the brakes, tail down on the power
   P.roll = clamp(car.v * car.v * T.lk[_pp.i] * 0.0011, -0.05, 0.05) - (_pp.bank || 0);
   const kPath = dt > 0 && car._yo != null ? (yo - car._yo) / dt / Math.max(car.v, 1) : 0; car._yo = yo;   // curvature of the lane change
   const steerT = clamp(Math.atan(3.6 * (T.lk[_pp.i] + kPath)) * 1.2, -0.35, 0.35);
