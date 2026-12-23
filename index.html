@@ -5069,7 +5069,7 @@ class Particles {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: puff ? puffTex() : TEX.dot }, color: { value: new THREE.Color(color) }, size: { value: size }, opacity: { value: opacity }, scale: { value: 800 } },
-      vertexShader: 'attribute float alpha; varying float vA; varying float vR; uniform float size; uniform float scale; void main(){ vA = alpha; vR = float(gl_VertexID) * 2.4 + alpha * 0.7; vec4 mv = modelViewMatrix * vec4(position,1.0); ' + (puff ? 'vA = smoothstep(0.0, 0.7, alpha) * smoothstep(1.0, 0.9, alpha) * smoothstep(1.5, 5.0, -mv.z); ' : '') + 'gl_PointSize = min(size * scale / max(0.5, -mv.z) * (additive_grow), point_cap); gl_Position = projectionMatrix * mv; }'.replace('additive_grow', puff ? `1.0 + (1.0 - alpha) * ${puff.toFixed(1)}` : additive ? '1.0' : '(1.0 + (1.0 - alpha) * 2.2)').replace('point_cap', puff ? '460.0' : '72.0'),
+      vertexShader: 'attribute float alpha; varying float vA; varying float vR; uniform float size; uniform float scale; void main(){ vA = alpha; vR = float(gl_VertexID) * 2.4 + alpha * 0.7; vec4 mv = modelViewMatrix * vec4(position,1.0); ' + (puff ? 'vA = smoothstep(0.0, 0.7, alpha) * smoothstep(1.0, 0.9, alpha) * smoothstep(1.5, 5.0, -mv.z); ' : '') + 'gl_PointSize = min(size * scale / max(0.5, -mv.z) * (additive_grow), point_cap); gl_Position = vA < 0.015 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv; }'.replace('additive_grow', puff ? `1.0 + (1.0 - alpha) * ${puff.toFixed(1)}` : additive ? '1.0' : '(1.0 + (1.0 - alpha) * 2.2)').replace('point_cap', puff ? '300.0' : '72.0'),
       fragmentShader: 'uniform sampler2D map; uniform vec3 color; uniform float opacity; varying float vA; varying float vR; void main(){ vec2 q = gl_PointCoord - 0.5; ' + (puff ? 'q = mat2(cos(vR), sin(vR), -sin(vR), cos(vR)) * q; ' : '') + 'vec4 t = texture2D(map, q + 0.5); gl_FragColor = vec4(color, t.a * vA * opacity); if (gl_FragColor.a < 0.004) discard;\n#include <colorspace_fragment>\n}',
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false,
     });
@@ -5091,7 +5091,7 @@ class Particles {
 function initParticles() {
   if (R3.fx) for (const s of Object.values(R3.fx)) R3.scene.remove(s.pts);
   R3.fx = { debris: new Particles(400, 0x15161a, 0.34, false, 1.4, 0.9, 9.8, 1.0), sparks: new Particles(900, 0xffc06a, 0.09, true, 0.45, 1.2, 9.8, 1.0), smoke: new Particles(900, 0xd9dcdf, 0.62, false, 1.7, 1.5, -0.5, 0.5, 5), dust: new Particles(500, 0xb09a78, 0.9, false, 1.7, 1.6, -0.2, 0.6, 4) };
-  if (R3.wetness > 0 || R3.dynWx) { R3.fx.spray = new Particles(4500, 0xdfe4ea, 1.7, false, 1.7, 1.5, 0.25, 0.42 * Math.min(1, R3.wetness * 1.4), 3.4); R3.fx.mist = new Particles(2600, 0xdfe4ea, 0.34, false, 0.62, 1.6, -0.5, 0.5 * Math.min(1, R3.wetness * 1.4), 4.5); }
+  if (R3.wetness > 0 || R3.dynWx) { R3.fx.spray = new Particles(4500, 0xdfe4ea, 1.7, false, 1.35, 1.5, 0.2, 0.46 * Math.min(1, R3.wetness * 1.4), 3.4); R3.fx.mist = new Particles(2600, 0xdfe4ea, 0.34, false, 0.62, 1.6, -0.5, 0.5 * Math.min(1, R3.wetness * 1.4), 4.5); }
   for (const s of Object.values(R3.fx)) { s.floor = -1e9; R3.scene.add(s.pts); }
   initTyreMarks();
   // falling rain: short streaks in a box that travels with the camera
@@ -5106,7 +5106,7 @@ function updateWeatherFx(W) {
   const w = TRACK_WET, rain = W.wx ? W.wx.rain : 0;
   R3.wetness = w;
   R3.rainNow = rain; if (R3.rain) R3.rain.visible = rain > 0.03;
-  if (R3.fx && R3.fx.spray) { R3.fx.spray.mat.uniforms.opacity.value = 0.42 * Math.min(1, w * 1.4); R3.fx.mist.mat.uniforms.opacity.value = 0.5 * Math.min(1, w * 1.4); }
+  if (R3.fx && R3.fx.spray) { R3.fx.spray.mat.uniforms.opacity.value = 0.46 * Math.min(1, w * 1.4); R3.fx.mist.mat.uniforms.opacity.value = 0.5 * Math.min(1, w * 1.4); }
   SURFACE.wet.value = w; SURFACE.dryLine.value = rain < 0.05 ? 0.9 * smooth01((0.55 - w) / 0.4) : 0;     // once the rain stops the racing line dries first
   if (R3.sun && R3.sunBase === undefined) R3.sunBase = R3.sun.intensity;
   if (R3.sun) R3.sun.intensity = R3.sunBase * (1 - 0.55 * Math.min(1, rain / 0.5));
