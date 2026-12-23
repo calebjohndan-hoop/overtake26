@@ -146,11 +146,11 @@ function tyreMarks() {
 }
 
 // ---------------- material ----------------
-const CARLOOK = { wet: { value: 0 } };
+
 function carPaint(team, num, lod, compound, share) {
   const T = CARGLB.tex, blank = TEX.white1 || (TEX.white1 = canvasTex(2, 2, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 2, 2); }, true, false));
   const U = share || { uLivery: { value: carLivery(team, num) }, uTyre: { value: new THREE.Color((COMPOUNDS[compound] || COMPOUNDS.M).color) }, uHelm: { value: new THREE.Color(num % 2 ? team.c2 : team.c3 || team.c2) }, uSuit: { value: new THREE.Color(team.c1).lerp(new THREE.Color(team.c2), 0.15) },
-    uMarks: { value: tyreMarks() }, uWeave: { value: T.weave || blank }, uWeaveN: { value: T.weaveN || null }, uTyreN: { value: T.tyreN || null }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: CARLOOK.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
+    uMarks: { value: tyreMarks() }, uWeave: { value: T.weave || blank }, uWeaveN: { value: T.weaveN || null }, uTyreN: { value: T.tyreN || null }, uRainL: { value: 0 }, uBrake: { value: 0 }, uSpin: { value: 0 }, uWetC: SURFACE.wet, uDash: { value: blank }, uDashBox: { value: new THREE.Vector4(0, 0, 1, 1) } };
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1 }), matte = team.finish === 'matte';
   m.userData.u = U; const ao = { value: T['ao' + lod] || blank };
   m.onBeforeCompile = sh => {

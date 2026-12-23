@@ -105,25 +105,10 @@ function normalFromField(n, f, strength) {
 }
 const TEX = {};
 function makeTextures() {
-  if (TEX.asphalt) return;
-  const n = 512;
-  const grit = noiseData(n, 6, 11); for (let i = 0; i < grit.length; i++) grit[i] = grit[i] * 0.55 + Math.random() * 0.45;
-  TEX.asphalt = texFromField(n, grit, v => { const c = 78 + v * 60; return [c, c, c + 3]; });
-  TEX.asphaltN = normalFromField(n, grit, 2.2);
-  const g2 = noiseData(256, 5, 23);
-  TEX.grass = canvasTex(512, 512, (g, w, h) => {
-    const img = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = g2[(y % 256) * 256 + (x % 256)], stripe = (Math.floor(y / 128) % 2) ? 1.0 : 0.88, k = (y * w + x) * 4, r = Math.random() * 0.12;
-      img.data[k] = (70 + v * 40) * stripe * (0.94 + r); img.data[k + 1] = (122 + v * 50) * stripe * (0.94 + r); img.data[k + 2] = (52 + v * 25) * stripe; img.data[k + 3] = 255; }
-    g.putImageData(img, 0, 0);
-  }, true);
+  if (TEX.ready) return;
+  TEX.ready = true;
   const gv = noiseData(256, 4, 31); for (let i = 0; i < gv.length; i++) gv[i] = gv[i] * 0.3 + Math.random() * 0.7;
-  TEX.gravel = texFromField(256, gv, v => [170 + v * 60, 150 + v * 55, 110 + v * 45]);
-  TEX.gravelN = normalFromField(256, gv, 3.5);
-  TEX.sand = texFromField(256, g2, v => [205 + v * 30, 178 + v * 28, 130 + v * 25]);
   TEX.concrete = texFromField(256, gv, v => [150 + v * 30, 150 + v * 30, 154 + v * 30]);
-  TEX.kerb = canvasTex(16, 128, (g, w, h) => { g.fillStyle = '#c9171e'; g.fillRect(0, 0, w, h); g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h / 2); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, h / 2 - 3, w, 3); }, true);
-  TEX.runoff = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#5b5e66'; g.fillRect(0, 0, w, h); g.fillStyle = '#2f6fd6'; g.fillRect(0, 0, w, h * 0.12); g.fillStyle = '#c9171e'; g.fillRect(0, h * 0.5, w, h * 0.12); }, true);
   TEX.tecpro = canvasTex(256, 64, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#1d4fb0' : '#d62b2b'; g.fillRect(i * 32, 0, 32, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(i * 32 + 2, 4, 28, 6); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(i * 32, 0, 2, h); } }, true);
   TEX.armco = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#9aa1a8'; g.fillRect(0, 0, w, h); for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 12 + k * 16, w, 3); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 20 + k * 16, w, 3); } g.fillStyle = '#3a3f46'; g.fillRect(0, 0, 4, h); }, true);
   TEX.wall = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#d7d9dc'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9171e'; g.fillRect(0, 0, w, 10); g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 0, 2, h); }, true);
@@ -146,10 +131,10 @@ function makeTextures() {
 const PH_URL = 'https://dl.polyhaven.org/file/ph-assets/';
 const PHOTO = { tex: {}, sky: {}, loading: {} };
 const PHOTO_TEX = {                       // key: [asset, map, colour?]
-  asphalt: ['asphalt_04', 'diff', true], asphaltN: ['asphalt_04', 'nor_gl', false], asphaltR: ['asphalt_04', 'rough', false],
-  grass: ['aerial_grass_rock', 'diff', true], sand: ['aerial_beach_01', 'diff', true],
-  gravel: ['gravel_floor', 'diff', true], gravelN: ['gravel_floor', 'nor_gl', false], concrete: ['concrete_floor_worn_001', 'diff', true],
+  asphalt: ['asphalt_pit_lane', 'diff', true], asphaltN: ['asphalt_pit_lane', 'nor_gl', false], grass: ['leafy_grass', 'diff', true], grassN: ['leafy_grass', 'nor_gl', false],
+  gravel: ['gravel_floor_02', 'diff', true], gravelN: ['gravel_floor_02', 'nor_gl', false], sand: ['aerial_beach_01', 'diff', true], sandN: ['aerial_beach_01', 'nor_gl', false], concrete: ['concrete_floor_worn_001', 'diff', true], concreteN: ['concrete_floor_worn_001', 'nor_gl', false],
 };
+const PHOTO_CORE = ['asphalt', 'asphaltN', 'grass', 'grassN', 'gravel', 'gravelN'];         // on every circuit; sand and concrete load when a circuit needs them
 const PHOTO_SKY = { clear: 'kloofendal_48d_partly_cloudy_puresky', overcast: 'kloofendal_overcast_puresky', night: 'qwantani_night_puresky' };
 function photoEnabled() { return R3.quality !== 'low' && typeof SETTINGS !== 'undefined' && SETTINGS.photo !== false; }
 function loadPhotoTex(key) {
@@ -158,23 +143,8 @@ function loadPhotoTex(key) {
   PHOTO.loading[key] = true;
   new THREE.TextureLoader().setCrossOrigin('anonymous').load(`${PH_URL}Textures/jpg/1k/${a}/${a}_${m}_1k.jpg`, t => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, R3.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    PHOTO.tex[key] = t; applyPhotoMaterials();
+    PHOTO.tex[key] = t; applyGroundScans();
   }, undefined, () => { PHOTO.loading[key] = 'failed'; });
-}
-// material slot -> which photo maps it wants (the map is cloned so each slot keeps its own repeat)
-function photoSlot(mat, maps, rep, tint) { (R3.photoSlots || (R3.photoSlots = [])).push({ mat, maps, rep, tint }); for (const k of Object.values(maps)) loadPhotoTex(k); }
-function applyPhotoMaterials() {
-  for (const s of R3.photoSlots || []) {
-    let changed = false;
-    for (const [slot, key] of Object.entries(s.maps)) {
-      const t = PHOTO.tex[key]; if (!t || s.mat['_ph_' + slot] === key) continue;
-      const c = t.clone(); c.needsUpdate = true; c.repeat.set(s.rep[0], s.rep[1]);
-      s.mat[slot] = c; s.mat['_ph_' + slot] = key; changed = true;
-      if (slot === 'roughnessMap') s.mat.roughness = s.mat.userData.wet ? 0.42 : 1.0;
-      if (slot === 'map' && s.tint !== undefined) s.mat.color.setHex(s.tint);
-    }
-    if (changed) s.mat.needsUpdate = true;
-  }
 }
 // light from the sky plus the dark ground below it, so the lower half of a car reflects tarmac and not sky
 function skyEnv(tex, kind) {
@@ -205,11 +175,11 @@ function loadSky(kind, onReady) {
 }
 // Preload at boot and wait for it before building a session, so photos never pop in (and recompile shaders) mid-race
 function skyKindFor(def, weather) { return def.env && def.env.night ? 'night' : ['overcast', 'light', 'heavy', 'changing'].includes(weather) ? 'overcast' : 'clear'; }
-function preloadPhoto(kinds) { if (!photoEnabled()) return; for (const k of Object.keys(PHOTO_TEX)) loadPhotoTex(k); for (const k of kinds) loadSky(k, () => {}); }
+function preloadPhoto(kinds) { if (!photoEnabled()) return; for (const k of PHOTO_CORE) loadPhotoTex(k); for (const k of kinds) loadSky(k, () => {}); }
 function photoWait(kind, timeout) {
   if (!photoEnabled()) return Promise.resolve();
   preloadPhoto([kind]);
-  const done = () => Object.keys(PHOTO_TEX).every(k => PHOTO.tex[k] || PHOTO.loading[k] === 'failed') && (PHOTO.sky[kind] || PHOTO.loading['sky' + kind] === null);
+  const done = () => Object.keys(PHOTO.loading).filter(k => PHOTO_TEX[k]).every(k => PHOTO.tex[k] || PHOTO.loading[k] === 'failed') && (PHOTO.sky[kind] || PHOTO.loading['sky' + kind] === null);
   return new Promise(res => { const t0 = performance.now(); (function poll() { if (done() || performance.now() - t0 > timeout) res(); else setTimeout(poll, 100); })(); });
 }
 async function precompileScene() {
@@ -644,7 +614,7 @@ function buildEnvironment(env) {
 
 // Ribbon along the track between lateral offsets a(i) and b(i) (+ = left); `cols` lateral columns.
 function strip(T, o) {
-  const pos = [], col = [], uv = [], idx = [], N = T.N, step = o.step || 1, cols = o.cols || 1;
+  const pos = [], col = [], rd = [], uv = [], idx = [], N = T.N, step = o.step || 1, cols = o.cols || 1;
   let prev = false, vc = 0;
   for (let k = 0; k <= N; k += step) {
     const i = k % N;
@@ -656,6 +626,7 @@ function strip(T, o) {
       pos.push(x + nx * d, h + hh - (T.bank[i] ? Math.max(-22, Math.min(22, d)) * Math.tan(T.bank[i]) : 0), -(y + ny * d));
       uv.push(o.uMeters ? d / o.uMeters : t * (o.uB || 1), k * T.ds / (o.vLen || 10));
       if (o.col) { const cc = o.col(i, t, d); col.push(cc[0], cc[1], cc[2]); }
+      if (o.rd) rd.push(...o.rd(i, d, t));
     }
     if (prev) for (let c = 0; c < cols; c++) { const a0 = vc - (cols + 1) + c, b0 = vc + c; idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
     vc += cols + 1; prev = true;
@@ -663,6 +634,7 @@ function strip(T, o) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   if (o.col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (o.rd) g.setAttribute('rd', new THREE.Float32BufferAttribute(rd, 3));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
@@ -698,12 +670,8 @@ function buildWorld(T, profileV) {
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ side: THREE.DoubleSide }, o));
   const rep = (t, x, y) => { const c = t.clone(); c.needsUpdate = true; c.repeat.set(x, y); return c; };
   const add = (geo, mat, recv = true, cast = false) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = recv; m.castShadow = cast; G.add(m); return m; };
-  const groundTex = { grass: TEX.grass, sand: TEX.sand, concrete: TEX.concrete }[th.ground];
-  // ground & horizon hills / skyline
-  R3.photoSlots = [];
-  const photoGround = { grass: 'grass', sand: 'sand', concrete: 'concrete' }[th.ground];
-  const groundMat = std({ map: rep(groundTex, 600, 600), roughness: 1, color: 0xdddddd });
-  photoSlot(groundMat, { map: photoGround }, [1500, 1500], photoGround === 'grass' ? 0x8fb070 : 0xb0b0b0);
+  R3.surfs = []; SURFACE.wet.value = R3.wetness || 0; SURFACE.dryLine.value = 0;
+  const GS = R3.ground = groundSet(T, th), groundMat = GS.land(), terr = GS.land(), brk = brakeMap(T, profileV);
   let ground;
   if (T.pit.tunnel) {                                              // a pit-exit tunnel: its trench is cut out of the ground
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, sh = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector2(cx + a * 15000, cy + b * 15000)));
@@ -718,39 +686,22 @@ function buildWorld(T, profileV) {
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx); hg.computeVertexNormals();
     G.add(new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: night ? 0x0d1220 : th.hills, side: THREE.DoubleSide, fog: true })));
   }
-  // road with rubbered-in racing line (vertex colour) + normal-mapped asphalt
-  const roadMat = std({ map: rep(TEX.asphalt, 1, 1), normalMap: rep(TEX.asphaltN, 1, 1), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92, metalness: 0.0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, color: night ? 0x9a9a9a : 0xffffff });
-  photoSlot(roadMat, { map: 'asphalt', normalMap: 'asphaltN', roughnessMap: 'asphaltR' }, [7 / 4.5, 7 / 4.5], R3.wetness > 0 ? 0x3a3a3c : night ? 0x4a4a4a : 0x5c5c5e);
-  R3.roadMat = roadMat;
-  if (R3.wetness > 0) { roadMat.userData.wet = true; roadMat.roughness = 0.3; roadMat.color.setHex(night ? 0x5a5a5a : 0x8a8a8a); roadMat.envMapIntensity = 1.8; roadMat.normalScale.set(0.35, 0.35); }
-  add(strip(T, { a: i => T.wl[i], b: i => -T.wr[i], cols: 10, uMeters: 7, vLen: 7, col: (i, t, d) => { const rub = Math.exp(-Math.pow((d - T.lineD[i]) / 1.3, 2)); const c = 0.78 - 0.22 * rub; return [c, c, c * 1.01]; } }), roadMat);
-  const lineMat = std({ color: 0xf2f2f2, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3 });
-  add(strip(T, { a: i => T.wl[i], b: i => T.wl[i] - 0.2, ha: () => 0.008, hb: () => 0.008 }), lineMat);
-  add(strip(T, { a: i => -T.wr[i] + 0.2, b: i => -T.wr[i], ha: () => 0.008, hb: () => 0.008 }), lineMat);
+  // the road: the shader gets the distance to the racing line, how hard cars brake there, and the distance to the edge
+  add(strip(T, { a: i => T.wl[i], b: i => -T.wr[i], cols: 10, uMeters: 1, vLen: 1, rd: (i, d) => [d - T.lineD[i], brk[i], Math.min(T.wl[i] - d, d + T.wr[i])] }), GS.road);
+  add(strip(T, { a: i => T.wl[i], b: i => T.wl[i] - 0.2, ha: () => 0.008, hb: () => 0.008, vLen: 1 }), GS.line);
+  add(strip(T, { a: i => -T.wr[i] + 0.2, b: i => -T.wr[i], ha: () => 0.008, hb: () => 0.008, vLen: 1 }), GS.line);
   // raised kerbs
-  const kmat = std({ map: TEX.kerb, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
-  const kp = (i, t) => t < 0.15 ? 0.01 : t < 0.7 ? 0.065 : 0.03;
+  const kp = (i, t) => t < 0.1 ? 0.012 : t < 0.8 ? 0.012 + 0.06 * Math.sin((t - 0.1) / 0.7 * 1.9) : 0.03;
   const kerbOk = (i, d) => !onOtherRoad(T, T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d, i, 4);
   const edgeOk = (i, d) => kerbOk(i, d) && kerbOk((i + N - 1) % N, d);   // run-off and grass strips: not where they fold onto the road   // a kerb never lies on another part of the lap
-  add(strip(T, { mask: i => T.kerbL[i] && kerbOk(i, T.wl[i] + 1.35) && kerbOk((i + N - 1) % N, T.wl[(i + N - 1) % N] + 1.35), a: i => T.wl[i] - 0.15, b: i => T.wl[i] + 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
-  add(strip(T, { mask: i => T.kerbR[i] && kerbOk(i, -T.wr[i] - 1.35) && kerbOk((i + N - 1) % N, -T.wr[(i + N - 1) % N] - 1.35), a: i => -T.wr[i] + 0.15, b: i => -T.wr[i] - 1.35, cols: 4, hf: kp, vLen: 5 }), kmat);
+  add(strip(T, { mask: i => T.kerbL[i] && kerbOk(i, T.wl[i] + 1.35) && kerbOk((i + N - 1) % N, T.wl[(i + N - 1) % N] + 1.35), a: i => T.wl[i] - 0.15, b: i => T.wl[i] + 1.35, cols: 7, hf: kp, vLen: 1 }), GS.kerb);
+  add(strip(T, { mask: i => T.kerbR[i] && kerbOk(i, -T.wr[i] - 1.35) && kerbOk((i + N - 1) % N, -T.wr[(i + N - 1) % N] - 1.35), a: i => -T.wr[i] + 0.15, b: i => -T.wr[i] - 1.35, cols: 7, hf: kp, vLen: 1 }), GS.kerb);
   // run-off surfaces
-  const mats = {
-    [SURF.GRASS]: std({ map: rep(TEX.grass, 1, 1), roughness: 1 }),
-    [SURF.GRAVEL]: std({ map: rep(TEX.gravel, 1, 1), normalMap: rep(TEX.gravelN, 1, 1), roughness: 1 }),
-    [SURF.RUNOFF]: std({ map: rep(TEX.runoff, 1, 1), roughness: 0.85 }),
-  };
-  if (th.ground === 'sand') mats[SURF.GRASS] = std({ map: rep(TEX.sand, 1, 1), roughness: 1 });
-  if (th.ground === 'concrete') mats[SURF.GRASS] = std({ map: rep(TEX.concrete, 1, 1), roughness: 0.9 });
-  photoSlot(mats[SURF.GRASS], { map: photoGround }, [9 / 14, 9 / 14], photoGround === 'grass' ? 0x9cc27a : 0xc8c8c8);
-  photoSlot(mats[SURF.GRAVEL], { map: 'gravel', normalMap: 'gravelN' }, [9 / 3, 9 / 3]);
+  const mats = { [SURF.GRASS]: GS.land(), [SURF.GRAVEL]: GS.gravel, [SURF.RUNOFF]: GS.runoff };
   for (const sf of [SURF.GRASS, SURF.GRAVEL, SURF.RUNOFF]) {
-    const um = sf === SURF.RUNOFF ? 30 : 9, vl = sf === SURF.RUNOFF ? 12 : 9;
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => T.wl[i], b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -T.wr[i], b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: um, vLen: vl }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => T.wl[i], b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [d - T.wl[i] + 0.001, 0, 0] }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -T.wr[i], b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [-d - T.wr[i] + 0.001, 0, 0] }), mats[sf]);
   }
-  const terr = std({ map: rep(groundTex, 1, 1), roughness: 1 });
-  photoSlot(terr, { map: photoGround }, [12 / 14, 12 / 14], photoGround === 'grass' ? 0x92b672 : 0xbdbdbd);
   // grass beyond the barriers: slopes down to the ground plane, or to the mean height with a neighbouring section
   const tHL = i => (isNaN(T.terrHL[i]) ? groundY : T.terrHL[i]) - T.h[i], tHR = i => (isNaN(T.terrHR[i]) ? groundY : T.terrHR[i]) - T.h[i];
   const X = T.pit.tunnel, oL = X ? X.openL : new Uint8Array(N), oR = X ? X.openR : oL, tw = (i, e) => X ? Math.abs(X.d(Math.min(T.pit.rel(i), T.pit.len))) + e * X.hw : 0;
@@ -826,7 +777,7 @@ function buildWorld(T, profileV) {
     const i = trackIdx(T, s), side = T.kappa[i] > 0 ? -1 : 1, off = side > 0 ? Math.min(T.barL[i], T.inL[i]) + 3 : -(Math.min(T.barR[i], T.inR[i]) + 3);   // just behind the barrier, in front of the stands
     R3.tvCams.push({ s, p: new THREE.Vector3(T.x[i] + T.nx[i] * off, T.h[i] + 5 + (i % 3) * 3 + Math.max(0, -clamp(off, -22, 22) * Math.tan(T.bank[i])), -(T.y[i] + T.ny[i] * off)) });
   }
-  applyPhotoMaterials();
+  applyGroundScans();
   batchStatic(G);
   initParticles();
   initPitCrew();
@@ -917,7 +868,7 @@ function buildPitTunnel(T, std, add) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   };
-  const road = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(road, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557);
+  const road = R3.ground.pit();
   const wall = std({ map: TEX.concrete, color: 0xe4e6e9, roughness: 0.85 }), band = std({ color: 0xc9171e, roughness: 0.7 }), conc = std({ color: 0x8b8e93, roughness: 0.95 }), white = std({ color: 0xf2f2f2 });
   const led = new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.DoubleSide, toneMapped: false });
   const inTrench = c => c.dep > 0.02, flat = (c, q) => [q / 7, c.len / 7], wallTop = c => roofed(c) ? c.top : c.g + 1.0;
@@ -947,7 +898,7 @@ function buildPitComplex(T, G, std, add, night) {
   const inPit = i => fwdDist(T, P.sEntry, i * T.ds) < (P.tunnel ? P.len - P.rampOut : P.len);   // a tunnel exit road is drawn by buildPitTunnel
   const lim = i => P.lim ? P.lim[i] : 1e4;
   if (P.tunnel) buildPitTunnel(T, std, add);                                                  // the lane hugs the track through tight corners
-  add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), (() => { const m = std({ map: TEX.asphalt, normalMap: TEX.asphaltN, roughness: 0.9, color: 0x9a9a9a }); photoSlot(m, { map: 'asphalt', normalMap: 'asphaltN' }, [7 / 4.5, 7 / 4.5], 0x555557); return m; })());
+  add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), R3.ground.pit());
   add(strip(T, { mask: i => inPit(i) && lim(i) > P.laneOff + 2, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const garage = P.laneOff + 7.5, depth = 13.5, roomH = 5.4, W = P.boxSpacing;
@@ -1728,15 +1679,10 @@ function updateWeatherFx(W) {
   R3.wetness = w;
   if (R3.rain) { R3.rain.visible = rain > 0.03; R3.rain.material.opacity = 0.34 * Math.min(1, rain / 0.6); }
   if (R3.fx && R3.fx.spray) R3.fx.spray.mat.uniforms.opacity.value = (0.07 + 0.07 * w) * Math.min(1, w / 0.3);
-  const m = R3.roadMat; if (!m) return;
-  const k = Math.min(1, w / 0.45), hasR = !!m.roughnessMap;
-  m.roughness = hasR ? lerp(1.0, 0.42, k) : lerp(0.92, 0.3, k); m.envMapIntensity = lerp(1.0, 1.8, k);
-  if (!m.userData.dryCol) m.userData.dryCol = m.color.clone();
-  m.color.copy(m.userData.dryCol).lerp(_wetCol.setHex(0x3a3a3c), hasR ? k * 0.6 : k * 0.35);
+  SURFACE.wet.value = w; SURFACE.dryLine.value = rain < 0.05 ? 0.9 * smooth01((0.55 - w) / 0.4) : 0;     // once the rain stops the racing line dries first
   if (R3.sun && R3.sunBase === undefined) R3.sunBase = R3.sun.intensity;
   if (R3.sun) R3.sun.intensity = R3.sunBase * (1 - 0.55 * Math.min(1, rain / 0.5));
 }
-const _wetCol = new THREE.Color();
 function updateRain(dt) {
   const R = R3.rain; if (!R) return;
   if (!R.visible) return;
@@ -1902,6 +1848,7 @@ function updateSunShadow(focusCar) {
 function setStartLights(n) { for (const L of R3.lights) L.mat.color.setHex(L.k < n ? 0xff1010 : 0x220405); }
 function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
+  SURFACE.time.value = performance.now() / 1000 % 500;
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
   if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
