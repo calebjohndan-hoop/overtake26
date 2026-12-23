@@ -87,7 +87,7 @@ void main() { o = vec4(g(vec2(0)) * 0.25 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g
   bu: `uniform sampler2D tA, tB; uniform vec2 uPx;
 void main() { vec3 c = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(tA, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(texture(tB, vUv).rgb + c / 16.0, 1.0); }`,
   // motion blur, glow, tone curve, grade
-  fin: LK_DEPTH + `uniform sampler2D tA, tBloom; uniform vec2 uRes; uniform mat4 uCamW, uPrevVP; uniform mat4 uCarI[${LOOK_CARS}], uCarP[${LOOK_CARS}]; uniform int uCars; uniform float uShut, uTime, uDrops, uExp, uSat, uCon, uVig, uGrain, uBloom, uWarm;
+  fin: LK_DEPTH + `uniform sampler2D tA, tBloom; uniform vec2 uRes; uniform mat4 uCamW, uPrevVP; uniform mat4 uCarI[${LOOK_CARS}], uCarP[${LOOK_CARS}]; uniform int uCars; uniform float uShut, uTime, uDrops, uDof, uFocus, uExp, uSat, uCon, uVig, uGrain, uBloom, uWarm;
 ${AGX_GLSL}vec3 lens(vec2 uv) {                             // drops on the lens: xy = how far they bend the picture, z = cover
   vec3 r = vec3(0.0); float asp = uRes.x / uRes.y;
   for (int L = 0; L < 3; L++) {
@@ -98,14 +98,19 @@ ${AGX_GLSL}vec3 lens(vec2 uv) {                             // drops on the lens
   return r;
 }
 void main() {
-  float d0 = textureLod(tDepth, vUv, 0.0).r, z0 = linZ(d0); vec3 c = texture(tA, vUv).rgb; vec2 px = 1.0 / uRes, vel = vec2(0.0);
+  float d0 = textureLod(tDepth, vUv, 0.0).r, z0 = linZ(d0); vec3 c = texture(tA, vUv).rgb; vec2 px = 1.0 / uRes, vel = vec2(0.0); float coc = uDof > 0.0 ? min(uDof * abs(1.0 / z0 - 1.0 / uFocus) / (2.0 * uTan.y), 0.016) : 0.0;
   if (uShut > 0.0) {
     vec4 W = uCamW * vec4(vpos(vUv), 1.0);
     for (int i = 0; i < uCars; i++) { vec3 q = (uCarI[i] * W).xyz; if (abs(q.x) < 3.0 && abs(q.z) < 1.15 && q.y > -0.02 && q.y < 1.35) { W = uCarP[i] * vec4(q, 1.0); break; } }   // this pixel is on a car: it moves with the car
     vec4 pc = uPrevVP * W; if (pc.w > 0.01) vel = (vUv - (pc.xy / pc.w * 0.5 + 0.5)) * uShut; float vl = length(vel * uRes); if (vl > 48.0) vel *= 48.0 / vl;
-    if (vl > 1.0) { float j = ign(gl_FragCoord.xy) - 0.5, w = 1.0; for (int i = 0; i < 8; i++) { vec2 q = vUv + vel * ((float(i) + 0.5 + j) / 8.0 - 0.5); float zz = linZ(textureLod(tDepth, q, 0.0).r), k = zz < z0 - max(0.6, z0 * 0.06) ? 0.0 : 1.0; c += min(texture(tA, q).rgb, vec3(12.0)) * k; w += k; } c /= w; }
+    if (vl > 1.0 && coc * uRes.y < 0.8) { float j = ign(gl_FragCoord.xy) - 0.5, w = 1.0; for (int i = 0; i < 8; i++) { vec2 q = vUv + vel * ((float(i) + 0.5 + j) / 8.0 - 0.5); float zz = linZ(textureLod(tDepth, q, 0.0).r), k = zz < z0 - max(0.6, z0 * 0.06) ? 0.0 : 1.0; c += min(texture(tA, q).rgb, vec3(12.0)) * k; w += k; } c /= w; }
     else { vl = 0.0; }
     if (vl > 1.0) { px = vec2(0.0); }
+  }
+  if (coc * uRes.y >= 0.8) {                                                                       // out of focus: gather over the lens opening, along the motion too
+    float w = 1.0, a = ign(gl_FragCoord.xy) * 6.283; px = vec2(0.0);
+    for (int i = 0; i < 22; i++) { float t = (float(i) + 0.5) / 22.0, g = a + float(i) * 2.39996; vec2 q = vUv + vec2(cos(g) * uRes.y / uRes.x, sin(g)) * sqrt(t) * coc + vel * (fract(t * 7.0 + 0.5) - 0.5); float k = linZ(textureLod(tDepth, q, 0.0).r) < uFocus * 1.06 && z0 > uFocus * 1.06 ? 0.0 : 1.0; c += min(texture(tA, q).rgb, vec3(12.0)) * k; w += k; }
+    c /= w;
   }
   if (px.x > 0.0) { vec3 n = texture(tA, vUv + vec2(px.x, 0)).rgb + texture(tA, vUv - vec2(px.x, 0)).rgb + texture(tA, vUv + vec2(0, px.y)).rgb + texture(tA, vUv - vec2(0, px.y)).rgb; c = max(c + clamp(c - n * 0.25, -0.12 * c, 0.12 * c), 0.0); }   // light sharpening, limited so edges never ring
   if (uDrops > 0.0) { vec3 q = lens(vUv); if (q.z > 0.0) c = mix(c, texture(tA, clamp(vUv - q.xy * 0.045, 0.001, 0.999)).rgb * (0.92 + 0.3 * q.y), q.z * 0.9); }
@@ -129,7 +134,7 @@ function initLook() {
   lookPass('ssr', { ...D(), tScene: v(null), uCamW: v(new THREE.Matrix4()) });
   lookPass('bd', { tA: v(null), uPx: V2(), uFirst: v(0) }); lookPass('bu', { tA: v(null), tB: v(null), uPx: V2() });
   const mats = () => v(Array.from({ length: LOOK_CARS }, () => new THREE.Matrix4()));
-  lookPass('fin', { ...D(), tA: v(null), tBloom: v(null), uRes: V2(), uCamW: v(new THREE.Matrix4()), uPrevVP: v(new THREE.Matrix4()), uCarI: mats(), uCarP: mats(), uCars: v(0), uShut: v(0), uTime: v(0), uDrops: v(0), uExp: v(1), uSat: v(1), uCon: v(1), uVig: v(0), uGrain: v(0), uBloom: v(0), uWarm: v(0) });
+  lookPass('fin', { ...D(), tA: v(null), tBloom: v(null), uRes: V2(), uCamW: v(new THREE.Matrix4()), uPrevVP: v(new THREE.Matrix4()), uCarI: mats(), uCarP: mats(), uCars: v(0), uShut: v(0), uTime: v(0), uDrops: v(0), uDof: v(0), uFocus: v(1), uExp: v(1), uSat: v(1), uCon: v(1), uVig: v(0), uGrain: v(0), uBloom: v(0), uWarm: v(0) });
   LOOK.on = true; lookResize();
 }
 function lookResize() {
@@ -166,7 +171,7 @@ function lookRender(scene, cam, dt, show) {               // show: the garage an
   const f = P.fin.uniforms, at = _lkV.setFromMatrixPosition(cam.matrixWorld), cut = !LOOK.pos || LOOK.pos.distanceTo(at) > 25,      // a camera cut: nothing to blur from
     blur = SETTINGS.mblur !== false && !cut && dt > 0 && dt < 0.1; LOOK.t += dt || 0;
   lookCars(cam, f); f.uCamW.value.copy(cam.matrixWorld); f.uPrevVP.value.copy(LOOK.last);
-  set(P.fin, { ...D, tA: T.res.texture, tBloom: src.texture, uRes: [T.w, T.h], uShut: blur ? 0.45 / 60 / dt : 0, uTime: LOOK.t % 97, uDrops: show ? 0 : LOOK.drops || 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: G.vignette, uGrain: G.grain, uBloom: G.bloom, uWarm: G.warm });
+  set(P.fin, { ...D, tA: T.res.texture, tBloom: src.texture, uRes: [T.w, T.h], uShut: blur ? 0.45 / 60 / dt : 0, uTime: LOOK.t % 97, uDrops: show ? 0 : LOOK.drops || 0, uDof: LOOK.dof || 0, uFocus: LOOK.focus || 10, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: G.vignette, uGrain: G.grain, uBloom: G.bloom, uWarm: G.warm });
   lookDraw(P.fin, null); r.autoClear = au;
   _lkM.copy(cam.matrixWorld).invert(); LOOK.last.multiplyMatrices(cam.projectionMatrix, _lkM);
   (LOOK.pos || (LOOK.pos = new THREE.Vector3())).setFromMatrixPosition(cam.matrixWorld);
@@ -176,7 +181,7 @@ function lookSplit(scene, views) {
   const r = R3.renderer, T = LOOK.rt, t = T.scene, G = LOOK.grade, f = LOOK.p.fin, au = r.autoClear; t.scissorTest = true;
   for (const v of views) { const [x, y, w, h] = v.rect; t.viewport.set(x * T.w, y * T.h, w * T.w, h * T.h); t.scissor.copy(t.viewport); r.setRenderTarget(t); r.render(scene, v.cam); }
   t.scissorTest = false; t.viewport.set(0, 0, T.w, T.h); t.scissor.copy(t.viewport); r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  const set = { tA: t.texture, tDepth: t.depthTexture, tBloom: null, uShut: 0, uTime: 0, uDrops: 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: 0, uGrain: 0, uBloom: 0, uWarm: G.warm }; for (const k in set) f.uniforms[k].value = set[k];
+  const set = { tA: t.texture, tDepth: t.depthTexture, tBloom: null, uShut: 0, uTime: 0, uDrops: 0, uDof: 0, uExp: r.toneMappingExposure * G.exposure, uSat: G.sat, uCon: G.contrast, uVig: 0, uGrain: 0, uBloom: 0, uWarm: G.warm }; for (const k in set) f.uniforms[k].value = set[k];
   f.uniforms.uRes.value.set(T.w, T.h); r.autoClear = false; lookDraw(f, null); r.autoClear = au; LOOK.pos = null;
 }
 // haze and grade for the time of day and the weather

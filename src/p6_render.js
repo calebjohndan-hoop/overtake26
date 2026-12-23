@@ -1654,14 +1654,14 @@ function updateView(view, dt, T, alpha, session) {
   const shakeAmt = (car.impact || 0) * 0.08 + (car.kerb ? 0.01 * car.kerb : 0) + Math.max(0, spd - 70) * 0.00018;
   if (car.impact) car.impact = Math.max(0, car.impact - dt * 2.5);
   const jx = (Math.random() - 0.5) * shakeAmt, jy = (Math.random() - 0.5) * shakeAmt;
-  let fov = 60, mode = view.mode;
+  let fov = 60, mode = view.mode, lensD = 0;                      // lensD: lens opening in metres (0: everything sharp)
   if (session && session.type === 'race' && session.state === 'grid' && view.intro > 0) mode = 'intro';
   const pc = mode !== 'intro' ? pitCamFor(car, T) : null;
   if (pc) mode = 'pit'; else if (view.pitInit) { view.pitInit = false; view.init = false; }
   if (mode === 'intro') {                                   // pre-race flyover down the grid
     view.intro -= dt; const k = 1 - Math.max(0, view.intro) / 5;
     const s = car.s + 60 - k * 140, i = trackIdx(T, s), off = (T.wl[i] + 4) * (k < 0.5 ? 1 : -1);
-    cam.position.set(T.x[i] + T.nx[i] * off, T.h[i] + 5 - k * 3, -(T.y[i] + T.ny[i] * off)); cam.lookAt(x, h + 0.6, -y); fov = 50;
+    cam.position.set(T.x[i] + T.nx[i] * off, T.h[i] + 5 - k * 3, -(T.y[i] + T.ny[i] * off)); cam.lookAt(x, h + 0.6, -y); fov = 50; lensD = 0.03;
   } else switch (mode) {
     case 0: case 1: {
       view.yaw = _lerpA(view.yaw, yaw, 1 - Math.exp(-dt * (mode ? 5 : 8)));
@@ -1681,7 +1681,7 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 5: {
-      fov = tvShot(view, car, T, x, h, y, dt);
+      fov = tvShot(view, car, T, x, h, y, dt); lensD = 0.1;
       break;
     }
     case 7: case 8: {                                          // front-wing endplate cam / rear-facing T-cam (mirror view)
@@ -1708,8 +1708,9 @@ function updateView(view, dt, T, alpha, session) {
       cam.lookAt((x + pc.cx - ca * 0.3) / 2, h + 0.1, -(y + pc.cy - sa * 0.3) / 2); fov = 56;
       break;
     }
-    case 6: { view.orbit += dt * 0.3; cam.position.set(x + Math.cos(view.orbit) * 9, h + 2.4, -(y + Math.sin(view.orbit) * 9)); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.6, -y); fov = 52; break; }
+    case 6: { view.orbit += dt * 0.3; cam.position.set(x + Math.cos(view.orbit) * 9, h + 2.4, -(y + Math.sin(view.orbit) * 9)); cam.up.set(0, 1, 0); cam.lookAt(x, h + 0.6, -y); fov = 52; lensD = 0.022; break; }
   }
+  if (view === R3.views[0]) { LOOK.dof = lensD; LOOK.focus = cam.position.distanceTo(_v2.set(x, h, -y)); }
   // depth precision grows with the near plane: onboard cameras need it close, outside cameras keep distant surfaces
   // (run-off, pit lane, terrain edges) from flickering through each other
   const near = mode === 3 ? 0.06 : mode === 2 || mode === 4 || mode === 7 || mode === 8 ? 0.12 : mode === 0 || mode === 1 ? 0.35 : 0.6;
@@ -1816,5 +1817,6 @@ function renderShowroom(dt, mode) {
   S.cam.aspect = W0 / H0; S.cam.setViewOffset(W0, H0, shift * W0, 0, W0, H0);
   for (const c of S.cars) for (const w of c.wheels) w.rotation.z += 0;
   r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  LOOK.dof = 0.012; LOOK.focus = S.cam.position.length();
   const exp = r.toneMappingExposure; r.toneMappingExposure = 1.0; if (LOOK.on) lookRender(S.scene, S.cam, 0, true); else r.render(S.scene, S.cam); r.toneMappingExposure = exp;
 }
