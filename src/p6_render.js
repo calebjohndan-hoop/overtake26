@@ -659,7 +659,7 @@ function buildWorld(T, profileV) {
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ side: THREE.DoubleSide }, o));
   const rep = (t, x, y) => { const c = t.clone(); c.needsUpdate = true; c.repeat.set(x, y); return c; };
   const add = (geo, mat, recv = true, cast = false) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = recv; m.castShadow = cast; G.add(m); return m; };
-  R3.surfs = []; SURFACE.wet.value = R3.wetness || 0; SURFACE.dryLine.value = 0;
+  R3.surfs = []; R3.rainNow = SURFACE.wet.value = R3.wetness || 0; SURFACE.dryLine.value = 0;
   const GS = R3.ground = groundSet(T, th), groundMat = GS.land(), terr = GS.land(), brk = brakeMap(T, profileV);
   let ground;
   const hilly = env.theme === 'park' || T.def.id === 'austin' || T.def.id === 'barcelona'; R3.land = () => groundY;
@@ -1599,11 +1599,7 @@ function initParticles() {
   // falling rain: short streaks in a box that travels with the camera
   if (R3.rain) { R3.scene.remove(R3.rain); R3.rain.geometry.dispose(); R3.rain = null; }
   if (R3.wetness > 0 || R3.dynWx) {
-    const n = Math.round(2600 * (0.5 + (R3.dynWx ? 0.85 : R3.wetness))), pos = new Float32Array(n * 6), seed = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { seed[i * 3] = Math.random() * 70 - 35; seed[i * 3 + 1] = Math.random() * 30; seed[i * 3 + 2] = Math.random() * 70 - 35; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    R3.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc9d3dd, transparent: true, opacity: 0.32, depthWrite: false, fog: false }));
-    R3.rain.frustumCulled = false; R3.rain.userData = { seed, n, fall: 0 }; R3.scene.add(R3.rain);
+    R3.rain = rainMesh(R3.q.post ? 9000 : 3500); R3.scene.add(R3.rain);
   }
 }
 // Changeable weather: rain density, spray, and the road surface follow the live track water level
@@ -1611,24 +1607,18 @@ function updateWeatherFx(W) {
   if (!R3.dynWx || !W) return;
   const w = TRACK_WET, rain = W.wx ? W.wx.rain : 0;
   R3.wetness = w;
-  if (R3.rain) { R3.rain.visible = rain > 0.03; R3.rain.material.opacity = 0.34 * Math.min(1, rain / 0.6); }
-  if (R3.fx && R3.fx.spray) R3.fx.spray.mat.uniforms.opacity.value = (0.07 + 0.07 * w) * Math.min(1, w / 0.3);
+  R3.rainNow = rain; if (R3.rain) R3.rain.visible = rain > 0.03;
+  if (R3.fx && R3.fx.spray) R3.fx.spray.mat.uniforms.opacity.value = 0.42 * Math.min(1, w * 1.4);
   SURFACE.wet.value = w; SURFACE.dryLine.value = rain < 0.05 ? 0.9 * smooth01((0.55 - w) / 0.4) : 0;     // once the rain stops the racing line dries first
   if (R3.sun && R3.sunBase === undefined) R3.sunBase = R3.sun.intensity;
   if (R3.sun) R3.sun.intensity = R3.sunBase * (1 - 0.55 * Math.min(1, rain / 0.5));
 }
 function updateRain(dt) {
-  const R = R3.rain; if (!R) return;
-  if (!R.visible) return;
-  const cam = R3.views[0].cam.position, u = R.userData, p = R.geometry.attributes.position.array, s = u.seed;
-  u.fall = (u.fall + dt * 11) % 30;
-  for (let i = 0; i < u.n; i++) {
-    const bx = s[i * 3], bz = s[i * 3 + 2], wrap = v => ((v % 70) + 105) % 70 - 35;
-    const x = cam.x + wrap(bx - cam.x), z = cam.z + wrap(bz - cam.z), y = cam.y - 8 + ((s[i * 3 + 1] - u.fall) % 30 + 30) % 30;
-    p[i * 6] = x; p[i * 6 + 1] = y; p[i * 6 + 2] = z; p[i * 6 + 3] = x + 0.03; p[i * 6 + 4] = y - 0.55; p[i * 6 + 5] = z + 0.03;
-  }
-  R.geometry.attributes.position.needsUpdate = true;
+  const R = R3.rain, k = R3.wetness > 0 ? 1 : 0, col = LOOK.on ? _wx.copy(LOOK.haze.col) : _wx.set(0xc3ccd4); if (R3.fx.spray) R3.fx.spray.mat.uniforms.color.value.copy(col).multiplyScalar(k * 0.92);
+  if (!R || !R.visible) return;
+  R.userData.move(R3.views[0].cam, dt); R.material.uniforms.uCol.value.copy(col).multiplyScalar(1.15); R.material.uniforms.uOp.value = 0.5 * Math.min(1, R3.rainNow / 0.5);
 }
+const _wx = new THREE.Color();
 const _fxV = new THREE.Vector3(), _fxQ = new THREE.Quaternion(), _fxE = new THREE.Euler(0, 0, 0, 'YZX');
 function updateParticles(W, dt, focus) {
   if (!R3.fx) return;
