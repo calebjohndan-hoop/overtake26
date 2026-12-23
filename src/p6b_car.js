@@ -182,7 +182,7 @@ function contactShadow() {                                // soft dark patch the
     const s = w / 6; g.clearRect(0, 0, w, h); g.filter = 'blur(6px)'; g.fillStyle = 'rgba(0,0,0,.95)'; const box = (x0, x1, y, hw) => g.fillRect(w / 2 + x0 * s, h / 2 + (y - hw) * s, (x1 - x0) * s, hw * 2 * s);
     box(-1.9, 1.5, 0, 0.5); box(-1.1, 0.75, 0, 0.7); box(2.3, 2.7, 0, 0.84); g.fillStyle = '#000'; for (const k of [-1, 1]) { box(1.62, 2.12, k * 0.81, 0.13); box(-1.78, -1.28, k * 0.7625, 0.17); }
   }));
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.8 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.018; return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.045; return m;
 }
 function createGlbCar(team, driver, compound) {
   const root = new THREE.Group(); root.rotation.order = 'YZX';

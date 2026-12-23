@@ -3435,7 +3435,7 @@ void main() {
   float d0 = textureLod(tDepth, vUv, 0.0).r, z0 = linZ(d0); vec3 c = texture(tA, vUv).rgb; vec2 px = 1.0 / uRes, vel = vec2(0.0); float coc = uDof > 0.0 ? min(uDof * abs(1.0 / z0 - 1.0 / uFocus) / (2.0 * uTan.y), 0.016) : 0.0;
   if (uShut > 0.0) {
     vec4 W = uCamW * vec4(vpos(vUv), 1.0);
-    for (int i = 0; i < uCars; i++) { vec3 q = (uCarI[i] * W).xyz; if (abs(q.x) < 3.0 && abs(q.z) < 1.15 && q.y > -0.02 && q.y < 1.35) { W = uCarP[i] * vec4(q, 1.0); break; } }   // this pixel is on a car: it moves with the car
+    for (int i = 0; i < uCars; i++) { vec3 q = (uCarI[i] * W).xyz; if (abs(q.x) < 3.0 && abs(q.z) < 1.15 && q.y > 0.05 && q.y < 1.35) { W = uCarP[i] * vec4(q, 1.0); break; } }   // this pixel is on a car: it moves with the car
     vec4 pc = uPrevVP * W; if (pc.w > 0.01) vel = (vUv - (pc.xy / pc.w * 0.5 + 0.5)) * uShut; float vl = length(vel * uRes); if (vl > 48.0) vel *= 48.0 / vl;
     if (vl > 1.0 && coc * uRes.y < 0.8) { float j = ign(gl_FragCoord.xy) - 0.5, w = 1.0; for (int i = 0; i < 8; i++) { vec2 q = vUv + vel * ((float(i) + 0.5 + j) / 8.0 - 0.5); float zz = linZ(textureLod(tDepth, q, 0.0).r), k = zz < z0 - max(0.6, z0 * 0.06) ? 0.0 : 1.0; c += min(texture(tA, q).rgb, vec3(12.0)) * k; w += k; } c /= w; }
     else { vl = 0.0; }
@@ -5727,7 +5727,7 @@ function contactShadow() {                                // soft dark patch the
     const s = w / 6; g.clearRect(0, 0, w, h); g.filter = 'blur(6px)'; g.fillStyle = 'rgba(0,0,0,.95)'; const box = (x0, x1, y, hw) => g.fillRect(w / 2 + x0 * s, h / 2 + (y - hw) * s, (x1 - x0) * s, hw * 2 * s);
     box(-1.9, 1.5, 0, 0.5); box(-1.1, 0.75, 0, 0.7); box(2.3, 2.7, 0, 0.84); g.fillStyle = '#000'; for (const k of [-1, 1]) { box(1.62, 2.12, k * 0.81, 0.13); box(-1.78, -1.28, k * 0.7625, 0.17); }
   }));
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.8 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.018; return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.045; return m;
 }
 function createGlbCar(team, driver, compound) {
   const root = new THREE.Group(); root.rotation.order = 'YZX';

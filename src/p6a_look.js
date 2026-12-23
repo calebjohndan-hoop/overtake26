@@ -101,7 +101,7 @@ void main() {
   float d0 = textureLod(tDepth, vUv, 0.0).r, z0 = linZ(d0); vec3 c = texture(tA, vUv).rgb; vec2 px = 1.0 / uRes, vel = vec2(0.0); float coc = uDof > 0.0 ? min(uDof * abs(1.0 / z0 - 1.0 / uFocus) / (2.0 * uTan.y), 0.016) : 0.0;
   if (uShut > 0.0) {
     vec4 W = uCamW * vec4(vpos(vUv), 1.0);
-    for (int i = 0; i < uCars; i++) { vec3 q = (uCarI[i] * W).xyz; if (abs(q.x) < 3.0 && abs(q.z) < 1.15 && q.y > -0.02 && q.y < 1.35) { W = uCarP[i] * vec4(q, 1.0); break; } }   // this pixel is on a car: it moves with the car
+    for (int i = 0; i < uCars; i++) { vec3 q = (uCarI[i] * W).xyz; if (abs(q.x) < 3.0 && abs(q.z) < 1.15 && q.y > 0.05 && q.y < 1.35) { W = uCarP[i] * vec4(q, 1.0); break; } }   // this pixel is on a car: it moves with the car
     vec4 pc = uPrevVP * W; if (pc.w > 0.01) vel = (vUv - (pc.xy / pc.w * 0.5 + 0.5)) * uShut; float vl = length(vel * uRes); if (vl > 48.0) vel *= 48.0 / vl;
     if (vl > 1.0 && coc * uRes.y < 0.8) { float j = ign(gl_FragCoord.xy) - 0.5, w = 1.0; for (int i = 0; i < 8; i++) { vec2 q = vUv + vel * ((float(i) + 0.5 + j) / 8.0 - 0.5); float zz = linZ(textureLod(tDepth, q, 0.0).r), k = zz < z0 - max(0.6, z0 * 0.06) ? 0.0 : 1.0; c += min(texture(tA, q).rgb, vec3(12.0)) * k; w += k; } c /= w; }
     else { vl = 0.0; }
