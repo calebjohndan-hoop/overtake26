@@ -66,10 +66,10 @@ void ground(inout vec3 c) {
 #endif
   if (wet > 0.001) {
 #if KIND == 0 || KIND == 1 || KIND == 4 || KIND == 5
-    float pud = smoothstep(0.66 - 0.24 * wet, 0.76 - 0.2 * wet, M.r * 0.45 + M2.r * 0.3 + M2.g * 0.25) * smoothstep(0.2, 0.55, wet), film = smoothstep(0.0, 0.45, wet);
-    c *= mix(1.0, 0.5, film) * mix(1.0, 0.72, pud); gRough = mix(gRough, 0.3 - 0.08 * lum, film); gRough = mix(gRough, 0.06, pud); nk *= mix(1.0, 0.45, film) * (1.0 - 0.95 * pud);
+    float pud = smoothstep(0.70 - 0.22 * wet, 0.80 - 0.19 * wet, M.r * 0.45 + M2.r * 0.3 + M2.g * 0.25) * smoothstep(0.2, 0.55, wet), film = smoothstep(0.0, 0.45, wet);
+    c *= mix(1.0, 0.4, film) * mix(1.0, 0.72, pud); gRough = mix(gRough, 0.46 - 0.1 * lum, film); gRough = mix(gRough, 0.06, pud); nk *= mix(1.0, 0.45, film) * (1.0 - 0.95 * pud);
     vec2 rp = texture2D(uNz, w * 0.9 + vec2(uTime * 0.61, uTime * 0.37)).rg - texture2D(uNz, w * 1.13 - vec2(uTime * 0.43, uTime * 0.7)).rg; gN.xy += rp * 0.12 * film * (1.0 - far);    // rain rippling the film
-    gSpec = mix(gSpec, 1.0, film); gRefl = film * (0.45 + 0.55 * pud);
+    gSpec = mix(gSpec, 0.55 + 0.4 * pud, film); gRefl = film * (0.4 + 0.58 * pud);
 #else
     c *= mix(1.0, 0.62, smoothstep(0.0, 0.5, wet)); gRough *= 0.85;
 #endif

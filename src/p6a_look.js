@@ -40,13 +40,32 @@ void main() {
   for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec4 t = texture(tA, vUv + uDir * float(i)); float k = exp(-abs(t.g - c.g) / (0.08 + c.g * 0.02)) * (1.0 - abs(float(i)) * 0.18); s += t.r * k; w += k; }
   o = vec4(s / w, c.g, 0.0, 1.0);
 }`,
+  // reflections on wet ground at half resolution: the material wrote 1 - mirror strength into alpha; march the depth buffer along the mirrored ray
+  ssr: LK_DEPTH + `uniform sampler2D tScene; uniform mat4 uCamW;
+vec2 toUv(vec3 q) { return (q.xy / (-q.z * uTan) - uOff + 1.0) * 0.5; }
+void main() {
+  o = vec4(0.0); float a = 1.0 - texture(tScene, vUv).a, d = textureLod(tDepth, vUv, 0.0).r; if (a < 0.02 || d > 0.999999) return;
+  vec3 P = vpos(vUv), w = (uCamW * vec4(P, 1.0)).xyz, N = normalize(transpose(mat3(uCamW)) * vec3(sin(w.x * 2.1 + w.z * 1.3) * 0.006, 1.0, sin(w.z * 1.7 - w.x * 0.9) * 0.006)), R = reflect(normalize(P), N), Q = P;
+  float t = 0.35 * (1.0 + 0.25 * ign(gl_FragCoord.xy)), pt = 0.0; bool hit = false;
+  for (int i = 0; i < 26; i++) {
+    Q = P + R * t; if (Q.z > -0.1) break; vec2 uv = toUv(Q); if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0 || uv.y < 0.0) break;
+    float g = -Q.z - linZ(textureLod(tDepth, uv, 0.0).r); if (g > 0.02 && g < 0.4 + (t - pt) * 1.6) { hit = true; break; } pt = t; t = t * 1.27 + 0.05;
+  }
+  if (!hit) return;
+  for (int i = 0; i < 5; i++) { float m = (pt + t) * 0.5; Q = P + R * m; if (-Q.z - linZ(textureLod(tDepth, toUv(Q), 0.0).r) > 0.0) t = m; else pt = m; }
+  vec2 uv = toUv(P + R * t), e = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv); o = vec4(min(texture(tScene, uv).rgb, vec3(16.0)), 1.0) * e.x * e.y;
+}`,
   // light x occlusion + haze: the picture that every later step works on
-  res: LK_DEPTH + `uniform sampler2D tScene, tAO; uniform mat4 uCamW; uniform vec3 uSun, uHaze, uHazeSun; uniform vec4 uHz; uniform float uAO;
+  res: LK_DEPTH + `uniform sampler2D tScene, tAO, tR; uniform float uWetR; uniform mat4 uCamW; uniform vec3 uSun, uHaze, uHazeSun; uniform vec4 uHz; uniform float uAO;
 void main() {
   vec4 s = texture(tScene, vUv); vec3 c = clamp(s.rgb, 0.0, 60.0); if (!(c.r + c.g + c.b < 1e4)) c = vec3(0.05); float dz = textureLod(tDepth, vUv, 0.0).r;
   vec3 P = vpos(vUv), D = normalize(mat3(uCamW) * P); float dist = length(P), f, sunK = pow(max(dot(D, uSun), 0.0), 6.0);
   if (dz < 0.999999) {
     float ao = texture(tAO, vUv).r, lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    if (uWetR > 0.5 && s.a < 0.98) {                                                               // rough wet tarmac smears its reflections downwards, puddles keep them sharp
+      float a = 1.0 - s.a, sp = mix(0.0075, 0.0012, smoothstep(0.5, 0.95, a)); vec4 r = vec4(0.0); for (int i = -3; i <= 3; i++) r += texture(tR, vUv + vec2(float(i & 1) * 0.0006, float(i) * sp)); r /= 7.0;
+      float cs = max(dot(-D, vec3(0.0, 1.0, 0.0)), 0.0), k = a * (0.1 + 0.9 * pow(1.0 - cs, 5.0)); c = mix(c, r.rgb / max(r.a, 1e-3), r.a * min(k * 1.15, 0.92));
+    }
     c *= mix(vec3(1.0), mix(vec3(ao), vec3(1.0), clamp(lum * 0.35, 0.0, 0.55)), uAO);              // bright, sunlit surfaces show less of it than shade does
     float h = (uCamW * vec4(P, 1.0)).y - uHz.w; f = (1.0 - exp(-dist * uHz.x)) * exp(-max(h, 0.0) / uHz.y);
   } else f = uHz.z * exp(-max(D.y, 0.0) * 14.0);
@@ -95,7 +114,8 @@ function initLook() {
   const v = x => ({ value: x }), D = () => ({ tDepth: v(null), uNF: v(new THREE.Vector2()), uTan: v(new THREE.Vector2()), uOff: v(new THREE.Vector2()) }), V2 = () => v(new THREE.Vector2());
   LOOK.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); LOOK.quad.frustumCulled = false; LOOK.sc = new THREE.Scene(); LOOK.sc.add(LOOK.quad); LOOK.cam = new THREE.Camera();
   lookPass('ao', { ...D(), uRes: V2(), uProj: v(1) }); lookPass('aob', { tA: v(null), uDir: V2() });
-  lookPass('res', { ...D(), tScene: v(null), tAO: v(null), uCamW: v(new THREE.Matrix4()), uSun: v(new THREE.Vector3(0, 1, 0)), uHaze: v(LOOK.haze.col), uHazeSun: v(LOOK.haze.sun), uHz: v(new THREE.Vector4()), uAO: v(1) });
+  lookPass('res', { ...D(), tScene: v(null), tAO: v(null), tR: v(null), uWetR: v(0), uCamW: v(new THREE.Matrix4()), uSun: v(new THREE.Vector3(0, 1, 0)), uHaze: v(LOOK.haze.col), uHazeSun: v(LOOK.haze.sun), uHz: v(new THREE.Vector4()), uAO: v(1) });
+  lookPass('ssr', { ...D(), tScene: v(null), uCamW: v(new THREE.Matrix4()) });
   lookPass('bd', { tA: v(null), uPx: V2(), uFirst: v(0) }); lookPass('bu', { tA: v(null), tB: v(null), uPx: V2() });
   const mats = () => v(Array.from({ length: LOOK_CARS }, () => new THREE.Matrix4()));
   lookPass('fin', { ...D(), tA: v(null), tBloom: v(null), uRes: V2(), uCamW: v(new THREE.Matrix4()), uPrevVP: v(new THREE.Matrix4()), uCarI: mats(), uCarP: mats(), uCars: v(0), uShut: v(0), uTime: v(0), uExp: v(1), uSat: v(1), uCon: v(1), uVig: v(0), uGrain: v(0), uBloom: v(0), uWarm: v(0) });
@@ -109,7 +129,7 @@ function lookResize() {
   const mk = (a, b, o = {}) => { const t = new THREE.WebGLRenderTarget(Math.max(1, Math.round(a)), Math.max(1, Math.round(b)), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...(o.samples === undefined ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}), ...o }); all.push(t); return t; }, all = [];
   const scene = mk(w, h, { depthBuffer: true, samples: R3.q.msaa }); scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const ao = { format: THREE.RGFormat, internalFormat: 'RG16F' };        // small formats: half the memory traffic, which is what integrated graphics runs out of
-  LOOK.rt = { w, h, all, scene, ao: mk(w / 2, h / 2, ao), ao2: mk(w / 2, h / 2, ao), res: mk(w, h), b: [1, 2, 3, 4, 5, 6].map(k => mk(w >> k, h >> k)), u: [1, 2, 3, 4, 5].map(k => mk(w >> k, h >> k)) };
+  LOOK.rt = { w, h, all, scene, ao: mk(w / 2, h / 2, ao), ao2: mk(w / 2, h / 2, ao), res: mk(w, h), ssr: mk(w / 2, h / 2, { format: THREE.RGBAFormat, internalFormat: 'RGBA16F' }), b: [1, 2, 3, 4, 5, 6].map(k => mk(w >> k, h >> k)), u: [1, 2, 3, 4, 5].map(k => mk(w >> k, h >> k)) };
 }
 function lookDraw(m, target) { const r = R3.renderer; LOOK.quad.material = m; r.setRenderTarget(target); r.render(LOOK.sc, LOOK.cam); }
 const _lkM = new THREE.Matrix4(), _lkV = new THREE.Vector3();
@@ -128,7 +148,8 @@ function lookRender(scene, cam, dt, show) {               // show: the garage an
   set(P.ao, { ...D, uRes: [T.ao.width, T.ao.height], uProj: T.ao.height / (2 * tanY) }); lookDraw(P.ao, T.ao);
   set(P.aob, { tA: T.ao.texture, uDir: [1 / T.ao.width, 0] }); lookDraw(P.aob, T.ao2); set(P.aob, { tA: T.ao2.texture, uDir: [0, 1 / T.ao.height] }); lookDraw(P.aob, T.ao);
   const H = LOOK.haze, G = show ? LK_SHOW : LOOK.grade;
-  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, uHz: show ? LK_PLAIN : [H.den, H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
+  const wet = !show && SURFACE.wet.value > 0.03; if (wet) { set(P.ssr, { ...D, tScene: T.scene.texture }); P.ssr.uniforms.uCamW.value.copy(cam.matrixWorld); lookDraw(P.ssr, T.ssr); }
+  set(P.res, { ...D, tScene: T.scene.texture, tAO: T.ao.texture, tR: T.ssr.texture, uWetR: wet ? 1 : 0, uHz: show ? LK_PLAIN : [H.den, H.height, H.sky, R3.groundY || 0], uAO: LOOK.noAO ? 0 : 1 }); P.res.uniforms.uCamW.value.copy(cam.matrixWorld); if (R3.sunDir) P.res.uniforms.uSun.value.copy(R3.sunDir); lookDraw(P.res, T.res);
   let src = T.res; T.b.forEach((b, k) => { set(P.bd, { tA: src.texture, uPx: [1 / src.width, 1 / src.height], uFirst: k ? 0 : 1 }); lookDraw(P.bd, b); src = b; });
   for (let k = 4; k >= 0; k--) { set(P.bu, { tA: src.texture, tB: T.b[k].texture, uPx: [1 / src.width, 1 / src.height] }); lookDraw(P.bu, T.u[k]); src = T.u[k]; }
   const f = P.fin.uniforms, at = _lkV.setFromMatrixPosition(cam.matrixWorld), cut = !LOOK.pos || LOOK.pos.distanceTo(at) > 25,      // a camera cut: nothing to blur from
@@ -151,5 +172,5 @@ function lookSplit(scene, views) {
 function lookWeather(night, grey, wet) {
   Object.assign(LOOK.haze, night ? { den: 0.00012, height: 120, sky: 0.25 } : wet ? { den: 0.0011, height: 260, sky: 0.75 } : grey ? { den: 0.0004, height: 220, sky: 0.6 } : { den: 0.00022, height: 180, sky: 0.45 });
   LOOK.haze.col.copy(R3.fog.color); LOOK.haze.sun.set(night || grey ? 0x000000 : 0xffe9c8); if (night || grey) LOOK.haze.sun.copy(LOOK.haze.col);
-  Object.assign(LOOK.grade, night ? { exposure: 1.4, sat: 1.12, contrast: 1.14, bloom: 0.09, warm: 0 } : wet ? { exposure: 1.15, sat: 1.0, contrast: 1.14, bloom: 0.05, warm: -0.25 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.75, sat: 1.18, contrast: 1.16, bloom: 0.05, warm: 0.2 });
+  Object.assign(LOOK.grade, night ? { exposure: 1.4, sat: 1.12, contrast: 1.14, bloom: 0.09, warm: 0 } : wet ? { exposure: 0.98, sat: 1.05, contrast: 1.2, bloom: 0.06, warm: -0.2 } : grey ? { exposure: 1.35, sat: 1.05, contrast: 1.12, bloom: 0.04, warm: -0.1 } : { exposure: 1.75, sat: 1.18, contrast: 1.16, bloom: 0.05, warm: 0.2 });
 }
