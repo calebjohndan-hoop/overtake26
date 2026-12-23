@@ -5551,8 +5551,8 @@ function carShape(level) {                                  // 0 close up, 1 nor
 const CARGLB = { lods: {}, ready: false, geo: {} };
 const GLB_SHIFT = 0.17;                                   // model axle midpoint -> our centre of gravity reference
 function loadCarModels() {
-  if (CARGLB.ready || SETTINGS.carModel === false || R3.quality === 'low') return;
-  if (R3.quality !== 'medium') CARGLB.lods.lod0 = carShape(0);
+  if (CARGLB.ready || SETTINGS.carModel === false) return;
+  if (R3.quality !== 'medium' && R3.quality !== 'low') CARGLB.lods.lod0 = carShape(0);
   CARGLB.lods.lod1 = carShape(1); CARGLB.lods.lod2 = carShape(2); CARGLB.ready = true;
 }
 // sponsor sheet: left side, right side, top view of the car, each a straight projection in metres; two strips beside the nose hold wing lettering
