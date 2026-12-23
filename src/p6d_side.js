@@ -26,6 +26,40 @@ function cutoutMaterial(map, o = {}) {
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;
   return m;
 }
+// the land the circuit lies on: follows the height of the nearest parts of the lap, stays below the tarmac, eases to the
+// circuit's mean height far away. Returns its height at any point.
+function buildLand(T, G, mat, pads) {
+  const rough = { spa: 85, spielberg: 80, suzuka: 45, saopaulo: 45, budapest: 40, silverstone: 12, monza: 10, melbourne: 8, montreal: 5 }[T.def.id] ?? 26;
+  const N = T.N, b = R3.bounds, axis = (a, z) => { const o = []; for (let v = a - 240; v <= z + 240; v += 20) o.push(v); for (let st = 30; o[o.length - 1] < z + 15000; st *= 1.45) o.push(o[o.length - 1] + st); const l = []; for (let v = a - 240, st = 30; v > a - 15000; st *= 1.45) l.unshift(v -= st); return l.concat(o); };
+  const X = axis(b.minX, b.maxX), Y = axis(b.minY, b.maxY), nx = X.length, ny = Y.length, H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), S = [], nz = noiseData(64, 3, 33); let mean = 0; for (let i = 0; i < N; i++) mean += T.h[i] / N;
+  const st = Math.max(1, Math.round(40 / T.ds)), wav = (x, y) => { const u = x / 90, v = y / 90, i = Math.floor(u), j = Math.floor(v), f = smooth01(u - i), g = smooth01(v - j), at = (p, q) => nz[(q & 63) * 64 + (p & 63)]; return lerp(lerp(at(i, j), at(i + 1, j), f), lerp(at(i, j + 1), at(i + 1, j + 1), f), g) - 0.5; };
+  for (let i = 0; i < N; i += st) S.push([T.x[i], T.y[i], T.h[i]]);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let sw = 1.2e-7, sh = mean * sw, m = 1e12; for (const [x, y, h] of S) { const d = (x - X[i]) ** 2 + (y - Y[j]) ** 2, w = 1 / ((d + 400) * Math.sqrt(d + 400)); sw += w; sh += w * h; if (d < m) m = d; }
+    m = Math.sqrt(m); H[j * nx + i] = sh / sw - 0.6 + wav(X[i], Y[j]) * rough * smooth01((m - 50) / 260) * (1 - smooth01((m - 900) / 400)); D[j * nx + i] = m;
+  }
+  for (const p of pads) for (let k = 0; k < H.length; k++) { const d = Math.hypot(X[k % nx] - p.x, Y[k / nx | 0] - p.y), w = 1 - smooth01((d - p.r) / 90); if (w > 0) H[k] = lerp(H[k], p.h, w); }
+  for (let i = 0; i < N; i += 2) {                                 // never above the track, its verges or the pits
+    const inPit = fwdDist(T, (T.pit.sEntry - 60 + T.L) % T.L, i * T.ds) < T.pit.len + 120, R = Math.max(T.barL[i], T.barR[i], inPit ? T.pit.laneOff + 34 : 0) + 29, top = T.h[i] - 0.45 - (T.bank[i] ? 22 * Math.abs(Math.tan(T.bank[i])) : 0);
+    for (let j = 0; j < ny; j++) { if (Y[j] < T.y[i] - R) continue; if (Y[j] > T.y[i] + R) break; for (let k = 0; k < nx; k++) { if (X[k] < T.x[i] - R) continue; if (X[k] > T.x[i] + R) break; if ((X[k] - T.x[i]) ** 2 + (Y[j] - T.y[i]) ** 2 < R * R && H[j * nx + k] > top) H[j * nx + k] = top; } }
+  }
+  const P = new Float32Array(nx * ny * 3), I = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; P[k * 3] = X[i]; P[k * 3 + 1] = H[k]; P[k * 3 + 2] = -Y[j]; if (i < nx - 1 && j < ny - 1) I.push(k, k + 1, k + nx, k + nx, k + 1, k + nx + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nx * ny * 2), 2)); g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; G.add(m);
+  const find = (A, v) => { let lo = 0, hi = A.length - 2; while (lo < hi) { const c = (lo + hi + 1) >> 1; if (A[c] <= v) lo = c; else hi = c - 1; } return lo; };
+  return (x, y) => { const i = find(X, x), j = find(Y, y), f = clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1), h = clamp((y - Y[j]) / (Y[j + 1] - Y[j]), 0, 1), k = j * nx + i; return lerp(lerp(H[k], H[k + 1], f), lerp(H[k + nx], H[k + nx + 1], f), h); };
+}
+// rolling hills right round the horizon, rising out of the ground
+function buildHills(T, G, env, groundY) {
+  const b = R3.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 + 1300, seg = 200, rows = 12, th = env.theme, id = T.def.id;
+  const amp = { spielberg: 420, spa: 190, monaco: 420, lasvegas: 520, saopaulo: 160, mexico: 420, suzuka: 200, montreal: 60, silverstone: 70, zandvoort: 30, monza: 90, melbourne: 60, sakhir: 60, lusail: 25, yasmarina: 15, jeddah: 20, miami: 12, singapore: 40, baku: 170, budapest: 130, barcelona: 230, austin: 90, imola: 200, sepang: 160 }[id] ?? 110;
+  const n1 = noiseData(128, 5, 91 + id.length * 7), pos = [], idx = [], nz = (a, r) => { const u = a / 6.283185 * 128, v = r * 40, x = Math.floor(u), y = Math.floor(v), f = u - x, k = v - y, at = (i, j) => n1[(j & 127) * 128 + (i & 127)]; return lerp(lerp(at(x, y), at(x + 1, y), f), lerp(at(x, y + 1), at(x + 1, y + 1), f), k); };
+  for (let i = 0; i <= seg; i++) for (let j = 0; j <= rows; j++) { const t = j / rows, a = i / seg * 6.283185, rad = R + t * 2800, h = amp * Math.pow(t, 1.25) * (0.25 + 1.3 * Math.max(0, nz(i % seg / seg * 6.283185, t) - 0.18)); pos.push(cx + Math.cos(a) * rad, groundY - 0.4 + h, -(cy + Math.sin(a) * rad)); if (i < seg && j < rows) { const v = i * (rows + 1) + j; idx.push(v, v + 1, v + rows + 1, v + rows + 1, v + 1, v + rows + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setAttribute('rd', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeVertexNormals();
+  if (g.attributes.normal.getY(20) < 0) { const n = g.attributes.normal.array; for (let k = 0; k < n.length; k++) n[k] = -n[k]; }
+  const dry = th === 'desert' || id === 'lasvegas' || id === 'mexico' || id === 'baku', mat = dry ? groundMaterial('plain', { scan: 'sand', tint: [0.2, 0.15, 0.105] }) : groundMaterial('grass', { scan: 'grass', tint: [0.05, 0.072, 0.024], pt: [1, 0, 0] });
+  G.add(new THREE.Mesh(g, mat));
+}
 // ---------------- barriers ----------------
 // a profile [distance behind the barrier line, height] swept along the lap; every face has its own normal unless smooth
 function sweep(T, mask, off, side, prof, vLen, smooth) {

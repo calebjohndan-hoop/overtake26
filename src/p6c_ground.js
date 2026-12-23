@@ -48,6 +48,7 @@ void ground(inout vec3 c) {
 #elif KIND == 2
   float e = vRd.x; c = uTint * mix(vec3(lum), tx, 0.28) * (0.72 + 0.5 * M.r); c = mix(c, c * vec3(1.55, 1.12, 0.75), smoothstep(0.45, 0.8, M.g * 0.6 + M2.g * 0.4) * 0.55);
   if (e > 0.0) { c *= 1.0 + 0.09 * (step(0.5, fract(e / 7.0)) * 2.0 - 1.0) * (1.0 - smoothstep(30.0, 60.0, e)); c = mix(vec3(0.13, 0.1, 0.06) * lum, c, smoothstep(0.0, 0.8, e - 0.55 * M2.g)); }   // mown in lanes, worn to earth at the edge
+  if (uPt.x > 0.0) { float f = smoothstep(0.44, 0.5, texture2D(uNz, w * 0.00087).g * 0.75 + M.g * 0.25); c = mix(c, vec3(0.014, 0.024, 0.009) * (0.5 + M.r * 0.6 + M2.g * 0.6), f); }   // woods on the far hills
   gRough = 0.96;
 #elif KIND == 3
   c = uTint * tx * (0.8 + 0.35 * M.r); float e = vRd.x, rk = sin(e * 9.0 + (M2.r - 0.5) * 5.0); c *= 1.0 + 0.07 * rk * (1.0 - far); gRough = 1.0; nk = 1.3;                 // raked in lines
@@ -104,7 +105,7 @@ function groundSet(T, th) {
   const p = RUNOFF_PAINT[id], kb = KERB_PAINT[id] || ['#b9131b', '#e9e9e6'], off = n => ({ polygonOffset: true, polygonOffsetFactor: -n });
   const land = m => th.ground === 'grass' ? groundMaterial('grass', { scan: 'grass', tint: [0.062, 0.088, 0.02], mat: m }) : th.ground === 'sand' ? groundMaterial('plain', { scan: 'sand', tint: [0.36, 0.27, 0.175], mat: m }) : groundMaterial('plain', { scan: 'concrete', tint: [0.2, 0.198, 0.19], mat: m });
   return { land, road: groundMaterial('road', { scan: 'asphalt', tint: road, pt: [1, 0, 0], mat: off(1) }), line: groundMaterial('line', { scan: 'asphalt', tint: road, mat: off(3) }), pit: () => groundMaterial('tarmac', { scan: 'asphalt', tint: road.map(v => v * 1.15) }),
-    kerb: groundMaterial('kerb', { scan: 'asphalt', a: kb[0], b: kb[1], mat: off(2) }), gravel: groundMaterial('gravel', { scan: 'gravel', tint: [0.4, 0.335, 0.25] }), runoff: groundMaterial('tarmac', { scan: 'asphalt', tint: old, a: p && p[0], b: p && p[1], pt: p ? [0, p[2], p[3]] : [0, 0, 0] }) };
+    kerb: groundMaterial('kerb', { scan: 'asphalt', a: kb[0], b: kb[1], mat: off(2) }), gravel: groundMaterial('gravel', { scan: 'gravel', tint: [0.35, 0.3, 0.232] }), runoff: groundMaterial('tarmac', { scan: 'asphalt', tint: old, a: p && p[0], b: p && p[1], pt: p ? [0, p[2], p[3]] : [0, 0, 0] }) };
 }
 // how hard cars brake at each point of the lap (0..1), from the ideal speed profile
 function brakeMap(T, V) {

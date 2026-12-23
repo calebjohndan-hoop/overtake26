@@ -662,19 +662,18 @@ function buildWorld(T, profileV) {
   R3.surfs = []; SURFACE.wet.value = R3.wetness || 0; SURFACE.dryLine.value = 0;
   const GS = R3.ground = groundSet(T, th), groundMat = GS.land(), terr = GS.land(), brk = brakeMap(T, profileV);
   let ground;
-  if (T.pit.tunnel) {                                              // a pit-exit tunnel: its trench is cut out of the ground
+  const hilly = env.theme === 'park' || T.def.id === 'austin' || T.def.id === 'barcelona'; R3.land = () => groundY;
+  if (hilly) {                                                     // hilly country; cities, coasts and deserts are level
+    const pads = landmarkSpots(T).filter(p => p.kind !== 'forest').map(p => ({ x: p.px, y: p.py, r: p.need + 30, h: T.h[p.i] - 1.5 })); R3.land = buildLand(T, G, groundMat, pads);
+  } else if (T.pit.tunnel) {                                              // a pit-exit tunnel: its trench is cut out of the ground
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, sh = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector2(cx + a * 15000, cy + b * 15000)));
     sh.holes.push(new THREE.Path(tunnelOutline(T, T.pit.tunnel.hw - 0.1).map(([x, y]) => new THREE.Vector2(x, y))));
     const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
     const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) - cx) / 30000 + 0.5, (uv.getY(k) - cy) / 30000 + 0.5);
     ground = add(geo, groundMat); ground.position.y = groundY - 0.05;
   } else { ground = add(new THREE.PlaneGeometry(30000, 30000), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.set((minX + maxX) / 2, groundY - 0.05, -(minY + maxY) / 2); }
-  {
-    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rad = Math.max(maxX - minX, maxY - minY) * 0.5 + 2600, pos = [], idx = [], seg = 96;
-    for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2, hgt = env.theme === 'street' ? 40 + 160 * Math.abs(Math.sin(i * 7.3)) * Math.abs(Math.cos(i * 2.1)) : 60 + 140 * (0.5 + 0.5 * Math.sin(i * 0.9) * Math.cos(i * 0.37)); pos.push(cx + Math.cos(a) * rad, groundY - 2, -(cy + Math.sin(a) * rad), cx + Math.cos(a) * rad, groundY + hgt, -(cy + Math.sin(a) * rad)); if (i < seg) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
-    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx); hg.computeVertexNormals();
-    G.add(new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ color: night ? 0x0d1220 : th.hills, side: THREE.DoubleSide, fog: true })));
-  }
+  let far = groundY; if (hilly) { far = 0; for (let i = 0; i < N; i++) far += T.h[i] / N; }
+  buildHills(T, G, env, far);
   // the road: the shader gets the distance to the racing line, how hard cars brake there, and the distance to the edge
   add(strip(T, { a: i => T.wl[i], b: i => -T.wr[i], cols: 10, uMeters: 1, vLen: 1, rd: (i, d) => [d - T.lineD[i], brk[i], Math.min(T.wl[i] - d, d + T.wr[i])] }), GS.road);
   add(strip(T, { a: i => T.wl[i], b: i => T.wl[i] - 0.2, ha: () => 0.008, hb: () => 0.008, vLen: 1 }), GS.line);
@@ -688,14 +687,15 @@ function buildWorld(T, profileV) {
   // run-off surfaces
   const mats = { [SURF.GRASS]: GS.land(), [SURF.GRAVEL]: GS.gravel, [SURF.RUNOFF]: GS.runoff };
   for (const sf of [SURF.GRASS, SURF.GRAVEL, SURF.RUNOFF]) {
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => T.wl[i], b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [d - T.wl[i] + 0.001, 0, 0] }), mats[sf]);
-    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -T.wr[i], b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [-d - T.wr[i] + 0.001, 0, 0] }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfL[i] === sf && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => T.wl[i] - 0.3, b: i => Math.min(T.barL[i], inL[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [d - T.wl[i] + 0.001, 0, 0] }), mats[sf]);
+    add(strip(T, { mask: i => !T.bridge[i] && T.surfR[i] === sf && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -T.wr[i] + 0.3, b: i => -Math.min(T.barR[i], inR[i]), ha: () => -0.03, hb: () => -0.05, uMeters: 1, vLen: 1, cols: 3, rd: (i, d) => [-d - T.wr[i] + 0.001, 0, 0] }), mats[sf]);
   }
   // grass beyond the barriers: slopes down to the ground plane, or to the mean height with a neighbouring section
-  const tHL = i => (isNaN(T.terrHL[i]) ? groundY : T.terrHL[i]) - T.h[i], tHR = i => (isNaN(T.terrHR[i]) ? groundY : T.terrHR[i]) - T.h[i];
+  const near = (bar, ter) => hilly ? Math.min(ter, bar + 24) : ter;
+  const tHL = i => (isNaN(T.terrHL[i]) ? tEnd(i, near(Math.min(T.barL[i], inL[i]), T.terrL[i])) : T.terrHL[i]) - T.h[i], tHR = i => (isNaN(T.terrHR[i]) ? tEnd(i, -near(Math.min(T.barR[i], inR[i]), T.terrR[i])) : T.terrHR[i]) - T.h[i], tEnd = (i, d) => hilly ? R3.land(T.x[i] + T.nx[i] * d, T.y[i] + T.ny[i] * d) - 0.3 : groundY;
   const X = T.pit.tunnel, oL = X ? X.openL : new Uint8Array(N), oR = X ? X.openR : oL, tw = (i, e) => X ? Math.abs(X.d(Math.min(T.pit.rel(i), T.pit.len))) + e * X.hw : 0;
-  add(strip(T, { mask: i => !T.bridge[i] && !oL[i] && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
-  add(strip(T, { mask: i => !T.bridge[i] && !oR[i] && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
+  add(strip(T, { mask: i => !T.bridge[i] && !oL[i] && edgeOk(i, Math.min(T.barL[i], inL[i])), a: i => Math.min(T.barL[i], inL[i]), b: i => Math.max(Math.min(T.barL[i], inL[i]), isNaN(T.terrHL[i]) ? near(Math.min(T.barL[i], inL[i]), T.terrL[i]) : T.terrL[i]), ha: () => -0.05, hb: tHL, uMeters: 12, vLen: 12, step: 1 }), terr);
+  add(strip(T, { mask: i => !T.bridge[i] && !oR[i] && edgeOk(i, -Math.min(T.barR[i], inR[i])), a: i => -Math.min(T.barR[i], inR[i]), b: i => -Math.max(Math.min(T.barR[i], inR[i]), isNaN(T.terrHR[i]) ? near(Math.min(T.barR[i], inR[i]), T.terrR[i]) : T.terrR[i]), ha: () => -0.05, hb: tHR, uMeters: 12, vLen: 12, step: 1 }), terr);
   if (X) for (const s of [1, -1]) {                               // beside an open trench: flat up to its near wall, then the usual slope from its far wall
     const o = s > 0 ? oL : oR, bar = i => s > 0 ? Math.min(T.barL[i], inL[i]) : Math.min(T.barR[i], inR[i]), ter = i => s > 0 ? T.terrL[i] : T.terrR[i];
     add(strip(T, { mask: i => o[i] && tw(i, -1) > bar(i), a: i => s * bar(i), b: i => s * tw(i, -1), ha: () => -0.05, hb: () => -0.05, uMeters: 12, vLen: 12 }), terr);
@@ -1304,7 +1304,7 @@ function buildLandmarks(T, G, add, night) {
   const rod = (kit, M, a, b, r, col, pbr) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
     kit.add(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 6), col, pbr || [0.4, 0.6, 0], M.clone().multiply(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)))); };
   for (const { kind, o, i, ox, oy, dist, px, py } of landmarkSpots(T)) {
-    const base = lerp(T.h[i] - 0.3, groundY, clamp((dist - 40) / 80, 0, 1));
+    const base = R3.land(px, py) !== groundY ? T.h[i] - 1.5 : lerp(T.h[i] - 0.3, groundY, clamp((dist - 40) / 80, 0, 1));
     const Z = new THREE.Vector3(ox, 0, -oy), X = new THREE.Vector3(Z.z, 0, -Z.x), M = new THREE.Matrix4().makeBasis(X, new THREE.Vector3(0, 1, 0), Z).setPosition(px, base, -py);
     R3.landmarks.push({ kind, x: px, y: py, h: base, tx: T.x[i], ty: T.y[i], th: T.h[i], dist });
     if (kind === 'wheel') {                                        // observation / Ferris wheel facing the circuit
@@ -1392,11 +1392,8 @@ function buildLandmarks(T, G, add, night) {
       box(K, M, 0, 8, 0, 300, 16, 22, '#d9dde3', [0.25, 0.4, 1]);
       const pos = [], idx = [], seg = 60;
       for (let k = 0; k <= seg; k++) { const x = -155 + k * 310 / seg, y = 17 + 3 * Math.sin(k / seg * Math.PI * 3); pos.push(x, y, -14, x, y + 1.5, 14); if (k < seg) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3, a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
-      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals(); K.add(rg, '#f4f6f8', [0.25, 0.6, 1], M);
-    } else if (kind === 'forest') {                                  // Ardennes: steep forested hills
-      for (let h = 0; h < 5; h++) { const hx = -200 + h * 100, hz = 60 + (h % 2) * 70, R = 70 + (h * 23) % 40;
-        K.add(new THREE.SphereGeometry(R, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#3f5a33', [1, 0, 0], M.clone().multiply(M4(hx, -R * 0.35, hz)).multiply(new THREE.Matrix4().makeScale(1, 0.75, 1)));
-        for (let t = 0; t < 34; t++) { const a = t * 2.4, r = R * (0.15 + 0.8 * ((t * 37) % 100) / 100), x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r, y = -R * 0.35 + 0.75 * Math.sqrt(Math.max(0, R * R - r * r)); K.add(new THREE.ConeGeometry(3.5, 16, 6), '#22381f', [1, 0, 0], M.clone().multiply(M4(x, y + 7, z))); } }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals(); K.add(rg, '#c3c8cd', [0.6, 0, 0], M);
+    } else if (kind === 'forest') { /* Ardennes: real trees on the hills, see plantTrees and buildLand */
     } else if (kind === 'dunes') {                                   // sand dunes and the sea beyond
       for (let k = 0; k < 7; k++) K.add(new THREE.SphereGeometry(40 + (k * 13) % 25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#d9c08f', [1, 0, 0], M.clone().multiply(M4(-180 + k * 60, -6, 50 + (k % 2) * 30)).multiply(new THREE.Matrix4().makeScale(1.4, 0.45, 1)));
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 500), new THREE.MeshStandardMaterial({ color: 0x3d6f86, roughness: 0.15, metalness: 0.3 }));
@@ -1446,7 +1443,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     return true;
   };
   const ko = pitKeepOut(T), pitFree = ko.free, rko = roadKeepOut(T);
-  const lmS = landmarkSpots(T), lmFree = (x, y) => { for (const sp of lmS) { const ax = T.x[sp.i], ay = T.y[sp.i], vx = sp.px - ax, vy = sp.py - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1), dx = x - ax - vx * t, dy = y - ay - vy * t, r = sp.need * (0.6 + 0.4 * t) + 10; if (dx * dx + dy * dy < r * r) return false; } return true; };
+  const lmS = landmarkSpots(T).filter(p => p.kind !== 'forest'), lmFree = (x, y) => { for (const sp of lmS) { const ax = T.x[sp.i], ay = T.y[sp.i], vx = sp.px - ax, vy = sp.py - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1), dx = x - ax - vx * t, dy = y - ay - vy * t, r = sp.need * (0.6 + 0.4 * t) + 10; if (dx * dx + dy * dy < r * r) return false; } return true; };
   // grandstands: main straight + outside of the three biggest braking zones
   const stands = [[-300, 240, -T.pit.sign]];
   if (profileV) {
