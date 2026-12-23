@@ -14,7 +14,7 @@ const R3 = { renderer: null, scene: null, world: null, cars: [], line: null, lig
 function initRenderer(quality) {
   const q = QUALITY[quality] || QUALITY.high;
   const canvas = document.getElementById('gl');
-  const r = new THREE.WebGLRenderer({ canvas, antialias: q.msaa > 0 || !q.post, powerPreference: 'high-performance' });   // canvas MSAA: daylight frames skip the post chain
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });   // with the picture pipeline the edges are smoothed in its own HDR buffer
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   r.setSize(window.innerWidth, window.innerHeight, false);
   r.outputColorSpace = THREE.SRGBColorSpace;
@@ -176,6 +176,12 @@ function applyPhotoMaterials() {
     if (changed) s.mat.needsUpdate = true;
   }
 }
+// light from the sky plus the dark ground below it, so the lower half of a car reflects tarmac and not sky
+function skyEnv(tex, kind) {
+  const sc = new THREE.Scene(); sc.background = tex;
+  const g = new THREE.Mesh(new THREE.CircleGeometry(400, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(kind === 'clear' ? 0.13 : 0.08) })); g.rotation.x = -Math.PI / 2; g.position.y = -1.2; sc.add(g);
+  const rt = R3.pmrem.fromScene(sc, 0, 0.1, 1000); g.geometry.dispose(); g.material.dispose(); return rt;
+}
 function loadSky(kind, onReady) {
   if (!photoEnabled()) return;
   if (PHOTO.sky[kind]) { onReady(PHOTO.sky[kind]); return; }
@@ -193,7 +199,7 @@ function loadSky(kind, onReady) {
     for (let y = Math.floor(H * 0.47); y < H * 0.5; y++) for (let x = 0; x < W; x += 4) { const k = (y * W + x) * 4; hz[0] += f(data[k]); hz[1] += f(data[k + 1]); hz[2] += f(data[k + 2]); hn++; }
     const u = (bx + 0.5) / W, v = 1 - (by + 0.5) / H, ang = (u - 0.5) * Math.PI * 2, lat = (v - 0.5) * Math.PI;
     const sky = { tex, sunDir: new THREE.Vector3(Math.cos(ang) * Math.cos(lat), Math.sin(lat), Math.sin(ang) * Math.cos(lat)).normalize(),
-      horizon: new THREE.Color(hz[0] / hn, hz[1] / hn, hz[2] / hn), env: R3.pmrem.fromEquirectangular(tex) };
+      horizon: new THREE.Color(hz[0] / hn, hz[1] / hn, hz[2] / hn), env: skyEnv(tex, kind) };
     PHOTO.sky[kind] = sky; for (const cb of job.cbs) cb(sky);
   }, undefined, () => { PHOTO.loading['sky' + kind] = null; });
 }
@@ -429,117 +435,8 @@ function carMaterial(team, num) {
   return (CAR_MAT[team.id] = m);
 }
 const WHEEL_MAT = () => R3.wheelMat || (R3.wheelMat = pbrMaterial({ clearcoat: 0 }));
-// ---------------- photoreal car model: "Open-Wheel Formula Car" by tevy (CC0), loaded at runtime ----------------
-// The glTF (meshopt + KTX2) is merged into a few vertex-coloured meshes per car (body, rear flap, 4 wheels) so 22 cars
-// stay cheap to draw, and the paint materials are re-coloured per team. If the download fails the procedural car stays.
-const GLB_URL = 'https://tevy.dev/models/formula-car/v1/';
-const CARGLB = { lods: {}, loading: false, ready: false, failed: false, team: {} };
-const GLB_SHIFT = 0.17;                                   // model axle midpoint -> our centre of gravity reference
-function loadCarModels() {
-  if (CARGLB.loading || SETTINGS.carModel === false || R3.quality === 'low') return;
-  CARGLB.loading = true;
-  try {
-    const ktx2 = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(R3.renderer);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
-    let left = 2;
-    for (const l of ['lod1', 'lod2']) loader.load(GLB_URL + l + '.glb', g => {
-      try { CARGLB.lods[l] = prepareGlb(g.scene); } catch (e) { CARGLB.failed = true; console.warn('car model', e); }
-      if (--left === 0 && !CARGLB.failed) { CARGLB.ready = true; ktx2.dispose(); if (STATE.mode === 'menu') menuShowCar(); }
-    }, undefined, () => { CARGLB.failed = true; });
-  } catch (e) { CARGLB.failed = true; }
-}
-const GLB_ROLE = n => /^paint_primary|^suit/.test(n) ? 1 : /^paint_secondary/.test(n) ? 2 : /^paint_accent/.test(n) ? 3 : /^helmet/.test(n) ? 4 : 0;
-function prepareGlb(scene) {
-  scene.updateMatrixWorld(true);
-  const root = scene.getObjectByName('formula-car') || scene, inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const partOf = o => { for (let p = o; p && p !== root; p = p.parent) { if (/^wheel_(FL|FR|RL|RR)$/.test(p.name)) return p.name; if (p.name === 'drs_flap') return 'flap'; } return 'body'; };
-  const parts = {}, pivots = {}, helmet = new THREE.Box3();
-  for (const n of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR', 'drs_flap']) { const o = root.getObjectByName(n); if (o) pivots[n === 'drs_flap' ? 'flap' : n] = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); }
-  const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color();
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    const part = partOf(o), base = part === 'body' ? inv : new THREE.Matrix4().copy(pivots[part]).invert().multiply(inv);
-    m.multiplyMatrices(base, o.matrixWorld); nm.getNormalMatrix(m);
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.getAttribute('position'), N = g.getAttribute('normal'), mat = o.material;
-    const role = GLB_ROLE(mat.name || ''), carbon = /carbon|wheel_cover/.test(mat.name || '');
-    c.copy(mat.color || c.set(0xffffff)); if (carbon) c.setRGB(0.018, 0.019, 0.021);
-    const rough = mat.roughness ?? 0.5, metal = mat.metalness ?? 0, coat = mat.clearcoat ?? (role ? 1 : 0);
-    const T = parts[part] || (parts[part] = { pos: [], nor: [], col: [], pbr: [], role: [] });
-    for (let i = 0; i < P.count; i++) {
-      v.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(m); T.pos.push(v.x, v.y, v.z);
-      if (role === 4) helmet.expandByPoint(v);
-      if (N) { v.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(nm).normalize(); T.nor.push(v.x, v.y, v.z); } else T.nor.push(0, 1, 0);
-      T.col.push(c.r, c.g, c.b); T.pbr.push(rough, metal, coat); T.role.push(role);
-    }
-  });
-  for (const k in parts) { const T = parts[k]; T.pos = new Float32Array(T.pos); T.nor = new Float32Array(T.nor); T.col = new Float32Array(T.col); T.pbr = new Float32Array(T.pbr); T.role = Uint8Array.from(T.role); }
-  return { parts, pivots, helmet };
-}
-// one BufferGeometry per (lod, part, team): base colours with the team's paint swapped in
-function glbGeo(lod, part, team, merged) {
-  const key = lod + part + team.id + (merged ? 'M' : ''); if (CARGLB.team[key]) return CARGLB.team[key];
-  const L = CARGLB.lods[lod], tc = [null, new THREE.Color(team.c1), new THREE.Color(team.c2), new THREE.Color(team.c3 || '#ffffff'), new THREE.Color(team.c2)];
-  const src = merged ? Object.keys(L.parts) : [part];
-  let n = 0; for (const p of src) n += L.parts[p].pos.length;
-  const pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n), pbr = new Float32Array(n), uv = new Float32Array(n / 3 * 2).fill(0.5);
-  let o = 0; const v = new THREE.Vector3();
-  for (const p of src) {
-    const T = L.parts[p], mm = p === 'body' || !merged ? null : L.pivots[p];
-    for (let i = 0; i < T.pos.length; i += 3) {
-      v.set(T.pos[i], T.pos[i + 1], T.pos[i + 2]); if (mm) v.applyMatrix4(mm);
-      pos[o + i] = v.x; pos[o + i + 1] = v.y; pos[o + i + 2] = v.z;
-      nor[o + i] = T.nor[i]; nor[o + i + 1] = T.nor[i + 1]; nor[o + i + 2] = T.nor[i + 2];
-      const r = T.role[i / 3], cc = r ? tc[r] : null;
-      col[o + i] = cc ? cc.r : T.col[i]; col[o + i + 1] = cc ? cc.g : T.col[i + 1]; col[o + i + 2] = cc ? cc.b : T.col[i + 2];
-      pbr[o + i] = T.pbr[i]; pbr[o + i + 1] = T.pbr[i + 1]; pbr[o + i + 2] = T.pbr[i + 2];
-    }
-    o += T.pos.length;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('pbr', new THREE.BufferAttribute(pbr, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.computeBoundingSphere();
-  return (CARGLB.team[key] = g);
-}
-const GLB_MAT = () => R3.glbMat || (R3.glbMat = pbrMaterial({}));
-// Damage needs the outer front-wing sections as their own meshes: split a non-indexed geometry by triangle centroid.
-// cls(x, y, z) -> 0 keep in the body, 1 left wing section, 2 right wing section. Cached per source geometry.
-const WING_SPLIT = new WeakMap();
-function splitWing(g, cls) {
-  if (WING_SPLIT.has(g)) return WING_SPLIT.get(g);
-  const names = Object.keys(g.attributes), P = g.attributes.position.array, out = [[], [], []].map(() => Object.fromEntries(names.map(n => [n, []])));
-  for (let t = 0; t < P.length / 9; t++) {
-    const k = cls((P[t * 9] + P[t * 9 + 3] + P[t * 9 + 6]) / 3, (P[t * 9 + 1] + P[t * 9 + 4] + P[t * 9 + 7]) / 3, (P[t * 9 + 2] + P[t * 9 + 5] + P[t * 9 + 8]) / 3);
-    for (const n of names) { const A = g.attributes[n], is = A.itemSize, arr = A.array; for (let v = 0; v < 3 * is; v++) out[k][n].push(arr[t * 3 * is + v]); }
-  }
-  const res = out.map(o => { const ng = new THREE.BufferGeometry(); for (const n of names) ng.setAttribute(n, new THREE.Float32BufferAttribute(o[n], g.attributes[n].itemSize)); ng.computeBoundingSphere(); return ng; });
-  WING_SPLIT.set(g, res); return res;
-}
-function createGlbCar(team, compound) {
-  const root = new THREE.Group(); root.rotation.order = 'YZX';
-  const inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; inner.position.x = GLB_SHIFT; root.add(inner);   // model +Z forward -> our +X
-  const L1 = CARGLB.lods.lod1, mat = GLB_MAT();
-  const fl = new THREE.Vector3().setFromMatrixPosition(L1.pivots.wheel_FL), ls = Math.sign(fl.x) || 1;   // model: +z forward, x toward the car's left (ls)
-  const [bodyG, wLG, wRG] = splitWing(glbGeo('lod1', 'body', team), (x, y, z) => z > fl.z + 0.45 && y < 0.42 && Math.abs(x) > 0.28 ? (x * ls > 0 ? 1 : 2) : 0);
-  const body = new THREE.Mesh(bodyG, mat); body.castShadow = true; body.receiveShadow = true; inner.add(body);
-  const fw = [wLG, wRG].map((g, k) => { const grp = new THREE.Group(), m = new THREE.Mesh(g, mat); m.castShadow = true; grp.add(m); grp.userData.droop = { axis: 'z', ang: -0.13 * (k ? -ls : ls) }; inner.add(grp); return grp; });
-  const bodyLow = new THREE.Mesh(glbGeo('lod2', 'all', team, true), mat); bodyLow.visible = false; inner.add(bodyLow);
-  const rf = new THREE.Group(); L1.pivots.flap.decompose(rf.position, rf.quaternion, rf.scale); rf.add(new THREE.Mesh(glbGeo('lod1', 'flap', team), mat)); inner.add(rf);
-  const wheels = [], pivots = [];
-  for (const n of ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR']) {
-    const piv = new THREE.Group(), base = new THREE.Group(); L1.pivots[n].decompose(base.position, base.quaternion, base.scale);
-    piv.position.copy(base.position); base.position.set(0, 0, 0);
-    const w = new THREE.Mesh(glbGeo('lod1', n, team), mat); w.castShadow = true; base.add(w); piv.add(base); inner.add(piv);
-    wheels.push(w); pivots.push(piv);
-  }
-  const light = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.12), new THREE.MeshBasicMaterial({ color: 0x330000 })); light.position.set(-2.36, 0.5, 0); root.add(light);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.3), new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false, opacity: 0.55 }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; root.add(shadow);
-  return { root, body, bodyLow, rf, ff: new THREE.Group(), fw, fwSt: [0, 0], wheels, pivots, light, shadow, wstat: new THREE.Object3D(), compound, lod: -1, glb: true };
-}
-
 function createCarModel(team, driver, compound, opts = {}) {
-  if (CARGLB.ready && !opts.procedural && SETTINGS.carModel !== false) return createGlbCar(team, compound);
+  if (CARGLB.ready && !opts.procedural && SETTINGS.carModel !== false) return createGlbCar(team, driver, compound);
   const root = new THREE.Group(); root.rotation.order = 'YZX';
   const second = driver && team.drivers && driver === team.drivers[1];
   const fax = REGS.wheelbase * 0.55, bmat = carMaterial(team, driver ? driver.num : 1);       // kit: +x forward, z toward the car's right
@@ -570,7 +467,7 @@ function createCarModel(team, driver, compound, opts = {}) {
 }
 function createCarVisual(car) {
   const m = createCarModel(car.team, car.driver, car.compound, { second: car.isHuman && car.driver === car.entry?.driver });
-  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hb.max.z + GLB_SHIFT + 0.05, hc.y + 0.02]; } else car.glbEye = null;
+  if (m.glb) { const hb = CARGLB.lods.lod1.helmet, hc = hb.getCenter(new THREE.Vector3()); car.glbEye = [hc.z + GLB_SHIFT + 0.02, hc.y + 0.03]; } else car.glbEye = null;
   if (!car.local) for (const w of m.wheels) w.castShadow = false;       // the body shadow covers the wheels of other cars (half the shadow-pass work)
   m.car = car; R3.scene.add(m.root); return m;
 }
@@ -645,14 +542,15 @@ function updateCarVisuals(alpha, now) {
     const lod = cur === 0 ? (dd < 60 ? 0 : dd < 300 ? 1 : 2) : cur === 1 ? (dd < 50 ? 0 : dd < 315 ? 1 : 2) : cur === 2 ? (dd < 50 ? 0 : dd < 285 ? 1 : 2) : dd < 55 ? 0 : dd < 300 ? 1 : 2;
     if (lod !== v.lod && v.wstat) {
       v.lod = lod;
-      v.rf.visible = v.ff.visible = v.light.visible = lod === 0;
+      v.rf.visible = v.ff.visible = lod === 0; v.light.visible = lod === 0 && !v.glb; if (v.steer) v.steer.visible = lod === 0;
       if (v.fw) for (let k = 0; k < 2; k++) v.fw[k].visible = lod === 0 && v.fwSt[k] < 2;
       for (const p of v.pivots) p.visible = lod === 0;
       v.wstat.visible = lod === 1;
       if (v.bodyLow) { v.body.visible = lod === 0; v.bodyLow.visible = lod > 0; }
       v.body.castShadow = lod === 0;
     }
-    { const st = R3.sun.target.position; v.shadow.visible = v.lod > 0 || !R3.q.shadows || Math.hypot(st.x - x, st.z + y) > 60; }   // the sun shadow covers only the area round player 1
+    if (!v.glb) { const st = R3.sun.target.position; v.shadow.visible = v.lod > 0 || !R3.q.shadows || Math.hypot(st.x - x, st.z + y) > 60; }   // the sun shadow covers only the area round player 1
+    else carDetail(v, dd);
     if (c.pitVis || v.pv) { for (let i = 0; i < 4; i++) v.pivots[i].visible = v.lod === 0 && !(c.pitVis && c.pitVis.off[i]); v.pv = !!c.pitVis; }   // wheel off the car during the change
     if (v.fw) for (let k = 0; k < 2; k++) {                       // front wing damage: a section hangs off and drags, then breaks away
       const wd = c.wingD ? c.wingD[k] : 0, st = wd >= 0.7 ? 2 : wd >= 0.3 ? 1 : 0;
@@ -677,7 +575,8 @@ function updateCarVisuals(alpha, now) {
     if (v.compound !== c.compound && !v.glb) { v.compound = c.compound; for (let i = 0; i < 4; i++) v.wheels[i].geometry = wheelGeo(i < 2, c.compound); if (v.wstat) v.wstat.geometry = wheelSetGeo(c.compound); }
     if (v.lod > 0) continue;                                     // wheel spin, steering and flaps are invisible at a distance
     const harvesting = c.ctl ? c.harvestW > 60e3 && c.ctl.thr > 0.5 : c.harvestFlag ?? (c.thr > 0.5 && c.v * 3.6 > 300);
-    v.light.material.color.setHex(((harvesting || COMPOUNDS[c.compound].wet) && (now % 250) < 125) ? 0xff2020 : 0x330000);
+    const lit = (harvesting || COMPOUNDS[c.compound].wet) && (now % 250) < 125; v.light.material.color.setHex(lit ? 0xff2020 : 0x330000);
+    if (v.glb) carSurfaces(v, c, R3.fdt || 0, lit, steer);
   }
 }
 
@@ -781,6 +680,7 @@ function disposeTree(root, keepGeo) {
 }
 // a car's own small parts (brake light, ground shadow); its body, wings and wheels are cached per team and reused
 function disposeCarVisual(v) {
+  if (v.glb) disposeGlbCar(v);
   const drop = o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } };
   for (const o of [v.light, v.shadow, v.bar]) if (o) drop(o);
   if (!v.glb) for (const g of [v.rf, v.ff]) if (g) g.traverse(drop);
@@ -1933,7 +1833,7 @@ function updateView(view, dt, T, alpha, session) {
       break;
     }
     case 2: case 3: case 4: {
-      const off = mode === 2 ? [-0.52, 1.17] : mode === 3 ? (car.glbEye || [0.22, 0.695]) : [1.9, 0.48];   // cockpit eye sits just ahead of the helmet, under the halo hoop
+      const off = mode === 2 ? [-0.52, 1.17] : mode === 3 ? (car.glbEye || [0.22, 0.695]) : [1.9, 0.48];   // cockpit eye sits inside the helmet (its shell is only drawn from outside)
       _q.setFromEuler(_e.set(roll, yaw, pitch)); _v2.set(x, h, -y);
       _v1.set(off[0], off[1], 0).applyQuaternion(_q).add(_v2); cam.position.set(_v1.x + jx * 0.4, _v1.y + jy * 0.4, _v1.z);
       _v1.set(40, off[1] - (mode === 3 ? 1.1 : 0.9), 0).applyQuaternion(_q).add(_v2); cam.up.set(0, 1, 0).applyQuaternion(_q); cam.lookAt(_v1);
@@ -2004,6 +1904,7 @@ function renderViews() {
   const r = R3.renderer, w = window.innerWidth, h = window.innerHeight;
   R3.scene.fog = lookOn() ? null : R3.fog;                        // the finished picture adds its own distance haze
   if (lookOn()) { lookRender(R3.scene, R3.views[0].cam, R3.fdt || 0); renderMirror(R3.views[0]); return; }
+  if (LOOK.on) { lookSplit(R3.scene, R3.views); return; }
   if (R3.views.length === 1) { r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(R3.scene, R3.views[0].cam); renderMirror(R3.views[0]); return; }
   r.setScissorTest(true);
   for (const v of R3.views) { const [x, y, vw, vh] = v.rect; r.setViewport(x * w, y * h, vw * w, vh * h); r.setScissor(x * w, y * h, vw * w, vh * h); r.render(R3.scene, v.cam); }
@@ -2073,5 +1974,5 @@ function renderShowroom(dt, mode) {
   S.cam.aspect = W0 / H0; S.cam.setViewOffset(W0, H0, shift * W0, 0, W0, H0);
   for (const c of S.cars) for (const w of c.wheels) w.rotation.z += 0;
   r.setScissorTest(false); r.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  const exp = r.toneMappingExposure; r.toneMappingExposure = 1.0; r.render(S.scene, S.cam); r.toneMappingExposure = exp;
+  const exp = r.toneMappingExposure; r.toneMappingExposure = 1.0; if (LOOK.on) lookRender(S.scene, S.cam, 0, true); else r.render(S.scene, S.cam); r.toneMappingExposure = exp;
 }
