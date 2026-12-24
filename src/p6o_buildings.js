@@ -187,6 +187,7 @@ function buildCity(T, G, env, low, free) {
     }
     for (let n = 0, t = 0; n < 240 * k && t < 2400; t++) { const x = rn(b.minX - 900, b.maxX + 900), y = rn(b.minY - 900, b.maxY + 900), e = Math.max(b.minX - x, x - b.maxX, b.minY - y, y - b.maxY, 0); if (block(x, y, rn(0, 1.57), rn(22, 42), rn(20, 38), C.near[1] * 0.6 + (C.far[1] - C.near[1] * 0.6) * Math.pow(r(), 2.2) * (e > 60 ? 1 : 0.4), false)) n++; }
   } else for (let n = 0, t = 0; n < 90 * k + 20 && t < 900; t++) if (block(rn(b.minX - 650, b.maxX + 650), rn(b.minY - 650, b.maxY + 650), rn(0, 6), rn(12, 26), rn(10, 20), rn(C.near[0], C.near[1]), false)) n++;
+  if (street) streetSide(T, G, env, low, free, r);
   const mat = buildingMaterial(), shapes = unitShapes(), cells = new Map();
   for (const g in lists) for (const e of lists[g]) { const q = g + Math.floor(e.m.elements[12] / 420) + ':' + Math.floor(e.m.elements[14] / 420); if (!cells.has(q)) cells.set(q, [g, []]); cells.get(q)[1].push(e); }
   for (const [g, l] of cells.values()) for (const im of scatter(G, shapes[g].clone(), mat, l, { cell: 1e6, cast: street && R3.q.shadows >= 2048 })) im.geometry.setAttribute('bld', new THREE.InstancedBufferAttribute(new Float32Array(l.flatMap(e => e.b)), 4));
