@@ -1075,6 +1075,11 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
     for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) { const l = grid.get(key(cx + ox, cy + oy)); if (!l) continue; for (const i of l) { if (Math.hypot(x - T.x[i], y - T.y[i]) < Math.max(T.barL[i], T.barR[i], T.pit.laneOff + 24) + extra) return false; } }
     return true;
   };
+  const offRoad = (x, y, r) => {                                  // r metres behind the barriers of every part of the lap
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
+    for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) for (const i of grid.get(key(cx + ox, cy + oy)) || []) { const dx = x - T.x[i], dy = y - T.y[i]; if (Math.hypot(dx, dy) < (dx * T.nx[i] + dy * T.ny[i] > 0 ? Math.min(T.barL[i], T.inL[i]) : Math.min(T.barR[i], T.inR[i])) + r) return false; }
+    return true;
+  };
   const ko = pitKeepOut(T), pitFree = ko.free, rko = roadKeepOut(T);
   const lmS = landmarkSpots(T).filter(p => p.kind !== 'forest'), lmFree = (x, y) => { for (const sp of lmS) { const ax = T.x[sp.i], ay = T.y[sp.i], vx = sp.px - ax, vy = sp.py - ay, t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1), dx = x - ax - vx * t, dy = y - ay - vy * t, r = sp.need * (0.6 + 0.4 * t) + 10; if (dx * dx + dy * dy < r * r) return false; } return true; };
   // grandstands: main straight + outside of the three biggest braking zones
@@ -1172,7 +1177,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
   // vegetation / buildings
   const b = R3.bounds, margin = 650, rnd = (a, c) => a + Math.random() * (c - a);
   plantTrees(T, G, env, R3.land, (x, y, r) => clearOf(x, y, r) && lmFree(x, y) && pitFree(x, y, r) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 17));
-  if (env.theme === 'street' || env.theme === 'desert') buildCity(T, G, env, groundY, (x, y) => clearOf(x, y, 5) && lmFree(x, y) && pitFree(x, y, 3) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 14), i => Math.max(T.barL[i], T.barR[i], T.pit.laneOff + 24));
+  if (env.theme === 'street' || env.theme === 'desert') buildCity(T, G, env, groundY, (x, y, r) => offRoad(x, y, r) && lmFree(x, y) && pitFree(x, y, 3) && !bays.some(e => Math.hypot(e.x - x, e.y - y) < 16));
 }
 
 // ---------------- particles: sparks, tyre smoke, dust ----------------
