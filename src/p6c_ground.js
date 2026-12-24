@@ -11,6 +11,8 @@ const SCAN = { asphalt: [2.2, 0.051, 0.041, 0.032], grass: [2.4, 0.32, 0.234, 0.
 const RUNOFF_PAINT = { austin: ['#b3202c', '#1d3f94', 7, 9], yasmarina: ['#0b5fae', '#39a3dc', 9, 12], miami: ['#0f9fae', '#e8762c', 5, 8], shanghai: ['#b3202c', '#b3202c', 3, 0], spielberg: ['#b3202c', '#b3202c', 2.5, 0], lasvegas: ['#5b2a86', '#5b2a86', 2.5, 0],
   jeddah: ['#12784a', '#12784a', 2.5, 0], sepang: ['#12784a', '#12784a', 3, 0], mexico: ['#12784a', '#12784a', 2.5, 0], saopaulo: ['#1b7a43', '#1b7a43', 2.5, 0], sakhir: ['#a31f2b', '#a31f2b', 2.5, 0], silverstone: ['#2b3f73', '#2b3f73', 2.2, 0], spa: ['#1b7a43', '#1b7a43', 2.2, 0], monza: ['#1b7a43', '#1b7a43', 2, 0] };
 const KERB_PAINT = { jeddah: ['#12784a', '#e9e9e6'], miami: ['#1290a6', '#e9e9e6'], yasmarina: ['#1660a8', '#e9e9e6'], saopaulo: ['#c4a51c', '#1a6b3a'], zandvoort: ['#b9131b', '#e9e9e6'], monza: ['#b9131b', '#e9e9e6'] };
+// how rare lawns are between the houses of a city: 0.46 = most of the ground, 0.6 = hardly any
+const LAWN = { miami: 0.47, singapore: 0.47, madrid: 0.52, monaco: 0.52, lasvegas: 0.6, jeddah: 0.6 };
 
 function groundNoise() {
   if (TEX.groundNoise) return TEX.groundNoise;
@@ -63,6 +65,13 @@ void ground(inout vec3 c) {
   c = mix(c, uTint * tx, wn * 0.6); c *= 1.0 - 0.35 * smoothstep(0.45, 0.8, texture2D(uNz, vec2(vSt.x, s * 0.006)).g); gRough = 0.6; nk = 0.6;
 #else
   c = uTint * mix(vec3(lum), tx, 0.6) * (0.8 + 0.4 * M.r);
+  if (uPt.x > 0.0) {                                               // a city: paving stones, dark parking areas and lawns with a stone edge
+    vec2 j = abs(fract(w / vec2(1.2, 0.8)) - 0.5) * vec2(1.2, 0.8), id = floor(w / vec2(1.2, 0.8)); float near = 1.0 - smoothstep(15.0, 70.0, dist);
+    c *= (1.0 - 0.35 * near * smoothstep(0.012, 0.004, min(0.6 - j.x, 0.4 - j.y))) * (0.92 + 0.16 * fract(sin(dot(id, vec2(12.99, 78.23))) * 437.5) * near);
+    float a = texture2D(uNz, w * 0.0021).g * 0.8 + M.g * 0.2, p = texture2D(uNz, w.yx * 0.0017 + 0.37).g * 0.8 + M2.g * 0.05 + 0.075;
+    c = mix(c, vec3(0.052, 0.053, 0.056) * (0.6 + 0.5 * lum) * (0.8 + 0.4 * M2.r), smoothstep(0.545, 0.55, p));
+    float g = smoothstep(uPt.x, uPt.x + 0.004, a); c = mix(c, vec3(0.3, 0.29, 0.27), smoothstep(uPt.x - 0.008, uPt.x - 0.006, a) * (1.0 - g) * near); c = mix(c, vec3(0.05, 0.075, 0.022) * (0.5 + 0.55 * M2.g + 0.45 * M.r), g);
+  }
 #endif
   if (wet > 0.001) {
 #if KIND == 0 || KIND == 1 || KIND == 4 || KIND == 5
@@ -103,7 +112,7 @@ function applyGroundScans() {
 function groundSet(T, th) {
   const id = T.def.id, h = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 5), tone = 0.044 + (h % 100) / 100 * 0.026, k = th.ground === 'sand' ? [1.1, 1.0, 0.88] : [0.96, 1.0, 1.045], road = k.map(v => v * tone), old = k.map(v => v * tone * 1.6);
   const p = RUNOFF_PAINT[id], kb = KERB_PAINT[id] || ['#b9131b', '#e9e9e6'], off = n => ({ polygonOffset: true, polygonOffsetFactor: -n });
-  const land = m => th.ground === 'grass' ? groundMaterial('grass', { scan: 'grass', tint: [0.064, 0.082, 0.024], mat: m }) : th.ground === 'sand' ? groundMaterial('plain', { scan: 'sand', tint: [0.36, 0.27, 0.175], mat: m }) : groundMaterial('plain', { scan: 'concrete', tint: [0.2, 0.198, 0.19], mat: m });
+  const land = m => th.ground === 'grass' ? groundMaterial('grass', { scan: 'grass', tint: [0.064, 0.082, 0.024], mat: m }) : th.ground === 'sand' ? groundMaterial('plain', { scan: 'sand', tint: [0.36, 0.27, 0.175], mat: m }) : groundMaterial('plain', { scan: 'concrete', tint: [0.2, 0.198, 0.19], pt: [LAWN[id] || 0.56, 0, 0], mat: m });
   return { land, road: groundMaterial('road', { scan: 'asphalt', tint: road, pt: [1, 0, 0], mat: off(1) }), line: groundMaterial('line', { scan: 'asphalt', tint: road, mat: off(3) }), pit: () => groundMaterial('tarmac', { scan: 'asphalt', tint: road.map(v => v * 1.15) }),
     kerb: groundMaterial('kerb', { scan: 'asphalt', a: kb[0], b: kb[1], mat: off(2) }), gravel: groundMaterial('gravel', { scan: 'gravel', tint: [0.35, 0.3, 0.232] }), runoff: groundMaterial('tarmac', { scan: 'asphalt', tint: old, a: p && p[0], b: p && p[1], pt: p ? [0, p[2], p[3]] : [0, 0, 0] }) };
 }
