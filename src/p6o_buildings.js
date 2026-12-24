@@ -160,6 +160,7 @@ function buildingParts(r, put, wall, w, d, h, C, near) {
     if (near && wall === 'deco') for (let k = 0; k < n; k++) P('trim', 0, y0 + (k + 0.86) * fh, 0, w + 1.2, 0.18, d + 1.2, pale);
     parapet(h, w + 0.2, d + 0.2, pale); plant(h, w * 0.8, d * 0.8); if (h > 30 && r() < 0.5) P('trim', w * 0.3, h, 0, w * 0.22, rn(4, 7), d * 0.5, tint);
   }
+  if (r() < C.neon) { const nc = new THREE.Color().setHSL(r(), 0.9, 0.55); for (const s of [-1, 1]) P('neon', 0, h + 0.4, s * (d / 2 + 0.55), w + 0.8, 0.16, 0.16, nc); }
 }
 // height of the ground at (x, y): beside the road it slopes from the barrier down to the level of the city (see the strips in buildWorld)
 function cityGround(T, x, y, low) {
