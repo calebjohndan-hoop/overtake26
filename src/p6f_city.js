@@ -25,6 +25,24 @@ function floodLamps(G, list) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(m => [m.elements[12], m.elements[13], m.elements[14]]), 3));
   G.add(new THREE.Points(g, new THREE.PointsMaterial({ map: haloTex(), color: new THREE.Color(0.8, 0.88, 1).multiplyScalar(LOOK.on ? 0.9 : 0.3), size: 17, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
 }
+// the sky over a lit city: glow above the horizon, clouds lit from below, a few stars higher up. city: 0 desert, 1 big city
+function nightSky(city) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uC: { value: city }, uK: { value: LOOK.on ? 1 : 0.6 } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; uniform float uC, uK;
+float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
+void main() {
+  vec3 d = normalize(vD); float y = max(d.y, 0.0), a = atan(d.z, d.x), glow = exp(-y * 7.0) * (0.75 + 0.25 * sin(a * 2.0 + 1.0) * sin(a * 3.0));
+  vec2 p = d.xz / (y + 0.12) * 1.3; float c = 0.0, w = 0.5; for (int i = 0; i < 5; i++) { c += w * ns(p); p = p * 2.03 + 7.1; w *= 0.5; } c = smoothstep(0.42, 0.8, c) * smoothstep(0.0, 0.12, y);
+  vec3 o = mix(vec3(0.004, 0.006, 0.013), vec3(0.010, 0.014, 0.028), exp(-y * 2.5)) + glow * mix(vec3(0.020, 0.016, 0.014), vec3(0.085, 0.060, 0.048), uC) + c * mix(vec3(0.004, 0.005, 0.007), vec3(0.040, 0.032, 0.032), uC) * (0.35 + exp(-y * 3.0));
+  vec2 s = vec2(a * 90.0, asin(clamp(d.y, -1.0, 1.0)) * 90.0 * 1.4), si = floor(s); float r = h2(si); vec2 q = fract(s) - 0.5 - (vec2(h2(si + 3.0), h2(si + 9.0)) - 0.5) * 0.6; o += vec3(0.8, 0.9, 1.0) * step(0.975, r) * smoothstep(0.07, 0.0, length(q)) * (1.0 - c) * (1.0 - 0.8 * uC) * smoothstep(0.1, 0.5, y) * 0.5;
+  gl_FragColor = vec4(o * uK, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}` }));
+  m.frustumCulled = false; m.renderOrder = -10; m.onBeforeRender = (r, s, cam) => { m.position.setFromMatrixPosition(cam.matrixWorld); m.updateMatrixWorld(); m.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, m.matrixWorld); }; return m;
+}
 // what car paint mirrors at night: two rows of lamps along the track, a dim sky, lit tarmac
 function nightEnv() {
   const s = new THREE.Scene(), box = (c, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };

@@ -562,7 +562,7 @@ function buildEnvironment(env) {
     sc.background = null; R3.renderer.toneMappingExposure = 0.55;
     R3.sun.intensity = 4.6; R3.sun.color.set(0xffeed6); R3.hemi.intensity = 0.15;
   } else {
-    horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1;
+    horizon = new THREE.Color(0x10131c); sc.background = new THREE.Color(0x04060c); sc.backgroundIntensity = 1; sc.add(R3.sky = nightSky(env.theme === 'street' ? 1 : 0));
     const room = nightEnv(); if (R3.envRT) R3.envRT.dispose(); R3.envRT = R3.pmrem.fromScene(room, 0.035); disposeTree(room); sc.environment = R3.envRT.texture; sc.environmentIntensity = 1;
     R3.renderer.toneMappingExposure = 0.95; R3.sun.intensity = 3.2; R3.sun.color.set(0xeaf0ff); R3.hemi.intensity = 0.3;
     sunDir.set(0.2, 1, 0.1).normalize();
