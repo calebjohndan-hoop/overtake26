@@ -573,7 +573,7 @@ function buildEnvironment(env) {
     horizon = new THREE.Color(wet ? 0x8d949b : 0xb4bcc4);
     R3.sun.intensity = wet ? 0.9 : 1.4; R3.hemi.intensity = wet ? 1.1 : 1.0; R3.sun.color.set(0xe8eef5);
   }
-  R3.sunDir = sunDir; SURFACE.sky.value = night ? 0.06 : grey ? 0.1 : 0.3;
+  R3.sunDir = sunDir; SURFACE.sky.value = (night ? 0.06 : grey ? 0.1 : 0.3) * (R3.q.post ? 1 : 2.5);      // Low and Medium have no exposure step after the scene
   R3.hemi.groundColor.set(th.hemiG);
   const q = R3.q; R3.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1)); lookWeather(night, grey, wet);
   R3.renderer.setClearColor(horizon);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-EQ80bY8c1m6E0fYZEWZHa17Q5J0LBci+C2p+I/rev0U=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-pj7dRceGM8MjsyleHW6I9Rm8H0Vj7HzAwFlJ4mU+Vbo=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -4278,7 +4278,7 @@ function buildEnvironment(env) {
     horizon = new THREE.Color(wet ? 0x8d949b : 0xb4bcc4);
     R3.sun.intensity = wet ? 0.9 : 1.4; R3.hemi.intensity = wet ? 1.1 : 1.0; R3.sun.color.set(0xe8eef5);
   }
-  R3.sunDir = sunDir; SURFACE.sky.value = night ? 0.06 : grey ? 0.1 : 0.3;
+  R3.sunDir = sunDir; SURFACE.sky.value = (night ? 0.06 : grey ? 0.1 : 0.3) * (R3.q.post ? 1 : 2.5);      // Low and Medium have no exposure step after the scene
   R3.hemi.groundColor.set(th.hemiG);
   const q = R3.q; R3.fog = new THREE.Fog(horizon, q.fog[0] * (wet ? 0.45 : 1), q.fog[1] * (wet ? 0.5 : 1)); lookWeather(night, grey, wet);
   R3.renderer.setClearColor(horizon);
