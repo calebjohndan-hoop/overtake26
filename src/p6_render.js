@@ -527,7 +527,7 @@ function updateCarVisuals(alpha, now) {
     v.root.rotation.set(lerp(a.roll, b.roll, alpha), _lerpA(a.yaw, b.yaw, alpha), lerp(a.pitch, b.pitch, alpha));
     const steer = lerp(a.steer, b.steer, alpha);
     v.pivots[0].rotation.y = steer; v.pivots[1].rotation.y = steer;
-    const spinOf = i => c.ctl && !c.pitState ? c.wAng[i < 2 ? i : 2] : lerp(a.spin, b.spin, alpha);
+    const spinOf = i => c.ctl && (!c.pitState || c.pitFree) ? c.wAng[i < 2 ? i : 2] : lerp(a.spin, b.spin, alpha);
     if (v.glb) { for (let i = 0; i < 4; i++) v.wheels[i].rotation.x = (i % 2 ? -1 : 1) * spinOf(i); v.rf.rotation.x = -c.aeroBlend * 0.62; }
     else { for (let i = 0; i < 4; i++) v.wheels[i].rotation.z = (i % 2 ? -1 : 1) * spinOf(i); v.rf.rotation.z = -c.aeroBlend * 0.85; v.ff.rotation.z = c.aeroBlend * 0.4; }
     if (v.compound !== c.compound && !v.glb) { v.compound = c.compound; for (let i = 0; i < 4; i++) v.wheels[i].geometry = wheelGeo(i < 2, c.compound); if (v.wstat) v.wstat.geometry = wheelSetGeo(c.compound); }
