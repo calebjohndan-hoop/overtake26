@@ -18,7 +18,7 @@
 
 <table><tr>
 <td><img src="docs/cockpit.jpg" alt="Cockpit camera: gloved hands on the steering wheel with its display, glowing brakes and cars in the mirrors"></td>
-<td><img src="docs/tv.jpg" alt="ACTION camera low beside two cars fighting for position"></td>
+<td><img src="docs/tv.jpg" alt="Chase camera on a wooded straight, with advertising boards along the barriers"></td>
 </tr><tr>
 <td align="center"><sub>Cockpit · working wheel display and mirrors</sub></td>
 <td align="center"><sub>ACTION camera</sub></td>
