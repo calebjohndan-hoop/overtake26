@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-XJmiFWeuBSCW0HOkShVs8iNcSQXVjOyKqXoSJ8HG61Y=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-nxQFE0xPDeqZdc43GJcxDuuXTbE8jigHoB+cEJ/dHBI=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -5987,6 +5987,8 @@ function buildPitComplex(T, G, std, add, night) {
   if (P.tunnel) buildPitTunnel(T, std, add);                                                  // the lane hugs the track through tight corners
   add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), R3.ground.pit());
   add(strip(T, { mask: i => inPit(i) && lim(i) > P.laneOff + 2, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
+  const lineAt = i => { const r = fwdDist(T, P.sEntry, i * T.ds); return r < P.len ? pitLineQ(T, r) : null; };
+  add(strip(T, { mask: i => lineAt(i) != null, a: i => sgn * (lineAt(i) - 0.12), b: i => sgn * (lineAt(i) + 0.12), ha: () => 0.012, hb: () => 0.012 }), std({ color: 0xf2f2f2 }));   // the solid entry / exit line: crossing it costs 5 s
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], people = new Bystanders(), rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const garage = P.laneOff + 7.5, depth = 13.5, roomH = 5.4;
   // frame at arc length s: a = metres along the track, q = metres from the centre line toward the pit side, h = height

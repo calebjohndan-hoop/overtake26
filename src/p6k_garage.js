@@ -49,6 +49,8 @@ function buildPitComplex(T, G, std, add, night) {
   if (P.tunnel) buildPitTunnel(T, std, add);                                                  // the lane hugs the track through tight corners
   add(strip(T, { mask: inPit, a: i => sgn * pw(i), b: i => sgn * Math.max(pw(i) + 0.5, Math.min(P.laneOff + 7.6, lim(i) + 2.5)), ha: () => -0.01, hb: () => -0.01, uMeters: 7, vLen: 7 }), R3.ground.pit());
   add(strip(T, { mask: i => inPit(i) && lim(i) > P.laneOff + 2, a: i => sgn * (P.laneOff + 1.6), b: i => sgn * (P.laneOff + 1.8), ha: () => 0.01, hb: () => 0.01 }), std({ color: 0xf2f2f2 }));   // fast lane | working lane
+  const lineAt = i => { const r = fwdDist(T, P.sEntry, i * T.ds); return r < P.len ? pitLineQ(T, r) : null; };
+  add(strip(T, { mask: i => lineAt(i) != null, a: i => sgn * (lineAt(i) - 0.12), b: i => sgn * (lineAt(i) + 0.12), ha: () => 0.012, hb: () => 0.012 }), std({ color: 0xf2f2f2 }));   // the solid entry / exit line: crossing it costs 5 s
   const K = new Kit(), glass = new Kit(), IN = new Kit(), GLOW = new Kit(), signs = [], people = new Bystanders(), rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const garage = P.laneOff + 7.5, depth = 13.5, roomH = 5.4;
   // frame at arc length s: a = metres along the track, q = metres from the centre line toward the pit side, h = height
