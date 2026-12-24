@@ -1236,6 +1236,7 @@ const _fxV = new THREE.Vector3(), _fxQ = new THREE.Quaternion(), _fxE = new THRE
 function updateParticles(W, dt, focus) {
   if (!R3.fx) return;
   const T = W.T;
+  if (SURFACE.night.value) fireworks(W, dt);
   // contacts and wall hits: a burst of sparks and black carbon-fibre fragments thrown from the impact, more the harder the hit
   if (!W.fxEvents) W.fxEvents = [];
   for (const e of W.fxEvents.splice(0)) {

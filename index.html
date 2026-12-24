@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-0+8kQpZXTIIetQYkMncU8PuEkDH2YemM3chsYlK2aEE=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-WiQyU7ChM7MQ7XUc6Nc2jvSuW3jwdhRn4r/WSgudkYQ=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -4941,6 +4941,7 @@ const _fxV = new THREE.Vector3(), _fxQ = new THREE.Quaternion(), _fxE = new THRE
 function updateParticles(W, dt, focus) {
   if (!R3.fx) return;
   const T = W.T;
+  if (SURFACE.night.value) fireworks(W, dt);
   // contacts and wall hits: a burst of sparks and black carbon-fibre fragments thrown from the impact, more the harder the hit
   if (!W.fxEvents) W.fxEvents = [];
   for (const e of W.fxEvents.splice(0)) {
@@ -6806,6 +6807,15 @@ function floodLamps(G, list) {
   scatter(G, new THREE.BoxGeometry(3.4, 1.5, 0.4), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1, 0.97, 0.9).multiplyScalar(LOOK.on ? 16 : 1), toneMapped: false }), list.map(m => ({ m })), { recv: false });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(m => [m.elements[12], m.elements[13], m.elements[14]]), 3));
   G.add(new THREE.Points(g, new THREE.PointsMaterial({ map: haloTex(), color: new THREE.Color(0.8, 0.88, 1).multiplyScalar(LOOK.on ? 0.9 : 0.3), size: 17, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+}
+// a night race ends with fireworks: from the winner's flag on, shells go up on both sides of the main straight for 45 seconds
+function fireworks(W, dt) {
+  if (W.session.type !== 'race' || !W.cars.some(c => c.finished)) return;
+  W.fwT = (W.fwT || 0) + dt; if (W.fwT > 45 || (W.fwN = (W.fwN || 0) - dt) > 0) return;
+  W.fwN = 0.2 + Math.random() * 0.5; const T = W.T, i = trackIdx(T, Math.random() * 700 - 200), d = (Math.random() < 0.5 ? 1 : -1) * (90 + Math.random() * 120), k = Math.floor(Math.random() * 4), name = 'shell' + k;
+  if (!R3.fx[name]) { R3.fx[name] = new Particles(1100, [0xffb84a, 0xff4a3a, 0x58c8ff, 0xe8f0ff][k], 1.9, true, 2.6, 1.1, 5, 1); R3.fx[name].mat.uniforms.color.value.multiplyScalar(R3.q.post ? 9 : 1); R3.scene.add(R3.fx[name].pts); }
+  const x = T.x[i] + T.nx[i] * d, z = -(T.y[i] + T.ny[i] * d), y = T.h[i] + 130 + Math.random() * 70, v = 32 + Math.random() * 16;
+  for (let n = 0; n < 260; n++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, q = Math.sqrt(1 - u * u), w = v * (0.92 + Math.random() * 0.08); R3.fx[name].emit(x, y, z, Math.cos(a) * q * w, u * w, Math.sin(a) * q * w); }
 }
 // the sky over a lit city: glow above the horizon, clouds lit from below, a few stars higher up. city: 0 desert, 1 big city
 function nightSky(city) {
