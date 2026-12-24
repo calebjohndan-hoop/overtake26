@@ -221,6 +221,7 @@ function updatePitCrew(W) {
     if (sl.tStop != null && c.pitState !== 2 && sl.tRel == null) sl.tRel = t;
     if (sl.tStop == null && (!c.pitState || c.retired)) sl.tRel = sl.tRel ?? t;
     if (c.retired || STATE.W !== W) { CREW.slots.splice(si, 1); c.pitVis = null; continue; }
+    if (sl.tStop != null && sl.tRel == null && c.pitFree) { const k = 1 - Math.exp(-dt * 7), q = c.pose; sl.cx += (q.x - sl.cx) * k; sl.cy += (q.y - sl.cy) * k; sl.yaw = _lerpA(sl.yaw, q.yaw, k); }   // the crew moves to where a hand-driven car really stopped
     // car on the jacks, wheels off between "old tyre out" and "new tyre on"
     const lift = sl.tStop != null && sl.tRel == null ? Math.min(clamp((t - sl.w0 - 0.05) / 0.18, 0, 1), clamp((sl.wEnd - 0.12 - t) / 0.2, 0, 1)) : 0;
     c.pitVis = sl.tStop != null && sl.tRel == null ? { lift, off: [0, 1, 2, 3].map(i => t > sl.w0 + 0.45 && t < sl.members.find(m => m.role === 'on' && m.wheel === i).fit[1]) } : null;
