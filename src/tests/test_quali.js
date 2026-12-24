@@ -1,7 +1,7 @@
 // Knockout qualifying: Q1 and Q2 each drop the slowest 6 of 22, Q3 sets the top 10; the grid runs Q3, then Q2, then Q1.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const dir = fs.existsSync(path.join(__dirname, 'p5_session.js')) ? __dirname : path.join(__dirname, '..');
-const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 eval(src + `
 ;(function(){
 TEAMS.push(...JSON.parse(fs.readFileSync(path.join(dir,'teams.json'),'utf8')));

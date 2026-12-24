@@ -22,7 +22,7 @@ if (arg === 'all') {                                               // fan out: o
   go();
 } else {
   let seed = 3; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(__SRCDIR, f), 'utf8')).join('\n');
+  const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(__SRCDIR, f), 'utf8')).join('\n');
   eval(src + `
   ;(function(){
   TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR, 'teams.json'), 'utf8')));

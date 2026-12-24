@@ -175,7 +175,7 @@ function setupSolo(W) {
   P.boxRel = T.pit.boxStart + P.boxIndex * T.pit.boxSpacing;           // start in the garage, roll out along the pit lane
   P.s = (T.pit.sEntry + P.boxRel) % T.L; P.d = T.pit.sign * (T.pit.laneOff + 3.4); P.v = 0; P.pitState = 3; P.pitD0 = P.d;
   P.cp = 0; P.lap = 0; P.timing = false;
-  P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); };
+  P.onPitExit = () => { if (!P.pitFree) P.placeAt(T, P.s, P.d, P.v); };
   trackPose(P, T, 0); P.savePose();
   W.session.state = 'running'; W.session.maxLaps = W.session.type === 'quali' ? 6 : 999;
   if (W.session.type === 'quali') { W.aiQuali = null; W.aiQ = null; W.qk = null; }
@@ -556,7 +556,7 @@ function stepFailures(W, h) {
 function pitRevs(P) {
   const sp = P.spec, k = 30 / Math.PI / sp.R, box = P.pitState === 2; let g = 1; while (g < 8 && P.v * sp.gears[g] * k > 11500) g++;
   P.gear = g; P.rpm = Math.max(sp.idle, P.v * sp.gears[g] * k); P.deployW = P.harvestW = P.kerb = 0;
-  P.ctl = Object.assign({}, P.ctl, { thr: box ? 0 : P.pitIn ? P.pitIn.thr : 0.25, brk: box ? 0 : P.pitIn ? P.pitIn.brk : 0 });
+  P.ctl = Object.assign({}, P.ctl, { thr: box ? 0 : 0.25, brk: 0 });
 }
 function stepLocalPlayer(W, P, h, input, racing) {
   if (!P.pitState && !P.retired && W.onMessage) {           // facing / driving the wrong way round the lap: warn the driver
@@ -573,7 +573,12 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; if (P.pitIn && ((W.assistsFor && W.assistsFor(P)) || W.assists || {}).autoLim) P.pitLim = true; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
+  const byAI = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot;
+  if (P.pitState && !byAI) pitDrive(W, P, h, input, (W.assistsFor && W.assistsFor(P)) || W.assists || {});
+  else if (P.pitState) {                                      // the AI at the wheel: along the lane's set path
+    if (P.pitFree) { P.pitFree = false; P.pitD0 = P.d; P.railT = 5; }
+    pitStep(P, h, W); pitRevs(P); trackPose(P, T, h);
+  }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field
@@ -591,6 +596,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     const A0 = (W.assistsFor && W.assistsFor(P)) || W.assists;
     const A = auto ? Object.assign({}, A0, { steer: true, tc: Math.max(1, A0.tc), abs: true, autoGear: true, autoAero: true }) : A0;
     const ctl = playerControls(P, raw, A, h);
+    if (!byAI && A.autoLim && P.pitRequest && !form && !red) pitApproach(P, T, ctl);
     P.wearScale = W.wearScale;
     for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); playerWalls(W, P); }
     if (input.ot) activateOvertake(P);
@@ -605,12 +611,13 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     if (!form && !red) {                                       // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
       const rel = T.pit.rel(trackIdx(T, P.s));
-      if (!P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+      if (auto && !P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+      if (!byAI && pitEntering(W, P)) { pitArrive(W, P); P.onPitExit = null; }
     }
     if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * (W.qk && SS.type === 'quali' ? (Math.min(W.qk.part, 2) + 1) * QK_LAPS + 1 - P.lap : 1.25)) {   // practice/quali: called in to refuel (knockout: only if the part's laps would not be covered)
       P.lowFuelCall = true; if (!P.pitRequest) P.pitRequest = P.compound; W.onMessage && W.onMessage(P, 'BOX THIS LAP — fuel low, refuel in the garage');
     }
-    if (P.pitRequest && !form && !red) {
+    if (byAI && P.pitRequest && !form && !red) {
       const f = fwdDist(T, prevS, T.pit.sEntry);
       const rel = T.pit.rel(trackIdx(T, P.s));
       if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.rampIn * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
@@ -627,7 +634,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.fuel <= 0 && P.v < 1) { P.stall = (P.stall || 0) + h; if (P.stall > 4 && !P.finished) { P.retired = true; W.onMessage && W.onMessage(P, 'OUT OF FUEL — retired'); } }
   }
   if (racing) updateTiming(W, P, prevS, h);
-  if (!P.pitState) P.updatePose(T);
+  if (!P.pitState || P.pitFree) P.updatePose(T);
   if (W.session.type !== 'race' && P.timing && !P.pitState) {           // ghost samples of the lap in progress
     const t = W.time - P.lapStart, r = P.ghostRec || (P.ghostRec = []);
     if (r.length && t < r[r.length - 1][0]) { if (t < 0.5) r.length = 0; else while (r.length && r[r.length - 1][0] > t) r.pop(); }   // new lap / flashback

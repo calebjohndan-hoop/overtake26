@@ -2,7 +2,7 @@
 const __SRCDIR = require('fs').existsSync(require('path').join(__dirname, 'p1_core.js')) ? __dirname : require('path').join(__dirname, '..');   // sources live one folder up
 const fs = require('fs'), path = require('path');
 let seed = 1; Math.random = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const src = ['simhz0.js','p1_core.js','p2_track.js','p3_physics.js','p4_ai.js','p5_session.js'].map(f => fs.readFileSync(path.join(__SRCDIR, f), 'utf8')).join('\n');
+const src = ['simhz0.js','p1_core.js','p2_track.js','p3_physics.js','p4_ai.js','p4a_pitdrive.js','p5_session.js'].map(f => fs.readFileSync(path.join(__SRCDIR, f), 'utf8')).join('\n');
 eval(src + `
 ;(function(){
 TEAMS.push(...JSON.parse(fs.readFileSync(path.join(__SRCDIR,'teams.json'),'utf8')));

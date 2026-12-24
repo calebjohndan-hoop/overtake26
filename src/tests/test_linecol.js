@@ -1,7 +1,7 @@
 // Racing-line assist colours: count colour runs shorter than 8 m (visible stripes / speckles) on every circuit.
 const __SRCDIR = require('fs').existsSync(require('path').join(__dirname, 'p1_core.js')) ? __dirname : require('path').join(__dirname, '..');   // sources live one folder up
 const fs = require('fs'), path = require('path'), dir = __SRCDIR;
-const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const p6 = fs.readFileSync(path.join(dir, process.env.P6 || 'p6_render.js'), 'utf8');
 const a0 = p6.indexOf("    const PAL = "), PCBLOCK = a0 >= 0 ? p6.slice(a0, p6.indexOf("const pc = i => PAL[cls[i]];") + "const pc = i => PAL[cls[i]];".length) : (l => l.slice(l.indexOf("const pc")))(p6.split(String.fromCharCode(10)).find(x => x.includes("const pc = i =>")));
 eval(src + `

@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const V8Voice = require('./v8_dsp.js'), { v8Drive, v8AiRpm, V8_RPM } = require('./v8_drive.js');
 const { stats, wav, orders, SR } = (() => { const m = require('./v8_render.js'); return m; })();
 const dir = __SRCDIR, track = process.argv[2] || 'monza', SEC = +(process.argv[3] || 40);
-const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const log = [];
 eval(src + `
 ;(function(){

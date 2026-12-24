@@ -4,7 +4,7 @@
 // node src/tests/test_telemetry.js [track]
 const fs = require('fs'), path = require('path'), SRC = path.join(__dirname, '..');
 let seed = 5; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-eval(['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n') + `
+eval(['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n') + `
 ;(function () {
   TEAMS.push(...JSON.parse(fs.readFileSync(path.join(SRC, 'teams.json'), 'utf8')));
   const cal = JSON.parse(fs.readFileSync(path.join(SRC, 'calendar.json'), 'utf8')), id = process.argv[2] || 'monza';

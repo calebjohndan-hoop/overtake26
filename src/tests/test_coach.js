@@ -2,7 +2,7 @@
 // flickers (a state that changes and changes back within 10 frames) - each one is a visible colour flash.
 const __SRCDIR = require('fs').existsSync(require('path').join(__dirname, 'p1_core.js')) ? __dirname : require('path').join(__dirname, '..');   // sources live one folder up
 const fs = require('fs'), path = require('path'), dir = __SRCDIR;
-const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const p7 = fs.readFileSync(path.join(dir, process.env.P7 || 'p7_ui.js'), 'utf8');
 const body = p7.slice(p7.indexOf('  updateCoach(W, P, A) {'), p7.indexOf('  updatePitBoard(W, P) {'));
 eval(src + `

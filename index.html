@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-azKV/k/K41CV8lNDHQ2ADQDaR5PQcrxoegHeCt7sulc=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-XJmiFWeuBSCW0HOkShVs8iNcSQXVjOyKqXoSJ8HG61Y=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -1170,8 +1170,8 @@ class PlayerCar extends CarBase {
   updatePose(T) {
     const tp = this.tp.x !== undefined ? this.tp : sampleTrack(T, this.s, _tp2);
     const dpsi = _wrapA(this.psi - Math.atan2(tp.ty, tp.tx));
-    const P = this.pose; P.x = this.x; P.y = this.y; P.h = tp.h - this.d * Math.tan(tp.bank || 0) + (this.kerb ? Math.sin(performance.now() * 0.09) * 0.012 * this.kerb : 0);
-    P.yaw = this.psi; P.pitch = Math.atan(tp.slope) * Math.cos(dpsi) + this.axF * 0.0002; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0005 - (tp.bank || 0) * Math.cos(dpsi);
+    const P = this.pose; P.x = this.x; P.y = this.y; P.h = tp.h - this.d * Math.tan(tp.bank || 0) - (this.tunH || 0) + (this.kerb ? Math.sin(performance.now() * 0.09) * 0.012 * this.kerb : 0);
+    P.yaw = this.psi; P.pitch = Math.atan(tp.slope - (this.tunH ? this.tunSlope || 0 : 0)) * Math.cos(dpsi) + this.axF * 0.0002; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0005 - (tp.bank || 0) * Math.cos(dpsi);
     P.steer = this.delta;
     for (let i = 0; i < 3; i++) this.wAng[i] = (this.wAng[i] || 0);
     P.spin = this.wAng[2];
@@ -1217,10 +1217,11 @@ class PlayerCar extends CarBase {
     for (let i = 0; i < 4; i++) {
       const di = this.d + WP[i][0] * sd + WP[i][1] * cd;
       let sf = SURF.ASPHALT;
-      if (di > T.wl[i0]) sf = (di - T.wl[i0] < 1.4 && T.kerbL[i0]) ? SURF.KERB : T.surfL[i0];
+      if (this.pitState) { onTrack++; inLimits++; }                          // the pit lane is asphalt all over
+      else if (di > T.wl[i0]) sf = (di - T.wl[i0] < 1.4 && T.kerbL[i0]) ? SURF.KERB : T.surfL[i0];
       else if (di < -T.wr[i0]) sf = (-di - T.wr[i0] < 1.4 && T.kerbR[i0]) ? SURF.KERB : T.surfR[i0];
       else onTrack++;
-      if (di <= T.wl[i0] + 0.25 && di >= -T.wr[i0] - 0.25) inLimits++;      // a tyre still touching the white line is on track
+      if (!this.pitState && di <= T.wl[i0] + 0.25 && di >= -T.wr[i0] - 0.25) inLimits++;      // a tyre still touching the white line is on track
       this.surf[i] = sf; if (sf === SURF.KERB) kerb++;
       offDrag += SURF_DRAG[sf];
       this.mu[i] = TYRE.mu0 * cmpMu(cmp) * tyreTempGrip(this.tyreT[i], cmp) * tyreWearGrip(this.tyreW[i]) * loadSensMu(Fz[i]) * SURF_MU[sf] * T.grip * (sf === SURF.KERB ? 1 - 0.35 * TRACK_WET : sf === SURF.GRASS ? 1 - 0.4 * TRACK_WET : 1);
@@ -1919,14 +1920,14 @@ function pitStep(car, dt, W) {
   const lane = p.sign * p.laneOff, boxLane = p.sign * (p.laneOff + 3.4);
   if (car.pitState === 2) {
     car.v = 0; car.pitTimer -= dt;
-    if (car.pitTimer <= 0) { car.pitState = 3; }
+    if (car.pitTimer <= 0 && !W.cars.some(o => o.pitFree && o.pitState && o.pitState !== 2 && o.v > 4 && fwdDist(T, o.s, car.s) < 22)) car.pitState = 3;   // the crew holds the car while someone drives past
     return;
   }
   let vT, dT, stopA = 0, stopV = 0.8, exitRoad = false;
   if (rel < p.rampIn) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
     const toLine = p.rampIn - 3 - rel, mu = pitMu(car, T), sp = car.spec;
     vT = pitInV(p, toLine);
-    if (!car.pitIn && car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
+    if (car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
     { stopA = Math.min(pmDecel(car.v, mu, car.mass, sp.ClA_c, sp.CdA_c), Math.max(pmDecel(car.v, mu * 0.85, car.mass, sp.ClA_c, sp.CdA_c), (car.v * car.v - p.limit * p.limit) / (2 * Math.max(0.05, toLine)))); stopV = p.limit - 0.05; }
     dT = lerp(car.pitD0, lane, smooth01(rel / p.rampIn));
   }
@@ -1939,8 +1940,6 @@ function pitStep(car, dt, W) {
     if (p.tunnel) vT = Math.min(70, p.tunnel.vmax(rel), rel > p.len - p.tunnel.merge ? vT : 70);   // its own road: its own bends, the track's only where it merges
   }
   else { vT = p.limit; dT = lane; }
-  const drv = car.pitIn, inZone = rel >= p.rampIn && rel <= p.len - p.rampOut;   // a human driving: throttle and brake are theirs, the lane is the path
-  if (drv && !exitRoad) vT = car.pitLim ? p.limit - 0.05 : 95;
   if (car.pitState === 1) {
     const toBox = car.boxRel - rel;
     if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
@@ -1963,16 +1962,14 @@ function pitStep(car, dt, W) {
   // out of the box: a steady launch, ~0.7 g, up to the limiter (about 3.3 s, as at Spa 2026); past the exit line it is full power, ~1.3 g
   const launch = car.pitState === 3 && !exitRoad;
   const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : launch ? clamp((vT - car.v) * 6, -28, 7) : clamp((vT - car.v) * 3, -28, 9)) * dt;
-  let vN = vNext;
-  if (drv) { vN = Math.max(0, car.v + (drv.thr * (exitRoad ? 13 : 9) - drv.brk * 30 - 0.8) * dt); if (vN > vT) vN = Math.max(vT, car.v - 28 * dt); }
-  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vN, car.v - stopA * dt)) : Math.max(0, vN);
-  if (drv && inZone) for (const [n, over] of [[1, 0.15], [2, 5.6]]) if (car.v > p.limit + over && (car.pitSpeeding || 0) < n) { car.pitSpeeding = n; pitSpeeding(W, car, car.v, n); }   // 0.5 km/h tolerance; 20 km/h over is a second, bigger offence
+  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vNext, car.v - stopA * dt)) : Math.max(0, vNext);
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
     const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
     if (gap < 6) dT = p.sign * lerp((q + li - Math.sqrt(gap * gap + 4)) / 2, q, smooth01((gap - 3) / 3));
   }
   // real sideways speed along the (smooth) pit-lane path: the pose turns the car into the direction it travels
+  if (car.railT > 0) { car.railT -= dt; dT = car.d + clamp(dT - car.d, -4 * dt, 4 * dt); }   // the AI has just taken over from a person: ease onto the path
   car.latV = (dT - car.d) / dt; car.d = dT;
   car.s = (car.s + car.v * dt / (p.tunnel && exitRoad ? p.tunnel.J(rel) : 1)) % T.L;   // the tunnel road is its own road: advance by its length
   if (p.tunnel) {                                                   // under the track: the car runs below the surface
@@ -2098,9 +2095,9 @@ const CAR_CIRCLES = [1.8, 0.1, -1.7];
 function playerCarCollisions(W) {
   const T = W.T;
   for (const P of W.players) {
-    if (P.pitState || P.retired) continue;
+    const pit = P.pitState > 0 && P.pitFree; if ((P.pitState && !pit) || P.retired) continue;
     for (const o of W.cars) {
-      if (o === P || o.retired || o.pitState || o.hidden) continue;
+      if (o === P || o.retired || o.hidden || (o.pitState > 0) !== pit || (pit && o.ai && o.pitHeld > 8)) continue;
       const ox = o.local ? o.x : o.pose.x, oy = o.local ? o.y : o.pose.y, oyaw = o.local ? o.psi : o.pose.yaw;
       const dx0 = ox - P.x, dy0 = oy - P.y; if (dx0 * dx0 + dy0 * dy0 > 64) continue;
       const pc = Math.cos(P.psi), ps = Math.sin(P.psi), ac = Math.cos(oyaw), as = Math.sin(oyaw), r = 0.98;
@@ -2111,13 +2108,13 @@ function playerCarCollisions(W) {
         if (pen > best) { best = pen; nx = dx / d; ny = dy / d; cx = (px + qx) / 2; cy = (py + qy) / 2; hitA = oa; hitB = ob; }
       }
       if (best <= 0) continue;
-      const share = o.ai || o.local ? 0.55 : 1.0;
+      const share = !pit && (o.ai || o.local) ? 0.55 : 1.0;      // in the pit lane the other car holds its line
       P.x += nx * best * share; P.y += ny * best * share;
       sampleTrack(T, o.s, _cc);
       let ovx, ovy;
-      if (o.local) { ovx = o.vx * ac - o.vy * as; ovy = o.vx * as + o.vy * ac; o.x -= nx * best * 0.45; o.y -= ny * best * 0.45; }
+      if (o.local) { ovx = o.vx * ac - o.vy * as; ovy = o.vx * as + o.vy * ac; if (!pit) { o.x -= nx * best * 0.45; o.y -= ny * best * 0.45; } }
       else { ovx = o.v * _cc.tx + (o.latV || 0) * _cc.nx; ovy = o.v * _cc.ty + (o.latV || 0) * _cc.ny; }
-      if (o.ai) { o.s = (o.s - (nx * _cc.tx + ny * _cc.ty) * best * 0.45 + T.L) % T.L; o.d -= (nx * _cc.nx + ny * _cc.ny) * best * 0.45; const oi = trackIdx(T, o.s); o.d = clamp(o.d, -(Math.min(T.barR[oi], T.inR[oi]) - 1.1), Math.min(T.barL[oi], T.inL[oi]) - 1.1); }   // shoved, but never through the barrier
+      if (o.ai && !pit) { o.s = (o.s - (nx * _cc.tx + ny * _cc.ty) * best * 0.45 + T.L) % T.L; o.d -= (nx * _cc.nx + ny * _cc.ny) * best * 0.45; const oi = trackIdx(T, o.s); o.d = clamp(o.d, -(Math.min(T.barR[oi], T.inR[oi]) - 1.1), Math.min(T.barL[oi], T.inL[oi]) - 1.1); }   // shoved, but never through the barrier
       const pvx = P.vx * pc - P.vy * ps, pvy = P.vx * ps + P.vy * pc;
       const rel = (pvx - ovx) * nx + (pvy - ovy) * ny;
       if (rel < 0) {
@@ -2138,7 +2135,7 @@ function playerCarCollisions(W) {
         contactDamage(W, P, hitA, latP, sideP, sev, closing * 1.2);
         if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
         // a hard hit to the side or the rear corner of an AI car spins it
-        if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
+        if (o.ai && !pit && !o.spinOut && !o.failing && W.session.type === 'race') {
           // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round. A square hit
           // on the middle of the gearbox pushes the car along instead: the rear corner is the outer ~0.55 m of the rear (|lat| > 0.45)
           const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, latO, t: W.time };
@@ -2149,7 +2146,8 @@ function playerCarCollisions(W) {
           }
         }
         // damage after the spin check: a hit hard enough to break the suspension still spins the car first (it then pulls off)
-        if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
+        if (pit) pitContact(W, P, o, closing);
+        else if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
       }
     }
   }
@@ -2295,7 +2293,9 @@ function playerWalls(W, P) {
   const T = W.T, i = P.ti, half = 1.0;
   const out = P.d > 0 ? P.d - (T.barL[i] - half) : -P.d - (T.barR[i] - half);
   if (out <= 0) return;
-  const sg = P.d > 0 ? 1 : -1, nx = P.tp.nx * sg, ny = P.tp.ny * sg;      // outward normal
+  const sg = P.d > 0 ? 1 : -1; wallPush(W, P, out, P.tp.nx * sg, P.tp.ny * sg, sg);
+}
+function wallPush(W, P, out, nx, ny, sg) {                              // n: outward normal, into the wall
   P.x -= nx * out; P.y -= ny * out;
   const c = Math.cos(P.psi), s = Math.sin(P.psi);
   let wx = P.vx * c - P.vy * s, wy = P.vx * s + P.vy * c;
@@ -2418,6 +2418,125 @@ function simulateFlyingLap(W, car, cmp = 'S') {
     prev = sim.s;
   }
   return 999;
+}
+
+// =====================================================================================
+//  6b. DRIVING THE PIT LANE YOURSELF — the same car physics as on the track, between the pit wall and the garages.
+//      You steer, brake, reverse and stop on your own marks; the rules are the stewards' (see pitRules).
+//      q = distance from the centre line toward the pit side, rel = distance from the start of the pit entry.
+// =====================================================================================
+const pitQ = (T, P) => P.d * T.pit.sign, pitEdge = (T, i) => T.pit.sign > 0 ? T.wl[i] : T.wr[i];
+// where the solid line between the track and the entry / exit road lies; null where there is none
+function pitLineQ(T, rel) {
+  const p = T.pit, ex = p.len - p.rampOut, O = pitOpen(T); let u;
+  if (rel < p.rampIn) u = (rel - O.in) / (p.rampIn - O.in); else if (rel > ex && !p.tunnel) u = (p.len - rel - O.out) / (p.rampOut - O.out); else return null;
+  if (u < 0) return null;
+  const i = trackIdx(T, p.sEntry + rel), e = pitEdge(T, i) + 0.4;
+  return Math.min(lerp(e, p.wallOff, smooth01(u)), Math.max(e, p.lim[i] - 3));
+}
+// how much of the entry and exit road has no solid line, where you may still change your mind: at least 45 m where the road is long enough.
+// Where a hairpin squeezes the road onto the track (Austin's entry, Spa's exit) it only opens past the bend: sqIn / sqOut.
+function pitOpen(T) {
+  const p = T.pit; if (p.open) return p.open;
+  const tight = r => { const i = trackIdx(T, p.sEntry + r); return p.lim[i] < pitEdge(T, i) + 5; }, O = { sqIn: 0, sqOut: 0 };
+  for (let r = 0; r < p.rampIn * 0.8; r += 2) if (tight(r)) O.sqIn = r;
+  for (let r = 0; r < p.rampOut * 0.8; r += 2) if (tight(p.len - r)) O.sqOut = r;
+  const open = (L, sq) => sq + (L - sq) * clamp(45 / (L - sq), 0.35, 0.7);
+  O.in = open(p.rampIn, O.sqIn); O.out = open(p.rampOut, O.sqOut);
+  return p.open = O;
+}
+// the pit wall, the garage fronts and the walls of a tunnel road; a car standing across the lane is longer than it is wide
+function pitWalls(W, P) {
+  const T = W.T, p = T.pit, g = p.sign, i = P.ti, rel = fwdDist(T, p.sEntry, P.s), ex = p.len - p.rampOut, X = p.tunnel, q = pitQ(T, P);
+  const a = P.psi - Math.atan2(P.tp.ty, P.tp.tx), size = th => Math.abs(Math.cos(a - th)) * 0.95 + Math.abs(Math.sin(a - th)) * 2.5;
+  if (X && rel > ex && rel < p.len - X.merge) {                    // its own road: walls 4.7 m either side of its middle, along its own direction
+    const dd = (X.d(rel + 1) - X.d(rel - 1)) / 2, l = Math.hypot(1, dd), off = (P.d - X.d(rel)) / l, out = Math.abs(off) - (X.hw - size(Math.atan(dd))), s = Math.sign(off);
+    if (out > 0) wallPush(W, P, out, s * (P.tp.nx - dd * P.tp.tx) / l, s * (P.tp.ny - dd * P.tp.ty) / l, s);
+    return;
+  }
+  const push = (out, sg) => { if (out > 0) wallPush(W, P, out, P.tp.nx * sg, P.tp.ny * sg, sg); };
+  if (rel >= p.rampIn && rel <= ex) {
+    push(p.wallOff + 0.15 + size(0) - q, -g);
+    push(q - (Math.max(p.wallOff + 4, Math.min(p.laneOff + 7.4, p.lim[i] + 2.5)) - size(0)), g);
+  } else if (q > 0) push(q - (Math.min(Math.max(g > 0 ? T.barL[i] : T.barR[i], p.outerOff), Math.max(p.lim[i] * 1.3, pitEdge(T, i) + 4)) - size(0)), g);
+  else playerWalls(W, P);
+}
+// the limiter cuts the power at the limit; the automatic one (a driver aid) also brakes for the line
+function pitLimiter(P, p, rel, ctl, auto) {
+  const ex = p.len - p.rampOut; if (rel > ex) { P.pitLim = false; return; }
+  if (auto) P.pitLim = true;
+  if (auto && ctl.brk < 0.05) { const over = P.v - Math.max(p.limit - 0.05, rel < p.rampIn ? pitInV(p, p.rampIn - 3 - rel) : 0); if (over > 0.15) { ctl.brk = clamp(0.12 + over * 0.16, 0, 1); ctl.thr = 0; } }
+  if (P.pitLim && P.gear > 0) ctl.thr *= clamp((p.limit - 0.05 - P.v) / 0.5, 0, 1);
+}
+// called in, close to the pit side and near the entry: the same aid starts braking on the track where the entry road is short
+function pitApproach(P, T, ctl) {
+  const p = T.pit, to = fwdDist(T, P.s, p.sEntry), rel = to > T.L / 2 ? to - T.L : to; if (rel > 320 || rel < -p.rampIn || pitQ(T, P) < pitEdge(T, P.ti) - 3.4) return;
+  const over = P.v - pitInV(p, p.rampIn - 3 + rel); if (over > 0.15 && ctl.brk < 0.05) { ctl.brk = clamp(0.12 + over * 0.16, 0, 1); ctl.thr = 0; }
+}
+function pitPenalty(W, P, key, sec, why) {                          // each offence once per visit; only a warning outside the race
+  const F = P.pitFoul || (P.pitFoul = {}); if (F[key] || P.finished) return; F[key] = true;
+  if (W.session.type === 'race') givePenalty(W, P, sec, why); else W.onMessage && W.onMessage(P, `PIT LANE WARNING — ${why}`);
+}
+function pitRules(W, P, rel, h) {
+  const T = W.T, p = T.pit, q = pitQ(T, P), ex = p.len - p.rampOut, zone = rel >= p.rampIn && rel <= ex, fast = q < p.laneOff + 1.7;
+  if (zone) for (const [n, over] of [[1, 0.15], [2, 5.6]]) if (P.v > p.limit + over && (P.pitSpeeding || 0) < n) { P.pitSpeeding = n; pitSpeeding(W, P, P.v, n); }
+  const line = pitLineQ(T, rel), side = line == null ? 0 : q < line - 0.2 ? -1 : q > line + 0.2 ? 1 : P.pitSide || 0;
+  if (side < 0 && P.pitSide > 0) pitPenalty(W, P, 'line', 5, rel < p.rampIn ? 'crossing the pit-entry line' : 'crossing the pit-exit line');
+  P.pitSide = side;
+  // against the traffic: a car may be put back a few metres to its marks, no further
+  const step = rel - (P.pitRel ?? rel); P.pitRel = rel; if (Math.abs(step) < 5) P.pitBack = step < 0 ? (P.pitBack || 0) - step : Math.max(0, (P.pitBack || 0) - step * 0.5);
+  if (P.pitBack > 15) pitPenalty(W, P, 'back', 10, 'driving the wrong way in the pit lane');
+  P.pitStill = zone && fast && P.v < 0.5 ? (P.pitStill || 0) + h : 0;
+  if (P.pitStill > 10) pitPenalty(W, P, 'block', 5, 'blocking the pit lane');
+  if (P.pitState === 3 && P.stops && !P.pitOut && q < p.laneOff + 1.2) {   // first metres in the fast lane after the stop
+    P.pitOut = true;
+    if (W.cars.some(o => { const g = fwdDist(T, o.s, P.s); return o !== P && o.pitState && o.pitState !== 2 && !o.retired && g < 14 && o.v > P.v + 3 && Math.abs(o.d * p.sign - p.laneOff) < 2.2; })) pitPenalty(W, P, 'release', 5, 'unsafe release');
+  }
+}
+// other cars in the lane: solid, and a hit is the fault of whoever drove into the other
+function pitContact(W, P, o, closing) {
+  if (closing > 1.5 && P.v > (o.v || 0)) pitPenalty(W, P, 'hit' + o.idx, closing > 6 ? 10 : 5, `causing a collision in the pit lane with ${o.driver.code}`);
+}
+function pitArrive(W, P) {                                         // onto the entry road
+  P.pitCalled = !!P.pitRequest; if (!P.pitRequest) P.pitRequest = P.compound;
+  P.nextCompound = P.pitRequest; enterPit(P, W); if (!P.pitState) return;
+  Object.assign(P, { pitFree: true, pitFoul: {}, pitSide: 0, pitRel: null, pitBack: 0, pitStill: 0, pitOut: false, pitMiss: false });
+  const rel = fwdDist(W.T, W.T.pit.sEntry, P.s), line = pitLineQ(W.T, rel);
+  if (line != null && rel > pitOpen(W.T).in + 0.12 * W.T.pit.rampIn) pitPenalty(W, P, 'line', 5, 'crossing the pit-entry line');   // dived in over the solid line
+}
+// is a car driven by a person turning into the pit entry?
+function pitEntering(W, P) {
+  const T = W.T, p = T.pit, rel = fwdDist(T, p.sEntry, P.s); if (rel >= p.rampIn || rel < pitOpen(T).sqIn) return false;
+  return pitQ(T, P) > pitEdge(T, P.ti) + (P.pitRequest ? -0.6 : 0.9);
+}
+function pitDrive(W, P, h, input, A) {
+  const T = W.T, p = T.pit;
+  if (!P.pitFree) { const y = P.pose.yaw, r = P.pitState; P.placeAt(T, P.s, P.d, P.v); P.psi = y; Object.assign(P, { pitFree: true, pitFoul: P.pitFoul || {}, pitSide: 0, pitRel: null, pitBack: 0, pitStill: 0, pitOut: false, pitState: r }); }   // from the garage, or taking over from the AI
+  if (P.pitState === 2) {                                          // on the jacks
+    P.vx = P.vy = P.r = P.v = 0; P.w = [0, 0, 0]; P.gear = 1; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 5000 : P.spec.idle) - P.rpm) * 0.08; Object.assign(P.ctl, { thr: 0, brk: 0 }); P.brkLight = 1;
+    if ((P.pitTimer -= h) <= 0) P.pitState = 3;
+    return;
+  }
+  const ctl = playerControls(P, input, A, h); ctl.aeroOpen = false;
+  pitLimiter(P, p, fwdDist(T, p.sEntry, P.s), ctl, A.autoLim);
+  for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); pitWalls(W, P); }
+  const rel = fwdDist(T, p.sEntry, P.s), q = pitQ(T, P), ex = p.len - p.rampOut, X = p.tunnel;
+  if (X) { const d0 = X.depth(rel); P.tunH = d0; P.tunSlope = X.depth(rel + 1) - d0; }
+  pitRules(W, P, rel, h);
+  if (P.pitState === 1) {
+    const da = rel - P.boxRel, dq = q - (p.laneOff + 3.4), off = Math.hypot(da, dq);
+    if (P.v < 0.4 && Math.abs(da) < 2.6 && Math.abs(dq) < 1.9 && Math.cos(P.psi - Math.atan2(P.tp.ty, P.tp.tx)) > 0.85) {
+      P.pitState = 2; P.v = 0; doPitService(P, W);
+      const late = off > 0.9 ? (off - 0.9) * 0.6 : 0;                // the crew carries its guns and jacks to the car
+      if (late) { P.pitTimer += late; P.pitPlan.total += late; P.pitPlan.work += late; P.lastStopTime = P.pitPlan.work; W.onMessage && W.onMessage(P, `Off your marks by ${off.toFixed(1)} m — the crew had to move (+${late.toFixed(1)} s)`); }
+    } else if (da > 4 && !P.pitMiss) { P.pitMiss = true; W.onMessage && W.onMessage(P, 'You drove past your box — back up a few metres, or drive on'); }
+  }
+  // out of the lane: rejoined, stayed on the track side of the pit wall, turned back, or reached the end of the exit road
+  const track = !(X && rel > ex) ? q < Math.min(pitEdge(T, P.ti), p.lim[P.ti] - 3) - 1 && (rel < p.rampIn || rel > ex) || (P.pitState === 1 && rel < p.rampIn + 8 && rel > p.rampIn && q < p.wallOff) : rel > p.len - X.merge && Math.abs(P.d) < pitEdge(T, P.ti) - 1;
+  if (track || rel > p.len - 0.5) {
+    const served = P.pitState === 3; P.pitState = 0; P.pitLim = false; P.tunH = P.tunSlope = 0; P.wantPit = false; P.pitFree = false;
+    if (served) { if (P.onPitExit) { P.onPitExit(); P.onPitExit = null; } P.pitRequest = null; } else if (!P.pitCalled) P.pitRequest = null;   // drove through without stopping: the call stands, if there was one
+  }
 }
 
 const SIM_HZ = 120, PHYS_SUB = 2;          // world tick 120 Hz; player cars integrate at 240 Hz
@@ -2597,7 +2716,7 @@ function setupSolo(W) {
   P.boxRel = T.pit.boxStart + P.boxIndex * T.pit.boxSpacing;           // start in the garage, roll out along the pit lane
   P.s = (T.pit.sEntry + P.boxRel) % T.L; P.d = T.pit.sign * (T.pit.laneOff + 3.4); P.v = 0; P.pitState = 3; P.pitD0 = P.d;
   P.cp = 0; P.lap = 0; P.timing = false;
-  P.onPitExit = () => { P.placeAt(T, P.s, P.d, P.v); };
+  P.onPitExit = () => { if (!P.pitFree) P.placeAt(T, P.s, P.d, P.v); };
   trackPose(P, T, 0); P.savePose();
   W.session.state = 'running'; W.session.maxLaps = W.session.type === 'quali' ? 6 : 999;
   if (W.session.type === 'quali') { W.aiQuali = null; W.aiQ = null; W.qk = null; }
@@ -2978,7 +3097,7 @@ function stepFailures(W, h) {
 function pitRevs(P) {
   const sp = P.spec, k = 30 / Math.PI / sp.R, box = P.pitState === 2; let g = 1; while (g < 8 && P.v * sp.gears[g] * k > 11500) g++;
   P.gear = g; P.rpm = Math.max(sp.idle, P.v * sp.gears[g] * k); P.deployW = P.harvestW = P.kerb = 0;
-  P.ctl = Object.assign({}, P.ctl, { thr: box ? 0 : P.pitIn ? P.pitIn.thr : 0.25, brk: box ? 0 : P.pitIn ? P.pitIn.brk : 0 });
+  P.ctl = Object.assign({}, P.ctl, { thr: box ? 0 : 0.25, brk: 0 });
 }
 function stepLocalPlayer(W, P, h, input, racing) {
   if (!P.pitState && !P.retired && W.onMessage) {           // facing / driving the wrong way round the lap: warn the driver
@@ -2995,7 +3114,12 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     return;
   }
-  if (P.pitState) { P.pitIn = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot ? null : input; if (P.pitIn && ((W.assistsFor && W.assistsFor(P)) || W.assists || {}).autoLim) P.pitLim = true; pitStep(P, h, W); pitRevs(P); if (P.pitState) trackPose(P, T, h); else P.pitLim = false; }
+  const byAI = P === W.players[0] && (W.autopilot || typeof globalThis.ot26Driver === 'function') || P.autopilot;
+  if (P.pitState && !byAI) pitDrive(W, P, h, input, (W.assistsFor && W.assistsFor(P)) || W.assists || {});
+  else if (P.pitState) {                                      // the AI at the wheel: along the lane's set path
+    if (P.pitFree) { P.pitFree = false; P.pitD0 = P.d; P.railT = 5; }
+    pitStep(P, h, W); pitRevs(P); trackPose(P, T, h);
+  }
   else if ((!racing && !form && !red) || (form && P.formParked)) {   // on the grid: brakes held, engine revs
     P.vx = P.vy = P.r = 0; P.w = [0, 0, 0]; P.rpm += ((input.thr > 0.1 ? 5000 + input.thr * 6500 : P.spec.idle) - P.rpm) * 0.08; P.gear = 1;
   } else if (form && (W.autopilot && P === W.players[0] || P.autopilot)) {   // AI driving the player's car: it drives the formation lap like the rest of the field
@@ -3013,6 +3137,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     const A0 = (W.assistsFor && W.assistsFor(P)) || W.assists;
     const A = auto ? Object.assign({}, A0, { steer: true, tc: Math.max(1, A0.tc), abs: true, autoGear: true, autoAero: true }) : A0;
     const ctl = playerControls(P, raw, A, h);
+    if (!byAI && A.autoLim && P.pitRequest && !form && !red) pitApproach(P, T, ctl);
     P.wearScale = W.wearScale;
     for (let k = 0; k < PHYS_SUB; k++) { P.step(h / PHYS_SUB, T, ctl); playerWalls(W, P); }
     if (input.ot) activateOvertake(P);
@@ -3027,12 +3152,13 @@ function stepLocalPlayer(W, P, h, input, racing) {
     }
     if (!form && !red) {                                       // drove into the pit-lane corridor beyond the wall line -> it's a pit stop
       const rel = T.pit.rel(trackIdx(T, P.s));
-      if (!P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+      if (auto && !P.pitRequest && rel < T.pit.rampIn && P.d * T.pit.sign > T.pit.wallOff + 0.5 && W.session.type !== 'quali') P.pitRequest = P.compound;
+      if (!byAI && pitEntering(W, P)) { pitArrive(W, P); P.onPitExit = null; }
     }
     if (W.session.type !== 'race' && !P.pitState && !P.lowFuelCall && P.fuel0 && P.fuel < W.fuelPerLap * (W.qk && SS.type === 'quali' ? (Math.min(W.qk.part, 2) + 1) * QK_LAPS + 1 - P.lap : 1.25)) {   // practice/quali: called in to refuel (knockout: only if the part's laps would not be covered)
       P.lowFuelCall = true; if (!P.pitRequest) P.pitRequest = P.compound; W.onMessage && W.onMessage(P, 'BOX THIS LAP — fuel low, refuel in the garage');
     }
-    if (P.pitRequest && !form && !red) {
+    if (byAI && P.pitRequest && !form && !red) {
       const f = fwdDist(T, prevS, T.pit.sEntry);
       const rel = T.pit.rel(trackIdx(T, P.s));
       if ((f > 0 && f <= fwdDist(T, prevS, P.s) + 0.01 && P.d * T.pit.sign > -4) || (rel < T.pit.rampIn * 0.8 && P.d * T.pit.sign > T.pit.wallOff + 0.5)) {
@@ -3049,7 +3175,7 @@ function stepLocalPlayer(W, P, h, input, racing) {
     if (P.fuel <= 0 && P.v < 1) { P.stall = (P.stall || 0) + h; if (P.stall > 4 && !P.finished) { P.retired = true; W.onMessage && W.onMessage(P, 'OUT OF FUEL — retired'); } }
   }
   if (racing) updateTiming(W, P, prevS, h);
-  if (!P.pitState) P.updatePose(T);
+  if (!P.pitState || P.pitFree) P.updatePose(T);
   if (W.session.type !== 'race' && P.timing && !P.pitState) {           // ghost samples of the lap in progress
     const t = W.time - P.lapStart, r = P.ghostRec || (P.ghostRec = []);
     if (r.length && t < r[r.length - 1][0]) { if (t < 0.5) r.length = 0; else while (r.length && r[r.length - 1][0] > t) r.pop(); }   // new lap / flashback

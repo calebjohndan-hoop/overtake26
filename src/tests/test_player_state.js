@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const dir = path.join(__dirname, '..');
 let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['simhz0.js', 'p1_core.js', 'p2_track.js', 'p3_physics.js', 'p4_ai.js', 'p4a_pitdrive.js', 'p5_session.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 eval(src + `
 ;(function(){
 TEAMS.push(...JSON.parse(fs.readFileSync(path.join(dir,'teams.json'),'utf8')));
@@ -27,9 +27,9 @@ assert.strictEqual(W.incidents.pend.length, 0); assert.deepStrictEqual(W.inciden
 P.finished = true; P.penalty = 10; doPitService(P, W); assert.strictEqual(P.penalty, 10); pitSpeeding(W, P, 40); assert.strictEqual(P.penalty, 10); P.finished = false; P.penalty = 0;
 
 // speeding: 5 s just over 80 km/h, 10 s more at 100 km/h or above (otherwise flat out beats the limiter), once each
-P.pitState = 1; P.boxRel = T.pit.boxStart + 200; P.pitSpeeding = 0; P.nextCompound = 'H'; P.s = (T.pit.sEntry + T.pit.rampIn + 5) % T.L; P.pitD0 = 0; P.pitIn = { thr: 0, brk: 0 };
-P.v = T.pit.limit + 0.1; pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 0); P.v = T.pit.limit + 1; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 5);
-P.v = 40; pitStep(P, 1e-3, W); pitStep(P, 1e-3, W); assert.strictEqual(P.penalty, 15, W.msgs.slice(-3).join());
+P.pitState = 1; P.boxRel = T.pit.boxStart + 200; P.pitSpeeding = 0; P.nextCompound = 'H'; P.s = (T.pit.sEntry + T.pit.rampIn + 5) % T.L; P.d = T.pit.sign * T.pit.laneOff; const rel1 = T.pit.rampIn + 5;
+P.v = T.pit.limit + 0.1; pitRules(W, P, rel1, 1e-3); assert.strictEqual(P.penalty, 0); P.v = T.pit.limit + 1; pitRules(W, P, rel1, 1e-3); pitRules(W, P, rel1, 1e-3); assert.strictEqual(P.penalty, 5);
+P.v = 40; pitRules(W, P, rel1, 1e-3); pitRules(W, P, rel1, 1e-3); assert.strictEqual(P.penalty, 15, W.msgs.slice(-3).join());
 
 // the garage repairs everything in practice
 const Q = mk('practice', 'monza'), D = Q.players[0]; D.floorDmg = 0.4; D.susp = { wheel: 0, broken: true }; D.suspPull = 0.012; doPitService(D, Q); assert(!D.floorDmg && !D.susp && !D.suspPull, 'repaired');
@@ -45,9 +45,9 @@ assert(fwdDist(R.T, A.s, C.s) < 30 && A.v < 0.5, 'queued ' + fwdDist(R.T, A.s, C
 
 // the automatic limiter keeps a full-throttle pit lane at 80 km/h without a penalty
 const L = mk('race', 'monza'), H = L.players[0]; go(L, 12); L.assists.autoLim = true;
-H.placeAt(L.T, L.T.pit.sEntry + 1, 0, 40); H.pitRequest = 'H'; H.nextCompound = 'H'; enterPit(H, L); assert.strictEqual(H.pitState, 1);
-let top = 0; for (let k = 0; k < 25 * SIM_HZ && H.pitState === 1; k++) { worldStep(L, 1 / SIM_HZ, { thr:1, brk:0, steer:0 }); if (fwdDist(L.T, L.T.pit.sEntry, H.s) > L.T.pit.rampIn) top = Math.max(top, H.v); }
-assert(H.pitState === 2 && !H.penalty && top * 3.6 < 80.5, 'auto limiter: ' + (top * 3.6).toFixed(1) + ' km/h, penalty ' + H.penalty);
+const pl = L.T.pit; H.pitRequest = 'H'; H.placeAt(L.T, pl.sEntry + pl.rampIn - 60, pl.sign * pl.laneOff, 40); worldStep(L, 1 / SIM_HZ, { thr:1, brk:0, steer:0 }); assert.strictEqual(H.pitState, 1); H.penalty = 0;
+let top = 0; for (let k = 0; k < 14 * SIM_HZ && fwdDist(L.T, pl.sEntry, H.s) < pl.len - pl.rampOut; k++) { worldStep(L, 1 / SIM_HZ, { thr:1, brk:0, steer:0 }); if (fwdDist(L.T, pl.sEntry, H.s) > pl.rampIn) top = Math.max(top, H.v); }
+assert(!H.penalty && top * 3.6 < 80.5 && top * 3.6 > 75, 'auto limiter: ' + (top * 3.6).toFixed(1) + ' km/h, penalty ' + H.penalty); H.pitState = 0; H.pitFree = false; H.pitRequest = null;
 
 // the place after a stop: never better than now, last of the runners when everyone is within the time it costs
 const loss = pitLossS(L); assert(loss > 12 && loss < 35, 'pit loss ' + loss.toFixed(1)); L.vsc = {}; assert(pitLossS(L) < loss - 3, 'cheaper under the VSC'); L.vsc = null;

@@ -49,8 +49,8 @@ class PlayerCar extends CarBase {
   updatePose(T) {
     const tp = this.tp.x !== undefined ? this.tp : sampleTrack(T, this.s, _tp2);
     const dpsi = _wrapA(this.psi - Math.atan2(tp.ty, tp.tx));
-    const P = this.pose; P.x = this.x; P.y = this.y; P.h = tp.h - this.d * Math.tan(tp.bank || 0) + (this.kerb ? Math.sin(performance.now() * 0.09) * 0.012 * this.kerb : 0);
-    P.yaw = this.psi; P.pitch = Math.atan(tp.slope) * Math.cos(dpsi) + this.axF * 0.0002; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0005 - (tp.bank || 0) * Math.cos(dpsi);
+    const P = this.pose; P.x = this.x; P.y = this.y; P.h = tp.h - this.d * Math.tan(tp.bank || 0) - (this.tunH || 0) + (this.kerb ? Math.sin(performance.now() * 0.09) * 0.012 * this.kerb : 0);
+    P.yaw = this.psi; P.pitch = Math.atan(tp.slope - (this.tunH ? this.tunSlope || 0 : 0)) * Math.cos(dpsi) + this.axF * 0.0002; P.roll = -Math.atan(tp.slope) * Math.sin(dpsi) + this.ayF * 0.0005 - (tp.bank || 0) * Math.cos(dpsi);
     P.steer = this.delta;
     for (let i = 0; i < 3; i++) this.wAng[i] = (this.wAng[i] || 0);
     P.spin = this.wAng[2];
@@ -96,10 +96,11 @@ class PlayerCar extends CarBase {
     for (let i = 0; i < 4; i++) {
       const di = this.d + WP[i][0] * sd + WP[i][1] * cd;
       let sf = SURF.ASPHALT;
-      if (di > T.wl[i0]) sf = (di - T.wl[i0] < 1.4 && T.kerbL[i0]) ? SURF.KERB : T.surfL[i0];
+      if (this.pitState) { onTrack++; inLimits++; }                          // the pit lane is asphalt all over
+      else if (di > T.wl[i0]) sf = (di - T.wl[i0] < 1.4 && T.kerbL[i0]) ? SURF.KERB : T.surfL[i0];
       else if (di < -T.wr[i0]) sf = (-di - T.wr[i0] < 1.4 && T.kerbR[i0]) ? SURF.KERB : T.surfR[i0];
       else onTrack++;
-      if (di <= T.wl[i0] + 0.25 && di >= -T.wr[i0] - 0.25) inLimits++;      // a tyre still touching the white line is on track
+      if (!this.pitState && di <= T.wl[i0] + 0.25 && di >= -T.wr[i0] - 0.25) inLimits++;      // a tyre still touching the white line is on track
       this.surf[i] = sf; if (sf === SURF.KERB) kerb++;
       offDrag += SURF_DRAG[sf];
       this.mu[i] = TYRE.mu0 * cmpMu(cmp) * tyreTempGrip(this.tyreT[i], cmp) * tyreWearGrip(this.tyreW[i]) * loadSensMu(Fz[i]) * SURF_MU[sf] * T.grip * (sf === SURF.KERB ? 1 - 0.35 * TRACK_WET : sf === SURF.GRASS ? 1 - 0.4 * TRACK_WET : 1);

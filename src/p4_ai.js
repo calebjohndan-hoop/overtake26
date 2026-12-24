@@ -344,14 +344,14 @@ function pitStep(car, dt, W) {
   const lane = p.sign * p.laneOff, boxLane = p.sign * (p.laneOff + 3.4);
   if (car.pitState === 2) {
     car.v = 0; car.pitTimer -= dt;
-    if (car.pitTimer <= 0) { car.pitState = 3; }
+    if (car.pitTimer <= 0 && !W.cars.some(o => o.pitFree && o.pitState && o.pitState !== 2 && o.v > 4 && fwdDist(T, o.s, car.s) < 22)) car.pitState = 3;   // the crew holds the car while someone drives past
     return;
   }
   let vT, dT, stopA = 0, stopV = 0.8, exitRoad = false;
   if (rel < p.rampIn) {                                             // off the throttle into the entry, then brake like for a corner to cross the line at the limit
     const toLine = p.rampIn - 3 - rel, mu = pitMu(car, T), sp = car.spec;
     vT = pitInV(p, toLine);
-    if (!car.pitIn && car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
+    if (car.v > p.limit && pmBrakeDist(car.v, p.limit, mu * 0.8, car.mass, sp.ClA_c, sp.CdA_c) >= toLine - 1)   // a little short of the car's limit
     { stopA = Math.min(pmDecel(car.v, mu, car.mass, sp.ClA_c, sp.CdA_c), Math.max(pmDecel(car.v, mu * 0.85, car.mass, sp.ClA_c, sp.CdA_c), (car.v * car.v - p.limit * p.limit) / (2 * Math.max(0.05, toLine)))); stopV = p.limit - 0.05; }
     dT = lerp(car.pitD0, lane, smooth01(rel / p.rampIn));
   }
@@ -364,8 +364,6 @@ function pitStep(car, dt, W) {
     if (p.tunnel) vT = Math.min(70, p.tunnel.vmax(rel), rel > p.len - p.tunnel.merge ? vT : 70);   // its own road: its own bends, the track's only where it merges
   }
   else { vT = p.limit; dT = lane; }
-  const drv = car.pitIn, inZone = rel >= p.rampIn && rel <= p.len - p.rampOut;   // a human driving: throttle and brake are theirs, the lane is the path
-  if (drv && !exitRoad) vT = car.pitLim ? p.limit - 0.05 : 95;
   if (car.pitState === 1) {
     const toBox = car.boxRel - rel;
     if (toBox < 35) dT = lerp(lane, boxLane, smooth01(1 - toBox / 35));
@@ -388,16 +386,14 @@ function pitStep(car, dt, W) {
   // out of the box: a steady launch, ~0.7 g, up to the limiter (about 3.3 s, as at Spa 2026); past the exit line it is full power, ~1.3 g
   const launch = car.pitState === 3 && !exitRoad;
   const vNext = car.v + (exitRoad ? clamp((vT - car.v) * 6, -28, 13) : launch ? clamp((vT - car.v) * 6, -28, 7) : clamp((vT - car.v) * 3, -28, 9)) * dt;
-  let vN = vNext;
-  if (drv) { vN = Math.max(0, car.v + (drv.thr * (exitRoad ? 13 : 9) - drv.brk * 30 - 0.8) * dt); if (vN > vT) vN = Math.max(vT, car.v - 28 * dt); }
-  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vN, car.v - stopA * dt)) : Math.max(0, vN);
-  if (drv && inZone) for (const [n, over] of [[1, 0.15], [2, 5.6]]) if (car.v > p.limit + over && (car.pitSpeeding || 0) < n) { car.pitSpeeding = n; pitSpeeding(W, car, car.v, n); }   // 0.5 km/h tolerance; 20 km/h over is a second, bigger offence
+  car.v = stopA ? Math.max(Math.min(stopV, car.v), Math.min(vNext, car.v - stopA * dt)) : Math.max(0, vNext);
   if (p.lim) {                                                      // hug the track through a tight corner (limit interpolated along s)
     const f = car.s / T.ds, i0 = Math.floor(f) % T.N, li = lerp(p.lim[i0], p.lim[(i0 + 1) % T.N], f - Math.floor(f));
     const q = dT * p.sign, gap = li - q;                              // smooth minimum near the limit (no kink), untouched elsewhere
     if (gap < 6) dT = p.sign * lerp((q + li - Math.sqrt(gap * gap + 4)) / 2, q, smooth01((gap - 3) / 3));
   }
   // real sideways speed along the (smooth) pit-lane path: the pose turns the car into the direction it travels
+  if (car.railT > 0) { car.railT -= dt; dT = car.d + clamp(dT - car.d, -4 * dt, 4 * dt); }   // the AI has just taken over from a person: ease onto the path
   car.latV = (dT - car.d) / dt; car.d = dT;
   car.s = (car.s + car.v * dt / (p.tunnel && exitRoad ? p.tunnel.J(rel) : 1)) % T.L;   // the tunnel road is its own road: advance by its length
   if (p.tunnel) {                                                   // under the track: the car runs below the surface
@@ -523,9 +519,9 @@ const CAR_CIRCLES = [1.8, 0.1, -1.7];
 function playerCarCollisions(W) {
   const T = W.T;
   for (const P of W.players) {
-    if (P.pitState || P.retired) continue;
+    const pit = P.pitState > 0 && P.pitFree; if ((P.pitState && !pit) || P.retired) continue;
     for (const o of W.cars) {
-      if (o === P || o.retired || o.pitState || o.hidden) continue;
+      if (o === P || o.retired || o.hidden || (o.pitState > 0) !== pit || (pit && o.ai && o.pitHeld > 8)) continue;
       const ox = o.local ? o.x : o.pose.x, oy = o.local ? o.y : o.pose.y, oyaw = o.local ? o.psi : o.pose.yaw;
       const dx0 = ox - P.x, dy0 = oy - P.y; if (dx0 * dx0 + dy0 * dy0 > 64) continue;
       const pc = Math.cos(P.psi), ps = Math.sin(P.psi), ac = Math.cos(oyaw), as = Math.sin(oyaw), r = 0.98;
@@ -536,13 +532,13 @@ function playerCarCollisions(W) {
         if (pen > best) { best = pen; nx = dx / d; ny = dy / d; cx = (px + qx) / 2; cy = (py + qy) / 2; hitA = oa; hitB = ob; }
       }
       if (best <= 0) continue;
-      const share = o.ai || o.local ? 0.55 : 1.0;
+      const share = !pit && (o.ai || o.local) ? 0.55 : 1.0;      // in the pit lane the other car holds its line
       P.x += nx * best * share; P.y += ny * best * share;
       sampleTrack(T, o.s, _cc);
       let ovx, ovy;
-      if (o.local) { ovx = o.vx * ac - o.vy * as; ovy = o.vx * as + o.vy * ac; o.x -= nx * best * 0.45; o.y -= ny * best * 0.45; }
+      if (o.local) { ovx = o.vx * ac - o.vy * as; ovy = o.vx * as + o.vy * ac; if (!pit) { o.x -= nx * best * 0.45; o.y -= ny * best * 0.45; } }
       else { ovx = o.v * _cc.tx + (o.latV || 0) * _cc.nx; ovy = o.v * _cc.ty + (o.latV || 0) * _cc.ny; }
-      if (o.ai) { o.s = (o.s - (nx * _cc.tx + ny * _cc.ty) * best * 0.45 + T.L) % T.L; o.d -= (nx * _cc.nx + ny * _cc.ny) * best * 0.45; const oi = trackIdx(T, o.s); o.d = clamp(o.d, -(Math.min(T.barR[oi], T.inR[oi]) - 1.1), Math.min(T.barL[oi], T.inL[oi]) - 1.1); }   // shoved, but never through the barrier
+      if (o.ai && !pit) { o.s = (o.s - (nx * _cc.tx + ny * _cc.ty) * best * 0.45 + T.L) % T.L; o.d -= (nx * _cc.nx + ny * _cc.ny) * best * 0.45; const oi = trackIdx(T, o.s); o.d = clamp(o.d, -(Math.min(T.barR[oi], T.inR[oi]) - 1.1), Math.min(T.barL[oi], T.inL[oi]) - 1.1); }   // shoved, but never through the barrier
       const pvx = P.vx * pc - P.vy * ps, pvy = P.vx * ps + P.vy * pc;
       const rel = (pvx - ovx) * nx + (pvy - ovy) * ny;
       if (rel < 0) {
@@ -563,7 +559,7 @@ function playerCarCollisions(W) {
         contactDamage(W, P, hitA, latP, sideP, sev, closing * 1.2);
         if (Math.max(closing, dvRel * 0.7) > 3 && W.fxEvents && W.fxEvents.length < 16) W.fxEvents.push({ x: cx, y: cy, h: P.pose.h, vx: (pvx + ovx) / 2, vy: (pvy + ovy) / 2, mag: Math.max(closing, dvRel * 0.7) });   // sparks and debris for the renderer              // a glancing hit at a big speed difference is as serious as a square one
         // a hard hit to the side or the rear corner of an AI car spins it
-        if (o.ai && !o.spinOut && !o.failing && W.session.type === 'race') {
+        if (o.ai && !pit && !o.spinOut && !o.failing && W.session.type === 'race') {
           // the speed difference decides it: a tap on the rear corner or the side at 25+ km/h turns the car round. A square hit
           // on the middle of the gearbox pushes the car along instead: the rear corner is the outer ~0.55 m of the rear (|lat| > 0.45)
           const side = Math.abs(nx * _cc.nx + ny * _cc.ny), dv = Math.hypot(pvx - ovx, pvy - ovy); o._lastHit = { closing, dv, side, hitA, hitB, latO, t: W.time };
@@ -574,7 +570,8 @@ function playerCarCollisions(W) {
           }
         }
         // damage after the spin check: a hit hard enough to break the suspension still spins the car first (it then pulls off)
-        if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
+        if (pit) pitContact(W, P, o, closing);
+        else if (o.ai || o.local) { contactDamage(W, o, hitB, latO, sideO, sev, closing * 1.2); stewardContact(W, P, o, Math.max(closing, dvRel * 0.7), nx, ny, pvx, pvy, ovx, ovy); }
       }
     }
   }
@@ -720,7 +717,9 @@ function playerWalls(W, P) {
   const T = W.T, i = P.ti, half = 1.0;
   const out = P.d > 0 ? P.d - (T.barL[i] - half) : -P.d - (T.barR[i] - half);
   if (out <= 0) return;
-  const sg = P.d > 0 ? 1 : -1, nx = P.tp.nx * sg, ny = P.tp.ny * sg;      // outward normal
+  const sg = P.d > 0 ? 1 : -1; wallPush(W, P, out, P.tp.nx * sg, P.tp.ny * sg, sg);
+}
+function wallPush(W, P, out, nx, ny, sg) {                              // n: outward normal, into the wall
   P.x -= nx * out; P.y -= ny * out;
   const c = Math.cos(P.psi), s = Math.sin(P.psi);
   let wx = P.vx * c - P.vy * s, wy = P.vx * s + P.vy * c;
