@@ -15,14 +15,15 @@ function lampMap(T, night, spots) {                               // spots: [x, 
     for (const [x, z] of spots) { const r = 27, gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, 'rgba(255,255,255,.34)'); gr.addColorStop(0.5, 'rgba(255,255,255,.17)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.save(); g.translate(X(x), Z(z)); g.scale(S / sx, S / sz); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); }
   }, false, false);
 }
+// a soft glow without an edge, for lamps in damp air
+const haloTex = () => TEX.halo || (TEX.halo = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (let k = 0; k <= 10; k++) r.addColorStop(k / 10, `rgba(255,255,255,${Math.pow(1 - k / 10, 3.2)})`); g.fillStyle = r; g.fillRect(0, 0, w, h); }));
 // lamp banks on the towers, far brighter than paper white so the camera flares, each with a halo in the damp air
 function floodLamps(G, list) {
   if (!list.length) return;
   const tex = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#15171a'; g.fillRect(0, 0, w, h); for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) { const r = g.createRadialGradient(16 + x * 32, 16 + y * 32, 2, 16 + x * 32, 16 + y * 32, 15); r.addColorStop(0, '#fff'); r.addColorStop(0.6, '#fff'); r.addColorStop(1, '#22252a'); g.fillStyle = r; g.fillRect(x * 32, y * 32, 32, 32); } });
   scatter(G, new THREE.BoxGeometry(3.4, 1.5, 0.4), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1, 0.97, 0.9).multiplyScalar(LOOK.on ? 16 : 1), toneMapped: false }), list.map(m => ({ m })), { recv: false });
-  const halo = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (let k = 0; k <= 10; k++) r.addColorStop(k / 10, `rgba(255,255,255,${Math.pow(1 - k / 10, 3.2)})`); g.fillStyle = r; g.fillRect(0, 0, w, h); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(m => [m.elements[12], m.elements[13], m.elements[14]]), 3));
-  G.add(new THREE.Points(g, new THREE.PointsMaterial({ map: halo, color: new THREE.Color(0.8, 0.88, 1).multiplyScalar(LOOK.on ? 0.9 : 0.3), size: 17, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+  G.add(new THREE.Points(g, new THREE.PointsMaterial({ map: haloTex(), color: new THREE.Color(0.8, 0.88, 1).multiplyScalar(LOOK.on ? 0.9 : 0.3), size: 17, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
 }
 // what car paint mirrors at night: two rows of lamps along the track, a dim sky, lit tarmac
 function nightEnv() {
