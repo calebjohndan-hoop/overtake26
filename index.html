@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-Yz2aCIj7F7zKxOSLYSt/LWD1JRHt3PucO4cAopZllv4=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-dlcs2IWVx3p84keliA142uC5np4Ajt67v0yDy3nwU8Y=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -6408,7 +6408,8 @@ function tyreMark(c, w, x, y, h, on) {
 const TREE_DIRS = 8, TREES = [];
 const TREE_KIND = [                                               // height m, leaf colour (linear), seed, size of one picture in pixels. Order used by plantTrees
   { kind: 'broad', h: 12, leaf: [0.052, 0.080, 0.020], seed: 11, px: [640, 640] }, { kind: 'broad', h: 13.5, leaf: [0.060, 0.082, 0.018], seed: 29, px: [640, 640] },
-  { kind: 'tall', h: 17, leaf: [0.050, 0.076, 0.024], seed: 47, px: [384, 1024] }, { kind: 'fir', h: 17, leaf: [0.024, 0.045, 0.022], seed: 61, px: [384, 1024] }, { kind: 'bush', h: 2.4, leaf: [0.055, 0.078, 0.024], seed: 83, px: [256, 256] } ];
+  { kind: 'tall', h: 17, leaf: [0.050, 0.076, 0.024], seed: 47, px: [384, 1024] }, { kind: 'fir', h: 17, leaf: [0.024, 0.045, 0.022], seed: 61, px: [384, 1024] }, { kind: 'bush', h: 2.4, leaf: [0.055, 0.078, 0.024], seed: 83, px: [256, 256] },
+  { kind: 'palm', h: 11, leaf: [0.055, 0.080, 0.026], seed: 97, px: [512, 768] } ];
 function treeModel({ kind, h: H, leaf, seed }) {
   const r = sideRnd(seed), g = () => (r() + r() + r() - 1.5) / 1.5, V = (x, y, z) => new THREE.Vector3(x, y, z), L = [], P = [], N = [], U = [], C = [], I = [];
   const limb = (a, dir, len, w, rise, n = 5, bend = 0.24) => {                 // a bending, tapering branch; returns its joints
@@ -6432,15 +6433,19 @@ function treeModel({ kind, h: H, leaf, seed }) {
   } else if (kind === 'fir') {
     limb(V(0, -0.3, 0), V(0, 1, 0), H * 0.99, 0.2, 0, 8, 0);
     for (let y = 1.3, k = 0; y < H - 0.25; y += 0.27, k++) { const len = (H - y) / H * 3.5 * (0.8 + r() * 0.35) + 0.25; for (let j = 0; j < 5; j++) { const a = k * 2.1 + j * 1.2566 + g() * 0.4, B = limb(V(0, y + g() * 0.15, 0), out(a, -0.12 + g() * 0.15), len * (0.85 + r() * 0.3), 0.025, -0.02, 4); for (let q = 0.25; q <= 1; q += 0.3 / Math.max(0.6, len)) { const u = q * 4, i = Math.min(3, Math.floor(u)), c = B[i].clone().lerp(B[i + 1], u - i); for (const e of [-1, 0, 1]) L.push({ p: c.clone().add(V(-Math.sin(a) * e * 0.14, -0.12 + g() * 0.12, Math.cos(a) * e * 0.14)), o: out(a, 0.5), s: 0.7 * (0.75 + r() * 0.5) * (1.1 - 0.35 * q) * Math.min(1, 0.35 + len * 0.5), tone: 0.75 + 0.45 * q + g() * 0.15, warm: r() * 0.4, a: a + e * 0.7 + g() * 0.3, roll: e * 0.9 + g() * 0.7 }); } } }
+  } else if (kind === 'palm') {                                    // a bare trunk, then arching fronds from the top; the old ones hang down
+    const T = limb(V(0, -0.3, 0), V(0.05, 1, 0.03), H * 0.8, 0.2, 0.03, 9, 0.05);
+    for (let k = 0; k < 30; k++) { const f = k / 29, a = k * 2.4, B = limb(T[9], out(a, 1.25 - f * 1.75), H * (0.3 - 0.06 * Math.abs(f - 0.45)), 0.04, -0.17, 7, 0.05);
+      for (let j = 0; j < 7; j++) for (const e of [-1, 1]) { const d = B[j + 1].clone().sub(B[j]).normalize(); L.push({ p: B[j].clone().lerp(B[j + 1], 0.6), o: out(a, 0.6), s: 0.92 * (1.15 - 0.45 * Math.abs(j / 6 - 0.4)), tone: 0.8 + 0.4 * (1 - f) + g() * 0.12, warm: f > 0.85 ? 1 : r() * 0.4, d, roll: e * 0.55 }); } }
   } else for (let k = 0; k < 16; k++) { const B = limb(V(g() * 0.3, -0.1, g() * 0.3), out(k * 2.4, 0.4 + r() * 1.0), H * 0.62, 0.03, 0.05, 4); for (let j = 1; j < 5; j++) tuft(B[j], 0.3, 13, 0.24); }
   // how much leaf lies between a spray and the sky: counted in half-metre cells
   const cs = H / 24, key = (x, y, z) => (Math.floor(x / cs) + 100) * 40000 + (Math.floor(y / cs) + 20) * 200 + Math.floor(z / cs) + 100, D = new Map(); for (const l of L) { const k = key(l.p.x, l.p.y, l.p.z); D.set(k, (D.get(k) || 0) + 1); }
-  const per = L.length / Math.max(1, D.size), rays = [[0, 1, 0, 2], [0.8, 0.6, 0, 1], [-0.8, 0.6, 0, 1], [0, 0.6, 0.8, 1], [0, 0.6, -0.8, 1]], q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = V(0, 0, 0); let rad = 0;
+  const per = L.length / Math.max(1, D.size), rays = [[0, 1, 0, 2], [0.8, 0.6, 0, 1], [-0.8, 0.6, 0, 1], [0, 0.6, 0.8, 1], [0, 0.6, -0.8, 1]], q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = V(0, 0, 0), twig = kind === 'fir' || kind === 'palm'; let rad = 0;
   for (const l of L) {
     let occ = 0; for (const [x, y, z, w] of rays) for (let k = 1; k < 7; k++) occ += w * (D.get(key(l.p.x + x * k * cs, l.p.y + y * k * cs, l.p.z + z * k * cs)) || 0) / per; const ao = 0.22 + 0.78 * Math.exp(-occ * 0.1);
     const n = l.o.clone().normalize().multiplyScalar(0.8).add(V(l.p.x, (l.p.y - H * 0.5) * 0.8, l.p.z).normalize()).add(V(g() * 0.7, 0.35 + g() * 0.5, g() * 0.7)).normalize(), t = l.tone * ao;
-    if (kind === 'fir') { const y = out(l.a, -0.35), x = V(-Math.sin(l.a), 0, Math.cos(l.a)).applyAxisAngle(y, l.roll); q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); } else q.setFromEuler(e.set(r() * 6.283, r() * 6.283, r() * 6.283));
-    const b = P.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v3.set(x * l.s / 2, y * l.s / 2, 0).applyQuaternion(q).add(l.p); P.push(v3.x, v3.y, v3.z); N.push(n.x, n.y, n.z); U.push(kind === 'fir' ? 0.5 + (x + 1) * 0.24 : (x + 1) * 0.245, (y + 1) * 0.49 + 0.01); C.push(leaf[0] * t * (0.85 + 0.45 * l.warm), leaf[1] * t, leaf[2] * t * (1.15 - 0.4 * l.warm)); rad = Math.max(rad, Math.hypot(v3.x, v3.z)); }
+    if (twig) { const y = l.d || out(l.a, -0.35), x = (l.d ? V(-l.d.z, 0, l.d.x).normalize() : V(-Math.sin(l.a), 0, Math.cos(l.a))).applyAxisAngle(y, l.roll); q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); } else q.setFromEuler(e.set(r() * 6.283, r() * 6.283, r() * 6.283));
+    const b = P.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v3.set(x * l.s / 2, y * l.s / 2, 0).applyQuaternion(q).add(l.p); P.push(v3.x, v3.y, v3.z); N.push(n.x, n.y, n.z); U.push(twig ? 0.5 + (x + 1) * 0.24 : (x + 1) * 0.245, (y + 1) * 0.49 + 0.01); C.push(leaf[0] * t * (0.85 + 0.45 * l.warm), leaf[1] * t, leaf[2] * t * (1.15 - 0.4 * l.warm)); rad = Math.max(rad, Math.hypot(v3.x, v3.z)); }
     I.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   const G = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) G.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); G.setIndex(I); G.computeBoundingBox();
