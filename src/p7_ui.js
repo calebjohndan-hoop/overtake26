@@ -491,7 +491,7 @@ function updateAudio(W) {
   const slip = P.sl ? Math.max(P.sl[0], P.sl[1], P.sl[2], P.sl[3]) : 0, lock = P.kap && P.ctl && P.ctl.brk > 0.3 ? -Math.min(P.kap[0], P.kap[1], P.kap[2], P.kap[3]) : 0;
   // tyres: a scrub that rises in pitch as they slide further past the limit, and a screech when a wheel locks under braking
   const scr = clamp((slip - 0.9) * 0.2, 0, 0.1), lk = clamp((lock - 0.12) * 0.6, 0, 0.12);
-  AUD.tyre.gain.setTargetAtTime(silent || P.v < 5 || P.pitState ? 0 : Math.max(scr, lk), t, 0.03);
+  AUD.tyre.gain.setTargetAtTime(silent || P.v < 5 || (P.pitState && !P.pitFree) ? 0 : Math.max(scr, lk), t, 0.03);
   if (AUD.tyreF) AUD.tyreF.frequency.setTargetAtTime(lk > scr ? 1450 + 250 * Math.sin(now * 23) : 950 + 420 * clamp(slip - 1, 0, 1), t, 0.04);
   if (!silent) {
     const imp = P.impact || 0;                                                  // crash: on the rising edge of a new impact
@@ -635,6 +635,8 @@ class PlayerHUD {
     if (P.pitState && !(W.autopilot && P === W.players[0] || P.autopilot)) {   // driving the pit lane yourself: the limiter and the speed against the limit
       const lim = Math.round(T.pit.limit * 3.6), kph = Math.round(P.v * 3.6), rel = fwdDist(T, T.pit.sEntry, P.s);
       if (rel > T.pit.len - T.pit.rampOut) { show('vsc', 'PIT EXIT', 'GO', 'NO LIMIT', kph); return; }
+      const to = P.boxRel - rel, side = T.pit.laneOff + 3.4 - P.d * T.pit.sign;                    // your own box: how far, and which way to steer
+      if (P.pitState === 1 && to < 70 && to > -12) { show(P.v * 3.6 > lim + 0.5 ? 'vsc brake' : 'vsc', 'YOUR BOX', to < -2.6 ? `BACK UP ${Math.round(-to)} m` : `STOP IN ${Math.max(0, Math.round(to))} m`, Math.abs(side) < 1.9 ? 'ON LINE' : side * T.pit.sign > 0 ? '◄ STEER LEFT' : 'STEER RIGHT ►', kph); return; }
       const zone = rel < T.pit.rampIn ? 'LIMIT LINE ' + Math.max(0, Math.round(T.pit.rampIn - rel)) + ' m' : P.pitState === 2 ? 'IN THE BOX' : 'LIMIT ' + lim + ' km/h';
       show(P.v * 3.6 > lim + 0.5 ? 'vsc brake' : 'vsc', 'PIT LANE', P.pitLim ? 'LIMITER ON' : 'LIMITER OFF · ' + limKey(this.p), zone, kph); return;
     }
@@ -692,7 +694,7 @@ class PlayerHUD {
     e.pbw.innerHTML = `<span class="pbw ${wing ? 'on' : ''}" data-pw="1">FRONT WING · ${dmg > 0.01 ? Math.round(dmg * 100) + '% DAMAGE' : 'NO DAMAGE'} · <b>${wing ? 'REPLACE (+6–9 s)' : 'KEEP'}</b></span>`;
     let st;
     if (P.pitState === 2) { const pl = P.pitPlan, el = pl ? W.time - pl.t0 : 0; st = pl && el < pl.pen ? `SERVING PENALTY · ${(pl.pen - el).toFixed(1)} s` : `STATIONARY · ${Math.max(0, el - (pl ? pl.pen : 0)).toFixed(1)} s`; }
-    else if (P.pitState === 1) st = `PIT LANE · BOX IN ${Math.max(0, Math.round(P.boxRel - fwdDist(T, T.pit.sEntry, P.s)))} M`;
+    else if (P.pitState === 1) { const to = Math.round(P.boxRel - fwdDist(T, T.pit.sEntry, P.s)); st = to < -2 ? 'PIT LANE · BOX MISSED' : `PIT LANE · BOX IN ${Math.max(0, to)} M`; }
     else if (P.pitState === 3) st = 'RELEASED';
     else st = (P.pitRequest ? `BOX THIS LAP${toEntry < 2500 ? ' · ' + Math.round(toEntry) + ' M' : ''}` : 'STAY OUT') + ` · IF YOU BOX: ~P${rejoinPos(W, P)}`;
     e.pbs.textContent = st; e.pbs.className = 'pb-s ' + (P.pitState === 2 ? 'live' : P.pitRequest || P.pitState ? 'box' : '');
@@ -765,7 +767,7 @@ class PlayerHUD {
       e.ahead.textContent = ah ? (isFinite(P.interval) ? '+' + P.interval.toFixed(1) : '--') : 'LEAD'; e.acode.textContent = ah ? ah.driver.code : ''; e.acode.style.borderColor = ah ? ah.team.c1 : 'transparent';
       e.behind.textContent = bh ? (isFinite(bh.interval) ? '-' + bh.interval.toFixed(1) : '--') : ''; e.bcode.textContent = bh ? bh.driver.code : ''; e.bcode.style.borderColor = bh ? bh.team.c1 : 'transparent';
     } else e.battle.classList.add('hidden');
-    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = fwdDist(T, T.pit.sEntry, P.s) > T.pit.len - T.pit.rampOut ? 'PIT EXIT' : P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : P.pitIn && !P.pitLim ? `PIT LANE · LIMIT ${T.pit.limitKph} KM/H · PRESS ${limKey(this.p)} FOR THE LIMITER` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
+    if (P.pitState) { e.pit.classList.remove('hidden'); e.pit.textContent = fwdDist(T, T.pit.sEntry, P.s) > T.pit.len - T.pit.rampOut ? 'PIT EXIT' : P.pitState === 2 ? `PIT STOP · ${COMPOUNDS[P.nextCompound].name.toUpperCase()}` : P.pitFree && !P.pitLim ? `PIT LANE · LIMIT ${T.pit.limitKph} KM/H · PRESS ${limKey(this.p)} FOR THE LIMITER` : `PIT LIMITER · ${T.pit.limitKph} KM/H`; }
     else if (P.pitRequest) { e.pit.classList.remove('hidden'); e.pit.textContent = `BOX THIS LAP · ${COMPOUNDS[P.pitRequest].name.toUpperCase()}`; }
     else e.pit.classList.add('hidden');
   }
