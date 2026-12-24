@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-XyFkMKRD08fMCmts7+0MiqHsXdoAzBQWDVwWJqITcIs=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-yHIgRxmWYAJil5UiGcVJwbnOvN03Ya3eEryAjTZzOfQ=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -4850,7 +4850,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       let k = 0; while (k < 400 && profileV[(a - k - 1 + N) % N] > profileV[(a - k + N) % N] + 0.02) k++;
       const bs = (a - k + N) % N, dv = profileV[bs] - profileV[a]; if (dv < 20 || done.has(bs)) continue; done.add(bs);
       const side = T.lk[a] > 0 ? -1 : 1, cornerS = (bs * T.ds + 90) % T.L;
-      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), off = side > 0 ? T.wl[i] + 3 : -(T.wr[i] + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1) || !rko.free(p.x, p.y, 0.8, i, 30)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + 1.5, -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars
+      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), edge = side > 0 ? T.wl[i] : T.wr[i], bar = side > 0 ? T.barL[i] : T.barR[i], onWall = bar < edge + 4, off = side * (onWall ? bar + 0.95 : edge + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1) || !rko.free(p.x, p.y, 0.8, i, 30)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + (onWall ? 2.1 : 1.5), -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars; where the wall is close they stand behind its fence
     }
   }
   // marshal posts + night lighting towers

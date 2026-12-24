@@ -1145,7 +1145,7 @@ function buildScenery(T, G, env, groundY, night, profileV, std, add) {
       let k = 0; while (k < 400 && profileV[(a - k - 1 + N) % N] > profileV[(a - k + N) % N] + 0.02) k++;
       const bs = (a - k + N) % N, dv = profileV[bs] - profileV[a]; if (dv < 20 || done.has(bs)) continue; done.add(bs);
       const side = T.lk[a] > 0 ? -1 : 1, cornerS = (bs * T.ds + 90) % T.L;
-      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), off = side > 0 ? T.wl[i] + 3 : -(T.wr[i] + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1) || !rko.free(p.x, p.y, 0.8, i, 30)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + 1.5, -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars
+      for (let n = 1; n <= 3; n++) { const s = cornerS - n * 100, i = trackIdx(T, s), edge = side > 0 ? T.wl[i] : T.wr[i], bar = side > 0 ? T.barL[i] : T.barR[i], onWall = bar < edge + 4, off = side * (onWall ? bar + 0.95 : edge + 3), p = at(s, off); if (!pitFree(p.x, p.y, 1) || !rko.free(p.x, p.y, 0.8, i, 30)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), bt[3 - n]); m.position.set(p.x, p.h + (onWall ? 2.1 : 1.5), -p.y); m.rotation.y = p.yaw - Math.PI / 2; G.add(m); }   // face the approaching cars; where the wall is close they stand behind its fence
     }
   }
   // marshal posts + night lighting towers
