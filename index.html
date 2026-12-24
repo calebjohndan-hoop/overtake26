@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-zcAWqK5BiHFDot/tVPywIS318swXnbqrwtyulUCFUBE=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-4z32wfEPx/7Zu+B6R/Eg15w1pTZFa4TyvmcILOcHIRM=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -8545,7 +8545,7 @@ function startSession(type, over, isNet) {
   setTimeout(async () => {
     try {
       { const d0 = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track); $('loading').textContent = 'Loading circuit & photo assets';
-        await photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000); $('loading').textContent = 'Building circuit'; }
+        await Promise.all([wallsWait(d0, 9000), photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000)]); $('loading').textContent = 'Building circuit'; }
       const def = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track);
       const cfg = Object.assign({ trackDef: def, type, playerTeam: SETTINGS.team, playerName: SETTINGS.name, playerCode: SETTINGS.code, difficulty: SETTINGS.difficulty,
         laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on', formation: !isNet && type === 'race' && (SETTINGS.formation || 'on') === 'on' }, over || {});

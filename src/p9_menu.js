@@ -165,7 +165,7 @@ function startSession(type, over, isNet) {
   setTimeout(async () => {
     try {
       { const d0 = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track); $('loading').textContent = 'Loading circuit & photo assets';
-        await photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000); $('loading').textContent = 'Building circuit'; }
+        await Promise.all([wallsWait(d0, 9000), photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000)]); $('loading').textContent = 'Building circuit'; }
       const def = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track);
       const cfg = Object.assign({ trackDef: def, type, playerTeam: SETTINGS.team, playerName: SETTINGS.name, playerCode: SETTINGS.code, difficulty: SETTINGS.difficulty,
         laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on', formation: !isNet && type === 'race' && (SETTINGS.formation || 'on') === 'on' }, over || {});
