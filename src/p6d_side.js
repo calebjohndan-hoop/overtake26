@@ -26,50 +26,9 @@ function cutoutMaterial(map, o = {}) {
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;
   return m;
 }
-function foliageTex() {                                           // left: a spray of leaves; right: a fir bough; far right: bark
-  return TEX.foliage || (TEX.foliage = canvasTex(1024, 512, (g, w, h) => {
-    const r = sideRnd(77);
-    for (let k = 0; k < 1500; k++) { const a = r() * 6.283, d = Math.pow(r(), 0.72) * (170 + 66 * Math.sin(a * 5 + 1) * Math.sin(a * 3)), x = 256 + Math.cos(a) * d, y = 256 + Math.sin(a) * d, s = 5 + r() * 6.5, l = 0.42 + r() * 0.6 + 0.25 * (1 - y / 512);
-      g.fillStyle = `rgb(${118 * l | 0},${142 * l | 0},${62 * l | 0})`; g.beginPath(); g.ellipse(x, y, s, s * 0.5, r() * 6.283, 0, 6.283); g.fill(); }
-    g.lineCap = 'round';
-    for (let k = 0; k < 900; k++) { const t = r(), x0 = 740, y = 20 + t * 470, half = 30 + Math.sin(t * 2.6 + 0.35) * 160, sd = r() < 0.5 ? -1 : 1, x = x0 + sd * r() * half, l = 0.45 + r() * 0.75; g.strokeStyle = `rgb(${66 * l | 0},${98 * l | 0},${62 * l | 0})`; g.lineWidth = 4 + r() * 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + sd * (14 + r() * 22), y + 10 + r() * 20); g.stroke(); }
-    for (let x = 970; x < w; x += 2) { const l = 0.55 + r() * 0.6; g.fillStyle = `rgb(${96 * l | 0},${78 * l | 0},${60 * l | 0})`; g.fillRect(x, 0, 2, h); }
-  }));
-}
-// crowns are many small sprays of leaves on a few round lobes; normals point out of the crown so it shades like a solid tree
-function treeGeo(kind, seed) {
-  const r = sideRnd(seed), P = [], N = [], U = [], C = [], I = [], v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const quad = (c, w, h, rot, n, ao, u0, u1) => { const b = P.length / 3; for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(a * w / 2, d * h / 2, 0).applyQuaternion(rot).add(c); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(a < 0 ? u0 : u1, d < 0 ? 0.01 : 0.99); C.push(ao, ao, ao); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-  const H = kind === 'fir' ? 13 : kind === 'tall' ? 12.5 : kind === 'bush' ? 2 : 9.5;
-  if (kind !== 'bush') for (let k = 0; k < 3; k++) quad(new THREE.Vector3(0, H * 0.27, 0), 0.55, H * 0.55, q.setFromEuler(e.set(0, k * Math.PI / 3, 0)).clone(), new THREE.Vector3(0, 0.5, 0.8), 0.7, 0.952, 0.998);
-  if (kind === 'fir') for (let k = 0; k < 54; k++) {
-    const t = k / 54, y = 1.4 + t * (H - 1.8), rad = 2.9 * (1 - t) + 0.35, a = k * 2.4, len = rad * 1.25, c = new THREE.Vector3(Math.cos(a) * rad * 0.5, y - rad * 0.16, Math.sin(a) * rad * 0.5);
-    q.setFromEuler(e.set(-Math.PI / 2 + 0.5, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - a)); quad(c, len * 1.1, len, q.clone(), new THREE.Vector3(Math.cos(a), 0.75, Math.sin(a)).normalize(), 0.55 + 0.45 * t + 0.15 * r(), 0.53, 0.92);
-  } else {
-    const lobes = kind === 'bush' ? [[0, 0.8, 0, 1.1]] : kind === 'tall' ? [[0, 4.6, 0, 2.0], [0.5, 7, 0.3, 2.2], [-0.4, 9.4, -0.2, 1.9], [0, 11.2, 0, 1.2]] : [[0, 5.2, 0, 2.9], [1.9, 4.8, 0.7, 2.0], [-1.6, 5.1, 1.1, 2.1], [-0.5, 4.6, -1.9, 2.0], [0.3, 7.3, 0.2, 2.1]];
-    for (const [lx, ly, lz, lr] of lobes) for (let k = 0, m = kind === 'bush' ? 12 : Math.round(lr * 11); k < m; k++) {
-      const u = r() * 2 - 1, a = r() * 6.283, s = Math.sqrt(1 - u * u), n = new THREE.Vector3(Math.cos(a) * s, u, Math.sin(a) * s), d = lr * (0.62 + 0.38 * r()), c = n.clone().multiplyScalar(d).add(v.set(lx, ly, lz)), w = Math.min(2.7, lr) * (0.62 + r() * 0.42);
-      const out = c.clone().sub(new THREE.Vector3(0, H * 0.52, 0)).normalize(); n.lerp(out, 0.5); n.y += 0.25; n.normalize();
-      quad(c, w, w, q.setFromEuler(e.set(r() * 6.283, r() * 6.283, r() * 6.283)).clone(), n, clamp(0.5 + 0.42 * (c.y / H) + 0.22 * u + 0.1 * r(), 0.32, 1.05), 0.0, 0.499);
-    }
-  }
-  const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
-  return g;
-}
 // how wooded the ground beside each circuit is: 0 open, 1 deep forest on both sides
 const WOODS = { spa: 1, monza: 1, spielberg: 0.75, suzuka: 0.75, imola: 0.65, montreal: 0.65, melbourne: 0.55, budapest: 0.5, barcelona: 0.4, saopaulo: 0.35, austin: 0.35, silverstone: 0.3, zandvoort: 0.2 };
-function woodTex(firs) {                                          // 72 m of forest seen from outside, 18 m tall: single trees with dark gaps and trunks low down
-  const key = 'wood' + firs; return TEX[key] || (TEX[key] = canvasTex(2048, 512, (g, w, h) => {
-    const r = sideRnd(19), lx = [-w, 0, w], blob = (x, y, a, b, rot) => { for (const o of lx) if (x + o > -40 && x + o < w + 40) { g.beginPath(); g.ellipse(x + o, y, a, b, rot, 0, 6.283); g.fill(); } };
-    for (let row = 0; row < 3; row++) for (let t = 0, n = 26; t < n; t++) {
-      const cx = (t + r() * 0.8 + row * 0.4) / n * w, top = 14 + r() * 150 + (2 - row) * 8 + row * 34, dim = 0.42 + row * 0.24, tone = 0.85 + r() * 0.3, warm = r() * 0.16;
-      g.fillStyle = `rgb(${52 * dim | 0},${44 * dim | 0},${34 * dim | 0})`; for (const o of lx) g.fillRect(cx + o - 4, top + 60, 8, h);
-      if (r() < firs) for (let y = top; y < h - 40; y += 6) { const half = 5 + (y - top) * 0.235 * (0.72 + 0.28 * ((y / 26) % 1)); for (let k = 0; k < 3 + half / 7; k++) { const q = r() * 2 - 1, l = dim * tone * (0.62 + 0.5 * r() - 0.22 * Math.abs(q)); g.fillStyle = `rgb(${62 * l | 0},${92 * l | 0},${58 * l | 0})`; blob(cx + q * half, y + Math.abs(q) * 10, 8, 3.4, q * 0.7); } }
-      else for (let c = 0; c < 6; c++) { const cr = 34 + r() * 26, ox = cx + (r() - 0.5) * 84, oy = top + cr + c * 26 + r() * 20; for (let k = 0; k < 170; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * cr, dy = Math.sin(a) * d, l = dim * tone * (0.72 - 0.42 * dy / cr + r() * 0.34); g.fillStyle = `rgb(${(96 + 150 * warm) * l | 0},${122 * l | 0},${54 * l | 0})`; blob(ox + Math.cos(a) * d, oy + dy, 5.4, 3.6, r() * 3); } }
-    }
-    for (let k = 0; k < 2600; k++) { const y = h - Math.pow(r(), 1.6) * 90, l = 0.3 + r() * 0.42; g.fillStyle = `rgb(${84 * l | 0},${106 * l | 0},${48 * l | 0})`; blob(r() * w, y, 7, 4, r() * 3); }      // undergrowth
-  }, true));
-}
+const woodTex = firs => TEX['wood' + firs] || (TEX['wood' + firs] = woodStrip(2048, 512, 72, 3, 15, firs, 19));   // 72 m of forest edge, 18 m tall
 // the forest itself: rows of tree cards that follow the track behind the barriers, so the woods stay closed without thousands of trees
 function woodWall(T, G, land, free, woods, firs) {
   const P = [], N = [], U = [], C = [], I = [], r = sideRnd(515), step = 12, n = Math.floor(T.L / step), nz = noiseData(64, 3, 41);
@@ -90,22 +49,21 @@ function woodWall(T, G, land, free, woods, firs) {
 // free(x, y, r): is this spot clear of the track, pits and landmarks
 function plantTrees(T, G, env, land, free) {
   const b = R3.bounds, coast = env.theme === 'coast', desert = env.theme === 'desert', street = env.theme === 'street', tm = R3.q.trees, r = sideRnd(4242), up = new THREE.Vector3(0, 1, 0), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
-  const kinds = [treeGeo('broad', 11), treeGeo('broad', 29), treeGeo('tall', 47), treeGeo('fir', 61), treeGeo('bush', 83)], lists = kinds.map(() => []), hash = [...T.def.id].reduce((a, c) => a + c.charCodeAt(0), 0), firs = { spa: 0.6, spielberg: 0.65, suzuka: 0.3, zandvoort: 0.35 }[T.def.id] ?? 0.12;
-  const plant = (x, y, h, k, s) => { pv.set(x, h - 0.1, -y); qq.setFromAxisAngle(up, r() * 6.283); sv.set(s * (0.85 + r() * 0.3), s * (0.85 + r() * 0.4), s * (0.85 + r() * 0.3)); const l = 0.55 + r() * 0.45; lists[k].push({ m: new THREE.Matrix4().compose(pv, qq, sv), c: new THREE.Color(l * (0.82 + r() * 0.36), l, l * (0.75 + r() * 0.3)) }); };
+  const lists = TREE_KIND.map(() => []), hash = [...T.def.id].reduce((a, c) => a + c.charCodeAt(0), 0), firs = { spa: 0.6, spielberg: 0.65, suzuka: 0.3, zandvoort: 0.35 }[T.def.id] ?? 0.12;
+  const plant = (x, y, h, k, s, near) => { pv.set(x, h - 0.1, -y); qq.setFromAxisAngle(up, r() * 6.283); sv.set(s * (0.85 + r() * 0.3), s * (0.85 + r() * 0.4), s * (0.85 + r() * 0.3)); const l = 0.75 + r() * 0.5; lists[k].push({ near, m: new THREE.Matrix4().compose(pv, qq, sv), c: new THREE.Color(l * (0.86 + r() * 0.3), l, l * (0.8 + r() * 0.3)) }); };
   const pickKind = () => r() < firs ? 3 : r() < 0.2 ? 2 : r() < 0.5 ? 0 : 1, noise = noiseData(64, 3, hash + 5), dens = (x, y) => noise[((y / 46 | 0) & 63) * 64 + ((x / 46 | 0) & 63)];
   const woods = coast || desert || street ? 0 : WOODS[T.def.id] ?? 0.35; if (woods) woodWall(T, G, land, free, woods, firs);
   const base = (env.trees || 500) * tm * (coast ? 0.5 : desert ? 0.05 : street ? 0.12 : 1.7 + woods * 0.9);
   // a belt behind the barriers, in clumps with gaps, then loose trees over the whole ground
   for (let n = 0, tries = 0; n < base * 1.5 && tries < base * 9; tries++) {
     const i = Math.floor(r() * T.N), sd = r() < 0.5 ? 1 : -1, w = sd > 0 ? Math.max(T.barL[i], 0) : Math.max(T.barR[i], 0), far = Math.pow(r(), 1.6), d = sd * (w + 9 + far * 85), x = T.x[i] + T.nx[i] * d, y = T.y[i] + T.ny[i] * d;
-    if (dens(x, y) < 0.47 || !free(x, y, 6)) continue; plant(x, y, land(x, y) - 0.2, coast && r() < 0.6 ? 4 : pickKind(), 0.8 + r() * 0.55); n++;
+    if (dens(x, y) < 0.47 || !free(x, y, 6)) continue; plant(x, y, land(x, y) - 0.2, coast && r() < 0.6 ? 4 : pickKind(), 0.8 + r() * 0.55, far < 0.4); n++;
   }
   for (let n = 0, tries = 0; n < base * 0.7 && tries < base * 5; tries++) { const x = b.minX - 500 + r() * (b.maxX - b.minX + 1000), y = b.minY - 500 + r() * (b.maxY - b.minY + 1000); if (dens(x + 777, y) < 0.4 || !free(x, y, 8)) continue; plant(x, y, land(x, y) - 0.2, coast && r() < 0.7 ? 4 : pickKind(), 0.8 + r() * 0.7); n++; }
-  const mat = cutoutMaterial(foliageTex()); mat.shadowSide = THREE.DoubleSide;
-  kinds.forEach((g, k) => { if (lists[k].length) scatter(G, g, mat, lists[k], { cast: R3.q.shadows >= 2048 }); });
+  lists.forEach((l, k) => { if (l.length) scatterTrees(G, k, l); });
   if (desert || street) return;
   // the edge of the woods in the distance: long painted cards in rings outside the circuit
-  const line = TEX.treeline || (TEX.treeline = canvasTex(1024, 128, (g, w, h) => { const q = sideRnd(5); for (let t = 0; t < 46; t++) { const cx = q() * w, cr = 26 + q() * 26, top = 6 + q() * 34; for (const ox of [-w, 0, w]) for (let k = 0; k < 150; k++) { const a = q() * 6.283, d = Math.sqrt(q()), x = cx + ox + Math.cos(a) * d * cr, y = top + cr + Math.sin(a) * d * cr, l = 0.38 + 0.6 * (1 - y / h) + q() * 0.3; g.fillStyle = `rgb(${92 * l | 0},${112 * l | 0},${56 * l | 0})`; g.beginPath(); g.ellipse(x, y, 5, 4, 0, 0, 6.283); g.fill(); } } g.fillStyle = 'rgb(34,42,22)'; g.fillRect(0, h * 0.72, w, h * 0.28); }, true));
+  const line = TEX['line' + firs] || (TEX['line' + firs] = woodStrip(1024, 128, 144, 2, 34, firs, 5));
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 + 140, P = [], N = [], U = [], C = [], I = [];
   for (let ring = 0; ring < (coast ? 1 : 4); ring++) { const rr = R + ring * 330, seg = Math.round(rr * 6.283 / 110); for (let s = 0; s < seg; s++) {
     if (dens(s * 60 + ring * 999, ring * 300) < 0.36 + ring * 0.02) continue; const rad = rr + (r() - 0.5) * 120, a0 = s / seg * 6.283, a1 = (s + 1.12) / seg * 6.283, h = 13 + r() * 9, l = 0.6 + r() * 0.35, u = r(), v = P.length / 3;
@@ -134,25 +92,13 @@ function buildLand(T, G, mat, pads) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nx * ny * 2), 2)); g.setIndex(I); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; G.add(m);
   const find = (A, v) => { let lo = 0, hi = A.length - 2; while (lo < hi) { const c = (lo + hi + 1) >> 1; if (A[c] <= v) lo = c; else hi = c - 1; } return lo; };
-// advertising boards along the guardrail: 48 m of painted panels, 8 m each (two sets, invented brands)
-const AD_COLS = [['#0d1b2a', '#4cc9f0'], ['#e9e9e6', '#b8121f'], ['#b8121f', '#ffffff'], ['#e9e9e6', '#111418'], ['#ffb703', '#10202c'], ['#04604a', '#e9fff8']];
-const adTex = set => TEX['ads' + set] || (TEX['ads' + set] = canvasTex(128, 4096, (g, w, h) => {
-  const r = sideRnd(31 + set), n = 6, L = h / n;
-  for (let k = 0; k < n; k++) { const [bg, fg] = AD_COLS[(k + set * 3) % 6], y = k * L; g.fillStyle = bg; g.fillRect(0, y, w, L); g.save(); g.translate(w / 2, y + L / 2); g.rotate(-Math.PI / 2); g.scale(0.625, -1); g.fillStyle = fg; g.font = '900 88px "Barlow Condensed", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SPONSORS[k + set * 6], 0, 5, 960); g.restore(); }
-  for (let y = 0; y < h; y += L / 4) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y - 1, w, 2); } for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(30,26,20,${r() * 0.1})`; g.fillRect(0, r() * h, 10 + r() * r() * 70, 2 + r() * 34); }
-}, true));
   return (x, y) => { const i = find(X, x), j = find(Y, y), f = clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1), h = clamp((y - Y[j]) / (Y[j + 1] - Y[j]), 0, 1), k = j * nx + i; return lerp(lerp(H[k], H[k + 1], f), lerp(H[k + nx], H[k + nx + 1], f), h); };
 }
 // rolling hills right round the horizon, rising out of the ground
-  const adMat = street ? null : [0, 1].map(k => std({ map: adTex(k), roughness: 0.45 }));
 function buildHills(T, G, env, groundY) {
   const b = R3.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 + 1300, seg = 200, rows = 12, th = env.theme, id = T.def.id;
   const amp = { spielberg: 420, spa: 190, monaco: 420, lasvegas: 520, saopaulo: 160, mexico: 420, suzuka: 200, montreal: 60, silverstone: 70, zandvoort: 30, monza: 90, melbourne: 60, sakhir: 60, lusail: 25, yasmarina: 15, jeddah: 20, miami: 12, singapore: 40, baku: 170, budapest: 130, barcelona: 230, austin: 90, imola: 200, sepang: 160 }[id] ?? 110;
   const n1 = noiseData(128, 5, 91 + id.length * 7), pos = [], idx = [], nz = (a, r) => { const u = a / 6.283185 * 128, v = r * 40, x = Math.floor(u), y = Math.floor(v), f = u - x, k = v - y, at = (i, j) => n1[(j & 127) * 128 + (i & 127)]; return lerp(lerp(at(x, y), at(x + 1, y), f), lerp(at(x, y + 1), at(x + 1, y + 1), f), k); };
-    if (!street) for (const set of [0, 1]) {                        // on the outside of every corner and along two of three stretches elsewhere
-      const show = i => { const b = Math.floor(i * T.ds / 144), out = T.kappa[i] * side < -0.004; return p(i) && b % 2 === set && (out || (b * 7 + (side > 0 ? 1 : 0)) % 3 > 0); };
-      add(sweep(T, show, off, side, [[-0.12, 0.06], [-0.12, 1.0], [-0.02, 1.0]], 48), adMat[set], true, false);
-    }
   for (let i = 0; i <= seg; i++) for (let j = 0; j <= rows; j++) { const t = j / rows, a = i / seg * 6.283185, rad = R + t * 2800, h = amp * Math.pow(t, 1.25) * (0.25 + 1.3 * Math.max(0, nz(i % seg / seg * 6.283185, t) - 0.18)); pos.push(cx + Math.cos(a) * rad, groundY - 0.4 + h, -(cy + Math.sin(a) * rad)); if (i < seg && j < rows) { const v = i * (rows + 1) + j; idx.push(v, v + 1, v + rows + 1, v + rows + 1, v + 1, v + rows + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setAttribute('rd', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeVertexNormals();
   if (g.attributes.normal.getY(20) < 0) { const n = g.attributes.normal.array; for (let k = 0; k < n.length; k++) n[k] = -n[k]; }
@@ -188,13 +134,25 @@ function barrierTex(kind, a, b) {                                 // x: over the
     for (let y = 0; y < h; y += 256) { g.fillStyle = 'rgba(10,10,12,.7)'; g.fillRect(0, y - 2, w, 5); } grime(g, w, h, 900);
   }, true);
 }
+// advertising boards along the guardrail: 48 m of painted panels, 8 m each (two sets, invented brands)
+const AD_COLS = [['#0d1b2a', '#4cc9f0'], ['#e9e9e6', '#b8121f'], ['#b8121f', '#ffffff'], ['#e9e9e6', '#111418'], ['#ffb703', '#10202c'], ['#04604a', '#e9fff8']];
+const adTex = set => TEX['ads' + set] || (TEX['ads' + set] = canvasTex(128, 4096, (g, w, h) => {
+  const r = sideRnd(31 + set), n = 6, L = h / n;
+  for (let k = 0; k < n; k++) { const [bg, fg] = AD_COLS[(k + set * 3) % 6], y = k * L; g.fillStyle = bg; g.fillRect(0, y, w, L); g.save(); g.translate(w / 2, y + L / 2); g.rotate(-Math.PI / 2); g.scale(0.625, -1); g.fillStyle = fg; g.font = '900 88px "Barlow Condensed", system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SPONSORS[k + set * 6], 0, 5, 960); g.restore(); }
+  for (let y = 0; y < h; y += L / 4) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y - 1, w, 2); } for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(30,26,20,${r() * 0.1})`; g.fillRect(0, r() * h, 10 + r() * r() * 70, 2 + r() * 34); }
+}, true));
 function buildBarriers(T, G, q, add, std, okL, okR, bL, bR, street) {
   const kb = KERB_PAINT[T.def.id] || ['#b9131b', '#e9e9e6'], arm = [[-0.02, 0]]; for (const h of [0.08, 0.41, 0.74]) arm.push([0.07, h - 0.005], [0.02, h], [-0.05, h + 0.05], [-0.05, h + 0.1], [0, h + 0.155], [-0.05, h + 0.21], [-0.05, h + 0.26], [0.02, h + 0.305], [0.07, h + 0.31]);
   const mArm = std({ map: barrierTex('armco'), roughness: 0.42, metalness: 0.55 }), mBlk = std({ map: barrierTex('block', kb[0], '#dcdedd'), roughness: 0.55 }), mWall = street ? std({ map: barrierTex('wall'), roughness: 0.75 }) : mArm;
+  const adMat = street ? null : [0, 1].map(k => std({ map: adTex(k), roughness: 0.45 }));
   const blk = [[0, -0.05], [0, 1.08], [0.08, 1.18], [0.6, 1.18], [0.6, -0.05]], wall = [[-0.05, -0.05], [-0.05, 0.14], [0, 0.2], [0.03, 1.02], [0.28, 1.02], [0.34, -0.05]], post = [], fg = [];
   for (const [ok, off, side, surf] of [[okL, bL, 1, T.surfL], [okR, bR, -1, T.surfR]]) {
     const g = i => ok(i) && surf[i] === SURF.GRAVEL, p = i => ok(i) && surf[i] !== SURF.GRAVEL;
     add(sweep(T, g, off, side, blk, 6), mBlk, true, true); add(street ? sweep(T, p, off, side, wall, 64) : sweep(T, p, off, side, arm, 4, true), mWall, true, true);
+    if (!street) for (const set of [0, 1]) {                        // on the outside of every corner and along two of three stretches elsewhere
+      const show = i => { const b = Math.floor(i * T.ds / 144), out = T.kappa[i] * side < -0.004; return p(i) && b % 2 === set && (out || (b * 7 + (side > 0 ? 1 : 0)) % 3 > 0); };
+      add(sweep(T, show, off, side, [[-0.12, 0.06], [-0.12, 1.0], [-0.02, 1.0]], 48), adMat[set], true, false);
+    }
     const inP = i => T.pit.sign === side && fwdDist(T, T.pit.sEntry, i * T.ds) < T.pit.len, f = i => ok(i) && !inP(i);
     if (!q.fence) continue;
     fg.push(sweep(T, f, i => off(i) + side * 0.12, side, [[0, 1.0], [0, 3.55], [-0.45, 4.15]], 1));
