@@ -101,7 +101,7 @@ function applyGroundScans() {
 }
 // the look of one circuit: tarmac shade (new and dark, or old and pale), paint and ground colours
 function groundSet(T, th) {
-  const id = T.def.id, h = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 5), tone = 0.044 + (h % 100) / 100 * 0.026, k = th.ground === 'sand' ? [1.1, 1.0, 0.88] : [1.0, 0.99, 0.97], road = k.map(v => v * tone), old = k.map(v => v * tone * 1.6);
+  const id = T.def.id, h = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 5), tone = 0.044 + (h % 100) / 100 * 0.026, k = th.ground === 'sand' ? [1.1, 1.0, 0.88] : [0.96, 1.0, 1.045], road = k.map(v => v * tone), old = k.map(v => v * tone * 1.6);
   const p = RUNOFF_PAINT[id], kb = KERB_PAINT[id] || ['#b9131b', '#e9e9e6'], off = n => ({ polygonOffset: true, polygonOffsetFactor: -n });
   const land = m => th.ground === 'grass' ? groundMaterial('grass', { scan: 'grass', tint: [0.064, 0.082, 0.024], mat: m }) : th.ground === 'sand' ? groundMaterial('plain', { scan: 'sand', tint: [0.36, 0.27, 0.175], mat: m }) : groundMaterial('plain', { scan: 'concrete', tint: [0.2, 0.198, 0.19], mat: m });
   return { land, road: groundMaterial('road', { scan: 'asphalt', tint: road, pt: [1, 0, 0], mat: off(1) }), line: groundMaterial('line', { scan: 'asphalt', tint: road, mat: off(3) }), pit: () => groundMaterial('tarmac', { scan: 'asphalt', tint: road.map(v => v * 1.15) }),
