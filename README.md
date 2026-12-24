@@ -98,7 +98,8 @@ flowchart LR
 | `p5_session` | World step, timing and scoring, flags, VSC/SC, penalties, weather, Flashback and replay recording |
 | `p6_render` | Scene building, materials, photo assets, car models and LOD, pit crew, cameras, particles, dynamic resolution |
 | `p6a_look` … `p6g_tv` | The picture: HDR finishing passes, detailed car, ground, trackside, weather, city and night lighting, TV cameras |
-| `p6h_body` … `p6n_trees` | Models built in code: car body, cockpit and driver, pit crew, garages, spectators and podium, Safety Car, trees |
+| `p6h_body` … `p6o_buildings` | Models built in code: car body, cockpit and driver, pit crew, garages, spectators and podium, Safety Car, trees, city buildings |
+| `make_walls.py` | Draws and cuts the wall pictures in `assets/city` (only needed to change them) |
 | `p7_ui` | HUD, pit board, keyboard/gamepad/wheel/touch input, V8 engine synthesis and audio mix |
 | `p8_net` | Host-authoritative multiplayer over WebRTC data channels (BroadcastChannel for same-device play) |
 | `p9_menu` | Menus, race weekend, season, replay, results, main loop |
@@ -215,6 +216,7 @@ Dynamic resolution moves between these sizes by itself. The simulation adds abou
 | Driving styles | Every driver laps Monza and Suzuka alone with the same skill, so only the style differs (`tests/test_styles.js`) | **8 / 8** pass. Tight-line drivers sit further inside at the apexes (correlation with the style 0.91 Monza, 0.95 Suzuka), late brakers start braking 3–4 m later (0.87, 0.82), every driver's line and braking points move from lap to lap (0.16 m, 0.6–1.1 m), and lap times from style alone spread 0.44% at Monza and 0.58% at Suzuka. |
 | TV cameras | Headless: every 2 m of all 25 circuits must be in clear view of a camera, shots must average over 90 m, and no camera may stand lower than a nearby fence. Run it with `node src/tests/test_tvcams.js` | **25 / 25** circuits, 0 m unseen |
 | Wing level | AI-drive laps Monza and Monaco in the full physics on each wing level, then a race checks the AI field runs Auto. Run it with `node src/tests/test_wing.js` | **8 / 8** pass. Monza: low 88.64 s, standard 89.17 s, high 89.99 s. Monaco: low 80.13 s, standard 79.96 s, high 79.39 s. Auto picks low at Monza and high at Monaco |
+| City buildings | Every wall style has its picture and its window grid, each city uses only known styles, and the ground under the houses is sound along the whole lap. Run it with `node src/tests/test_city.js` | **7 of 7 street circuits** |
 | Pit lane by hand | A simple driver steers the player's car in from the track, stops on the marks and drives out, on every circuit; then walls, solid lines, wrong way, blocking, a stop off the marks, an unsafe release, a collision and an AI takeover are checked at Monza. Run it with `node src/tests/test_pitdrive.js` | **25 / 25** circuits with no penalty for a clean stop, all penalty checks pass |
 | Telemetry and driver code | A 20-line line-following controller drives practice laps at Monza through `window.ot26Driver`; the 20 Hz recording, lap table, lap trace and CSV are checked, then a flashback, a driver that throws and out-of-range output. Run it with `node src/tests/test_telemetry.js` | **13 / 13** pass: two laps of 90.2 s (AI-drive 88.6 s, both on Monza's low-downforce wing), 3.3% of the time off the track, 20.00 Hz, every CSV row complete |
 | Broadcast HUD | Commentary captions and proximity radar boxes checked against every other HUD panel at 1024×768, 1280×720, 1366×768 and 1920×1080, with and without the start lights | No overlaps |
@@ -360,6 +362,7 @@ Vanilla JavaScript ES modules · Three.js r170 (WebGL 2, PBR, shadow maps, Insta
 
 - **Circuit centre-lines:** [OpenF1](https://openf1.org) lap telemetry and the [TUMFTM racetrack database](https://github.com/TUMFTM/racetrack-database).
 - **HDRI skies and ground textures:** [Poly Haven](https://polyhaven.com) (CC0).
+- **City walls and shopfronts:** our own AI-generated pictures, made with [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (MIT) and [Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) (Apache 2.0). They show no real building.
 - **Libraries:** [Three.js](https://threejs.org) (MIT) and [PeerJS](https://peerjs.com) (MIT).
 
 <div align="center"><sub>An engineering portfolio project — real-time simulation, rendering and networking under real hardware limits.</sub></div>
