@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-FUg6/72DiJswttHZfAP6b3rDTVbdjEAP7JBvKExkpTU=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-cq9yfRP+edzZkwGQ6dQGpW9rov5MrnPJdQkrbwd+I04=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -5076,6 +5076,7 @@ function pitCamFor(car, T) {
   if (SETTINGS.pitCam === false || !car.pitState || !car.local || STATE.replay || car.boxRel == null || !T.pit) return null;
   const P = T.pit, toBox = car.boxRel - fwdDist(T, P.sEntry, car.s);
   if (!(car.pitState === 2 || (car.pitState === 1 && toBox < 32) || (car.pitState === 3 && toBox > -18 && toBox < 1))) return null;
+  if (car.pitFree && car.pitState !== 2) return null;          // you are steering: keep the driving camera until the car is on its jacks
   const b = sampleTrack(T, P.sEntry + car.boxRel, _pcs), d = P.sign * (P.laneOff + 3.4);
   return { cx: b.x + b.nx * d, cy: b.y + b.ny * d, h: b.h, yaw: Math.atan2(b.ty, b.tx) };
 }

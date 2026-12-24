@@ -1371,6 +1371,7 @@ function pitCamFor(car, T) {
   if (SETTINGS.pitCam === false || !car.pitState || !car.local || STATE.replay || car.boxRel == null || !T.pit) return null;
   const P = T.pit, toBox = car.boxRel - fwdDist(T, P.sEntry, car.s);
   if (!(car.pitState === 2 || (car.pitState === 1 && toBox < 32) || (car.pitState === 3 && toBox > -18 && toBox < 1))) return null;
+  if (car.pitFree && car.pitState !== 2) return null;          // you are steering: keep the driving camera until the car is on its jacks
   const b = sampleTrack(T, P.sEntry + car.boxRel, _pcs), d = P.sign * (P.laneOff + 3.4);
   return { cx: b.x + b.nx * d, cy: b.y + b.ny * d, h: b.h, yaw: Math.atan2(b.ty, b.tx) };
 }
