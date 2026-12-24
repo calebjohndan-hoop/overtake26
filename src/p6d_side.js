@@ -20,7 +20,7 @@ function cutoutMaterial(map, o = {}) {
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = SURFACE.time; sh.uniforms.uSkyL = SURFACE.sky; lampUniforms(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vWx;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.move || '') + '\nvec4 wx = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nwx = instanceMatrix * wx;\n#endif\nvWx = (modelMatrix * wx).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx; uniform float uSkyL;\n' + LAMP_GLSL).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.86, 0.95, 1.08) * uSkyL;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWx; uniform float uSkyL;\n' + LAMP_GLSL).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * (emissive + vec3(0.86, 0.95, 1.08) * uSkyL);').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * ' + (map.image.width || 512).toFixed(1) + '; tx.rgb /= max(tx.a, 0.08); tx.a *= 1.0 + 0.3 * max(0.0, log2(max(px.x, px.y))); diffuseColor *= tx; diffuseColor.rgb *= lampK(vWx);');
   };
   m.customProgramCacheKey = () => 'cutout' + (o.move || '') + map.image.width;
@@ -194,7 +194,7 @@ function buildStands(T, G, spots, add, night) {
   add(K.build(), pbrMaterial({ clearcoat: 0 }), true, R3.q.shadows > 0);
   const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I);
   const pm = cutoutMaterial(crowdTex(), { move: 'float ph = floor(float(gl_VertexID) / 4.0) * 2.399; transformed.y += max(0.0, sin(uTime * 5.0 + ph)) * step(0.86, fract(ph * 0.37)) * 0.12; transformed.xz += sin(uTime * 1.3 + ph) * 0.012;' });
-  if (night) { pm.emissive.set(0xffffff); pm.emissiveMap = pm.map; pm.emissiveIntensity = 0.12; }
+  if (night) pm.emissive.setRGB(0.3, 0.29, 0.26);                                            // the lamp strip under the roof
   add(g, pm, false, false);
 }
 // ---------------- longer grass along the foot of the barrier ----------------
