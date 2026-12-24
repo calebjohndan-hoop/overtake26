@@ -15,6 +15,7 @@ function initRenderer(quality) {
   const q = QUALITY[quality] || QUALITY.high;
   const canvas = document.getElementById('gl');
   const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });   // with the picture pipeline the edges are smoothed in its own HDR buffer
+  canvas.addEventListener('webglcontextlost', () => showError('The browser stopped the 3D graphics, usually because the computer ran out of memory. Close other programs or tabs, then reload the page. A lower graphics quality uses less memory.'));
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   r.setSize(window.innerWidth, window.innerHeight, false);
   r.outputColorSpace = THREE.SRGBColorSpace;

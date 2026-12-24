@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-pj7dRceGM8MjsyleHW6I9Rm8H0Vj7HzAwFlJ4mU+Vbo=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1WAaXqp+mQ81tAo/DPkWup8oJnfAlD6EmfvbraExLFU=' 'sha256-Yz2aCIj7F7zKxOSLYSt/LWD1JRHt3PucO4cAopZllv4=' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js; worker-src blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.polyhaven.org; connect-src 'self' https: wss: http://localhost:* ws://localhost:*; media-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OVERTAKE 26 — Grand Prix Simulator</title>
@@ -3720,6 +3720,7 @@ function initRenderer(quality) {
   const q = QUALITY[quality] || QUALITY.high;
   const canvas = document.getElementById('gl');
   const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance' });   // with the picture pipeline the edges are smoothed in its own HDR buffer
+  canvas.addEventListener('webglcontextlost', () => showError('The browser stopped the 3D graphics, usually because the computer ran out of memory. Close other programs or tabs, then reload the page. A lower graphics quality uses less memory.'));
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   r.setSize(window.innerWidth, window.innerHeight, false);
   r.outputColorSpace = THREE.SRGBColorSpace;
