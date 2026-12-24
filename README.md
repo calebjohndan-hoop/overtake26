@@ -30,6 +30,9 @@
 <td align="center"><sub>19-person pit crew</sub></td>
 </tr></table>
 
+<img src="docs/city.jpg" width="100%" alt="Street circuits: cream houses and palms in Monaco, Las Vegas in heavy rain at night, brick houses with balconies in Madrid, and towers and a video screen in Singapore">
+<p align="center"><sub>Street circuits: Monaco · Las Vegas · Madrid · Singapore</sub></p>
+
 <img src="docs/landmarks.jpg" width="100%" alt="Circuit landmarks: the Las Vegas sphere, Singapore's skypark hotel, Jeddah's sea fountain, Montreal's biosphere, Spielberg's steel bull and Austin's observation tower">
 <p align="center"><sub>A landmark on every circuit: Las Vegas · Singapore · Jeddah · Montreal · Spielberg · Austin</sub></p>
 
