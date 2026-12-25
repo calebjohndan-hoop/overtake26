@@ -159,13 +159,15 @@ function replayFrame(W, dt, now) {
 }
 
 const sessionProfile = W => speedProfile(W.T, W.players[0].spec, W.T.grip * TYRE.mu0 * AI_MU_CAL * cmpMu(COMPOUNDS[W.players[0].compound] || COMPOUNDS.M), W.players[0].mass);
+// ad boards, cars and screens are drawn once and kept: their lettering must be here first
+const fontWait = Promise.race([Promise.all(['600', '700', '800', '900', 'italic 900'].map(w => document.fonts.load(w + ' 40px "Barlow Condensed"'))).catch(() => {}), new Promise(r => setTimeout(r, 5000))]);
 function startSession(type, over, isNet) {
   initAudio();
   $('loading').classList.remove('hidden'); $('overlay').classList.add('hidden');
   setTimeout(async () => {
     try {
       { const d0 = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track); $('loading').textContent = 'Loading circuit & photo assets';
-        await Promise.all([wallsWait(d0, 9000), photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000)]); $('loading').textContent = 'Building circuit'; }
+        await Promise.all([fontWait, wallsWait(d0, 9000), photoWait(skyKindFor(d0, (over && over.weather) || (isNet && NET.lobby ? NET.lobby.cfg.weather : SETTINGS.weather) || 'clear'), 9000)]); $('loading').textContent = 'Building circuit'; }
       const def = (over && over.trackDef) || CALENDAR.find(t => t.id === SETTINGS.track);
       const cfg = Object.assign({ trackDef: def, type, playerTeam: SETTINGS.team, playerName: SETTINGS.name, playerCode: SETTINGS.code, difficulty: SETTINGS.difficulty,
         laps: raceLapsFor(def, SETTINGS.length), wearMode: SETTINGS.wear, startCompound: type === 'quali' ? 'S' : SETTINGS.startCompound, fuelMode: SETTINGS.fuel, startPos: SETTINGS.startPos || 0, weather: SETTINGS.weather || 'clear', damage: SETTINGS.damage || 'on', formation: !isNet && type === 'race' && (SETTINGS.formation || 'on') === 'on' }, over || {});
@@ -706,7 +708,7 @@ function boot() {
     try { for (let t of JSON.parse(localStorage.getItem('ot26.custom') || '[]')) try { t = safeDef(t); const k = CALENDAR.findIndex(c => c.id === t.id); if (k >= 0) CALENDAR[k] = t; else CALENDAR.push(t); } catch (e) {} } catch (e) {}
     CALENDAR.sort((a, b) => (a.round ?? 99) - (b.round ?? 99));
     initRenderer(SETTINGS.quality); makeTextures(); showroomCars([]); STATE.view = 'menu'; renderMenu('home'); initTouch();
-    setTimeout(() => { loadCarModels(); if (STATE.view === 'menu' && STATE.mode !== 'session') menuShowCar(); }, 50);      // the menu is up at once, the car follows when it is built
+    setTimeout(async () => { await fontWait; loadCarModels(); if (STATE.view === 'menu' && STATE.mode !== 'session') menuShowCar(); }, 50);      // the menu is up at once, the car follows when it is built
     setTimeout(() => { const d0 = CALENDAR.find(t => t.id === SETTINGS.track) || CALENDAR[0]; const k = skyKindFor(d0, SETTINGS.weather || 'clear'); preloadPhoto([k]); }, 600);
     requestAnimationFrame(frame);
     window.__OT26 = { STATE, SETTINGS, R3, NET, COMM, AUD, initAudio, updateAudio, startSession, CALENDAR, INPUT, INPUTS, dbg: { buildWorld, getTrack, speedProfile, makeCarSpec, updateSunShadow, updatePitCrew, frame, deploySC, deployVSC, worldStep, updateHud, updateCarVisuals, updateView, renderViews, updateParticles, renderShowroom, showRaceResults, endSolo, raceClassification, readInput, netHost, netJoin, netStartRace, toMenu, renderMenu, SIM_DT } };
